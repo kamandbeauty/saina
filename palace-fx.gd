@@ -34,6 +34,13 @@ func _draw() -> void:
 			for i in 5:
 				var p := span * (float(i + 1) / 5.0) * open
 				draw_line(p - span.normalized() * 18.0, p, Color("#fff6b8", fade), 2.0, true)
+		"combo":
+			var outer := radius * open
+			draw_arc(Vector2.ZERO, outer, 0, TAU, 48, Color(tint, .75 * fade), 3.0, true)
+			for ray in rays:
+				var pos := ray.normalized() * outer
+				var diamond := PackedVector2Array([pos + Vector2.UP * 5, pos + Vector2.RIGHT * 3, pos + Vector2.DOWN * 5, pos + Vector2.LEFT * 3])
+				draw_colored_polygon(diamond, Color("#fff1bb", fade))
 		"wave":
 			draw_circle(Vector2.ZERO, 12.0 + radius * open, Color(tint, .17 * fade), true, -1.0, true)
 			draw_arc(Vector2.ZERO, 8.0 + radius * open, 0, TAU, 48, Color(tint, .9 * fade), 7.0 * fade + 1.0, true)

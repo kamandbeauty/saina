@@ -80,6 +80,7 @@ var selected := -1
 var hints: Array[int] = []
 var screen := "home"
 var busy := false
+var loading := false
 var done := false
 var down_cell := -1
 var down_pos := Vector2.ZERO
@@ -217,7 +218,7 @@ func label(parent: Control, rect: Rect2, text: String, font_size: int = 16, colo
 	node.text = text
 	node.add_theme_font_size_override("font_size", font_size)
 	if parent.has_meta("paper_menu"):
-		node.add_theme_color_override("font_color", Color("#7d304a") if color == GOLD else Color("#4d2d3a"))
+		node.add_theme_color_override("font_color", Color("#775017") if color == GOLD else Color("#20382f"))
 	else:
 		node.add_theme_color_override("font_color", color)
 	node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -241,6 +242,12 @@ func button_face(palette: String, tint: Color = Color.WHITE) -> StyleBoxTexture:
 		style.set_content_margin(side, 5)
 	return style
 
+func menu_face(fill: Color) -> StyleBoxFlat:
+	var style := box(fill, Color("#bfa16c"), 10)
+	style.content_margin_top = 3
+	style.content_margin_bottom = 3
+	return style
+
 func button(parent: Control, rect: Rect2, text: String, action: Callable, accent: bool = false) -> Button:
 	var node := Button.new()
 	node.text = text
@@ -248,15 +255,15 @@ func button(parent: Control, rect: Rect2, text: String, action: Callable, accent
 	node.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	node.add_theme_font_size_override("font_size", 16)
 	if accent:
-		node.add_theme_stylebox_override("normal", button_face("amber"))
-		node.add_theme_stylebox_override("hover", button_face("amber", Color(1.13, 1.10, 1.08)))
-		node.add_theme_stylebox_override("pressed", button_face("amber", Color("#dcae84")))
+		node.add_theme_stylebox_override("normal", menu_face(Color("#edcb8d")))
+		node.add_theme_stylebox_override("hover", menu_face(Color("#ffe3a9")))
+		node.add_theme_stylebox_override("pressed", menu_face(Color("#cfab67")))
 		for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			node.add_theme_color_override(key, Color("#4b2c20"))
 	else:
-		node.add_theme_stylebox_override("normal", button_face("teal"))
-		node.add_theme_stylebox_override("hover", button_face("teal", Color(1.12, 1.12, 1.08)))
-		node.add_theme_stylebox_override("pressed", button_face("teal", Color("#9fc7ca")))
+		node.add_theme_stylebox_override("normal", menu_face(Color("#205249")))
+		node.add_theme_stylebox_override("hover", menu_face(Color("#326b5c")))
+		node.add_theme_stylebox_override("pressed", menu_face(Color("#153b34")))
 		node.add_theme_color_override("font_outline_color", Color("#17404a"))
 		node.add_theme_constant_override("outline_size", 2)
 	var focus := box(Color.TRANSPARENT, Color("#ffe4a0"), 10)
@@ -357,7 +364,8 @@ func new_view() -> void:
 	view = Control.new()
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(view, self, Rect2(0, 0, WIDTH, HEIGHT))
-	backdrop = picture(view, Rect2(0, 0, WIDTH, HEIGHT), "mansion-map.jpg", true)
+	backdrop = picture(view, Rect2(0, 0, WIDTH, HEIGHT), room_texture(stage_chapter(active_level)) if screen == "board" else "mansion-map.jpg", true)
+	backdrop.modulate = Color("#a6a69e") if screen == "board" else Color.WHITE
 	layout_screen()
 	if screen == "home":
 		flat(view, Rect2(0, 0, WIDTH, HEIGHT), Color("#152b28"))
@@ -421,6 +429,11 @@ func next_level() -> int:
 
 func reward(index: int) -> int:
 	return 60 + index * 5
+
+func stage_chapter(index: int) -> int:
+	if index >= int(ROOM_UNLOCK[2]):
+		return 2
+	return 1 if index >= int(ROOM_UNLOCK[1]) else 0
 
 func room_texture(room: int) -> String:
 	return "courtyard.jpg" if room == 0 else "room-%d.webp" % room
@@ -603,7 +616,7 @@ func create_avatar(room: int) -> void:
 	avatar = Control.new()
 	avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(avatar, map_world, Rect2(ROOM_FEET[room], Vector2(1,1)))
-	var shade := panel(avatar, Rect2(-17, -4, 34, 9), Color("#392e294a"), Color.TRANSPARENT, 8)
+	var shade := panel(avatar, Rect2(-20, -5, 40, 10), Color("#241f1b66"), Color.TRANSPARENT, 8)
 	shade.z_index = 1
 	avatar_body = SainaAvatar.new()
 	place(avatar_body, avatar, Rect2(-63, -107, 126, 126))
@@ -624,7 +637,8 @@ func path_between(origin: int, destination: int) -> Array[Vector2]:
 	return route
 
 func walk_avatar(route: Array[Vector2]) -> void:
-	for point in route:
+	for segment in route.size():
+		var point := route[segment]
 		if not is_instance_valid(avatar):
 			return
 		var delta := point-avatar.position
@@ -634,7 +648,9 @@ func walk_avatar(route: Array[Vector2]) -> void:
 		var time := ground_distance/69.0
 		avatar_body.travel(true,delta/time)
 		var movement := avatar.create_tween()
-		movement.tween_property(avatar, "position", point, time)
+		var stride := movement.tween_property(avatar, "position", point, time)
+		if segment == 0 or segment == route.size()-1:
+			stride.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		await movement.finished
 	avatar_yaw = avatar_body.target_heading
 	avatar_body.travel(false)
@@ -709,7 +725,7 @@ func story_task() -> void:
 			story_page(0)
 
 func show_dialog(title: String, body: String, action_text: String = "", action: Callable = Callable(), on_close: Callable = Callable(),
-	height: float = 265.0) -> Panel:
+	height: float = 265.0, width: float = 372.0, closable: bool = true) -> Panel:
 	close_dialog(false)
 	if is_instance_valid(avatar):
 		avatar.hide()
@@ -720,15 +736,14 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	place(overlay, self, Rect2(0, 0, WIDTH, HEIGHT))
 	overlay_shade = flat(overlay, Rect2(0, 0, WIDTH, HEIGHT), Color("#142b25b5"))
 	layout_screen()
-	var bounds := Rect2((WIDTH-372)*.5, (HEIGHT-height)*.5, 372, height)
-	panel(overlay, Rect2(bounds.position + Vector2(0, 6), bounds.size), Color("#160d2477"), Color.TRANSPARENT, 15)
-	var card := panel(overlay, bounds, Color("#fff3d9"), Color("#e5a152"), 19)
+	var bounds := Rect2((WIDTH-width)*.5, (HEIGHT-height)*.5, width, height)
+	panel(overlay, Rect2(bounds.position + Vector2(0, 6), bounds.size), Color("#081d19a0"), Color.TRANSPARENT, 15)
+	var card := panel(overlay, bounds, Color("#fff3dc"), Color("#ba9657"), 17)
 	card.set_meta("paper_menu", true)
-	card.add_theme_stylebox_override("panel", button_face("paper"))
-	var ribbon := panel(card, Rect2(48, 8, 276, 45), Color("#b83d67"), Color("#ffd1dc"), 13)
-	ribbon.add_theme_stylebox_override("panel", button_face("berry"))
-	label(ribbon, Rect2(7, 0, 262, 42), title, 21, CREAM)
-	button(card, Rect2(11, 15, 34, 34), "×", close_dialog)
+	var ribbon := panel(card, Rect2(53, 8, width-70, 43), Color("#17443c"), Color("#bfa16c"), 10)
+	label(ribbon, Rect2(7, 0, width-84, 42), title, 19, CREAM)
+	if closable:
+		button(card, Rect2(11, 13, 34, 34), "×", close_dialog)
 	if not body.is_empty():
 		wrap_label(card, Rect2(24, 66, 324, 76), body, 16)
 	if not action_text.is_empty():
@@ -740,7 +755,11 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	view.process_mode = Node.PROCESS_MODE_DISABLED
 	if not rapid and DisplayServer.get_name() != "headless":
 		card.modulate.a = .0
-		card.create_tween().tween_property(card, "modulate:a", 1.0, .19)
+		card.pivot_offset = card.size * .5
+		card.scale = Vector2.ONE * .965
+		var entrance := card.create_tween().set_parallel(true)
+		entrance.tween_property(card, "modulate:a", 1.0, .16)
+		entrance.tween_property(card, "scale", Vector2.ONE, .21).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	return card
 
 func close_dialog(run_callback: bool = true) -> void:
@@ -785,10 +804,10 @@ func show_scene_line(heading: String, body: String, action_text: String, action:
 		camera.tween_property(map_world, "position", offset, .45)
 		after_close = reset_camera
 	picture(overlay, Rect2(682, 142, 186, 239), "saina.webp")
-	var dialogue := panel(overlay, Rect2(30, 353, 840, 135), Color("#fce9c7"), Color("#a86d55"), 20)
-	var title := label(dialogue, Rect2(50, 8, 737, 28), "ساینا  ·  " + heading, 17, Color("#7d3044"))
+	var dialogue := panel(overlay, Rect2(30, 353, 840, 135), Color("#fff3dc"), Color("#ba9657"), 17)
+	var title := label(dialogue, Rect2(50, 8, 737, 28), "ساینا  ·  " + heading, 17, Color("#775017"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var line := wrap_label(dialogue, Rect2(50, 32, 737, 49), body, 17, Color("#66352d"))
+	var line := wrap_label(dialogue, Rect2(50, 32, 737, 49), body, 17, Color("#20382f"))
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	button(dialogue, Rect2(14, 86, 109, 35), "رد کردن", close_dialog)
 	button(dialogue, Rect2(650, 83, 171, 41), action_text, action, true)
@@ -804,7 +823,7 @@ func stage_brief(index: int, starter: int = 0) -> void:
 		return
 	var level: Dictionary = content.levels[index]
 	var card := show_dialog("مرحلهٔ "+fa(index+1)+"  ·  "+str(level.title), "", "شروع مرحله",
-		func(): start_level(index, starter), Callable(), 333)
+		func(): enter_stage(index, starter), Callable(), 333)
 	label(card, Rect2(18, 54, 336, 30), "هدف‌ها  ·  "+difficulty_name(index), 16, GOLD)
 	var objectives: Array[Dictionary] = []
 	for key: String in level.goals:
@@ -990,29 +1009,50 @@ func difficulty_name(index: int) -> String:
 	return {"normal":"معمولی", "hard":"سخت", "expert":"فوق‌سخت"}.get(content.levels[index].get("difficulty", "normal"), "معمولی")
 
 func level_map(page: int = -1) -> void:
-	if travelling:
+	if travelling or loading:
 		return
-	var last := int((content.levels.size()-1)/36)
-	page = clampi(int(progress.level)/36 if page < 0 else page, 0, last)
-	var card := show_dialog("مراحل جورچین", "", "", Callable(), Callable(), 488)
-	label(card, Rect2(10, 52, 352, 32), fa(int(progress.level)) + " از " + fa(content.levels.size()) + " مرحله تکمیل شده", 16)
-	for index in range(page*36, mini(page*36+36, content.levels.size())):
-		var selected_level: int = index
-		var local := index % 36
-		var x: float = 20 + (local % 6) * 56
-		var y: float = 86 + (local / 6) * 52
-		var tile := button(card, Rect2(x, y, 50, 44), fa(index+1), func(): stage_brief(selected_level), index == int(progress.level))
+	const PAGE_SIZE = 36
+	const COLUMNS = 9
+	var last := int((content.levels.size()-1)/PAGE_SIZE)
+	page = clampi(int(progress.level)/PAGE_SIZE if page < 0 else page, 0, last)
+	var card := show_dialog("مراحل جورچین", "", "", Callable(), Callable(), 424, 665)
+	label(card, Rect2(19, 53, 627, 30), fa(int(progress.level)) + " از " + fa(content.levels.size()) + " مرحله تکمیل شده", 16)
+	for index in range(page * PAGE_SIZE, mini((page + 1) * PAGE_SIZE, content.levels.size())):
+		var local := index % PAGE_SIZE
+		var point := Vector2(22 + (COLUMNS - 1 - local % COLUMNS) * 69, 92 + (local / COLUMNS) * 63)
+		var tile := button(card, Rect2(point, Vector2(62, 52)), fa(index+1), func(): stage_brief(index), index == int(progress.level))
 		tile.disabled = index > int(progress.level)
 		tile.tooltip_text = difficulty_name(index)
 		var count: int = int(progress.stars.get(index, 1 if progress.scores.has(index) else 0))
 		if count:
-			tile.text = fa(index+1)+"\n"+"★".repeat(clampi(count, 1, 3))
-			tile.add_theme_font_size_override("font_size", 12)
-	var previous := button(card, Rect2(25, 414, 83, 40), "قبلی", func(): level_map(page-1))
+			tile.text += "\n" + "★".repeat(clampi(count, 1, 3))
+			tile.add_theme_font_size_override("font_size", 13)
+	var previous := button(card, Rect2(27, 359, 102, 43), "قبلی", func(): level_map(page-1))
 	previous.disabled = page == 0
-	label(card, Rect2(113,414,146,40), fa(page+1)+" / "+fa(last+1), 16)
-	var next := button(card, Rect2(264,414,83,40), "بعدی", func(): level_map(page+1))
+	label(card, Rect2(244,359,177,43), fa(page+1)+" / "+fa(last+1), 16)
+	var next := button(card, Rect2(536,359,102,43), "بعدی", func(): level_map(page+1))
 	next.disabled = page == last
+
+func enter_stage(index: int, starter: int = 0, resume: bool = true) -> void:
+	if loading:
+		return
+	if rapid:
+		start_level(index, starter, resume)
+		return
+	loading = true
+	var card := show_dialog("مرحلهٔ " + fa(index+1), "", "", Callable(), Callable(), 214, 372, false)
+	picture(card, Rect2(30, 58, 312, 105), room_texture(stage_chapter(index)), true)
+	label(card, Rect2(25, 167, 322, 31), "آماده‌سازی جورچین", 15)
+	var dots: Array[Label] = []
+	for n in 3:
+		dots.append(label(card, Rect2(139+n*32, 132, 28, 29), "◆", 19, CREAM))
+		dots[n].modulate.a = .3
+	var pulse := card.create_tween()
+	for dot in dots:
+		pulse.tween_property(dot, "modulate:a", 1.0, .105)
+	await pulse.finished
+	loading = false
+	start_level(index, starter, resume)
 
 func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	var level: Dictionary = content.levels[index]
@@ -1365,6 +1405,8 @@ func resolve(step: Dictionary) -> void:
 		render_board()
 		if not rapid:
 			var impact_delay := play_boosters(removed, step.kite_destinations)
+			if round > 1 and not removed.is_empty():
+				palace_flash("combo", tile_center(int(removed.keys()[0])), GOLD, 42.0 + minf(round, 5)*7.0, .38)
 			var kite_hits: Array = step.kite_destinations.values()
 			for fruit: String in goal_tokens:
 				var source_index: int = goal_tokens[fruit]
@@ -1438,10 +1480,12 @@ func resolve(step: Dictionary) -> void:
 
 func show_out_of_moves() -> void:
 	var can_buy := not extra_used and int(progress.coins) >= EXTRA_COST
-	var card := show_dialog("حرکت‌ها تمام شد", "", "تلاش دوباره", func(): start_level(active_level, 0, false), go_home, 305)
-	label(card, Rect2(16, 60, 340, 42), "موجودی: "+fa(int(progress.coins))+" سکه", 18)
-	var buy := button(card, Rect2(28, 120, 316, 52), "۵ حرکت اضافه · "+fa(EXTRA_COST)+" سکه", buy_extra_moves, true)
+	var card := show_dialog("حرکت‌ها تمام شد", "", "تلاش دوباره", func(): enter_stage(active_level, 0, false), go_home, 325)
+	label(card, Rect2(16, 58, 340, 36), "مرحلهٔ "+fa(active_level+1)+"  ·  امتیاز "+fa(score), 17)
+	label(card, Rect2(16, 94, 340, 36), "موجودی "+fa(int(progress.coins))+" سکه", 15)
+	var buy := button(card, Rect2(28, 140, 316, 51), "۵ حرکت اضافه · "+fa(EXTRA_COST)+" سکه", buy_extra_moves, true)
 	buy.disabled = not can_buy
+	button(card, Rect2(28, 200, 316, 42), "بازگشت به عمارت", go_home)
 
 func buy_extra_moves() -> void:
 	if not done or moves > 0 or extra_used or int(progress.coins) < EXTRA_COST:
@@ -1494,11 +1538,13 @@ func complete_stage() -> void:
 	save_progress()
 	update_wallet()
 	render_board()
-	var card := show_dialog("مرحله کامل شد", "", "برگشت به عمارت", go_home, go_home, 305)
-	var star := label(card, Rect2(25, 55, 322, 108), "★".repeat(stars)+"☆".repeat(3-stars), 52, GOLD)
+	var card := show_dialog("مرحله کامل شد", "", "برگشت به عمارت", go_home, go_home, 330)
+	var medallion := panel(card, Rect2(42, 63, 288, 79), Color("#153f38"), Color("#cfa65b"), 18)
+	var star := label(medallion, Rect2(0, 0, 288, 79), "★".repeat(stars)+"☆".repeat(3-stars), 45, GOLD)
 	arrive(star)
+	label(card, Rect2(20, 148, 332, 35), "امتیاز "+fa(score)+"  ·  حرکت مانده "+fa(moves), 16)
 	var details := fa(stars)+" ستاره و "+fa(reward(active_level)+maxi(0,moves)*2)+" سکه گرفتی (شامل پاداش حرکت‌ها)." if first else "بهترین امتیازت در فهرست مراحل ثبت شد."
-	wrap_label(card, Rect2(25, 167, 322, 64), details, 17)
+	wrap_label(card, Rect2(25, 190, 322, 58), details, 15)
 
 func tile_center(index: int) -> Vector2:
 	return tiles[index].position + Vector2.ONE * (TILE_SIZE * .5)
@@ -1650,6 +1696,8 @@ func _notification(what: int) -> void:
 		save_progress()
 
 func handle_back() -> void:
+	if loading:
+		return
 	if is_instance_valid(overlay):
 		close_dialog()
 	elif screen == "board" and not busy:

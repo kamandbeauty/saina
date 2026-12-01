@@ -1,11 +1,13 @@
 extends Control
 
 const MODEL = preload("res://assets/saina-3d.glb")
-const VIEW_SIZE = Vector2i(272, 272)
+const VIEW_SIZE = Vector2i(320, 320)
 var body: Node3D
 var animation: AnimationPlayer
 var heading := .38
 var target_heading := .38
+var stride_speed := 1.0
+var target_speed := 1.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -23,13 +25,13 @@ func _ready() -> void:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_CLEAR_COLOR
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#ffefd9")
-	environment.ambient_light_energy = .66
+	environment.ambient_light_color = Color("#fff0df")
+	environment.ambient_light_energy = .72
 	sky.environment = environment
 	stage.add_child(sky)
 	var key := DirectionalLight3D.new()
 	key.light_color = Color("#ffe4c2")
-	key.light_energy = 1.30
+	key.light_energy = 1.18
 	key.rotation_degrees = Vector3(-51,-33,0)
 	stage.add_child(key)
 	var fill := DirectionalLight3D.new()
@@ -37,6 +39,11 @@ func _ready() -> void:
 	fill.light_color = Color("#c7ebff")
 	fill.rotation_degrees = Vector3(-24,135,0)
 	stage.add_child(fill)
+	var rim := DirectionalLight3D.new()
+	rim.light_color = Color("#ffcd84")
+	rim.light_energy = .42
+	rim.rotation_degrees = Vector3(-35, 155, 0)
+	stage.add_child(rim)
 	body = MODEL.instantiate()
 	stage.add_child(body)
 	body.rotation.y = heading
@@ -70,14 +77,20 @@ func face(angle: float, snap: bool = false) -> void:
 func travel(active: bool, velocity: Vector2 = Vector2.ZERO) -> void:
 	if velocity.length_squared() > .001:
 		face(atan2(velocity.x,velocity.y*1.47))
+	target_speed = clampf(Vector2(velocity.x,velocity.y*1.63).length()/48.0, .82, 1.65) if active else 1.0
 	if not is_instance_valid(animation):
 		return
 	var next: StringName = &"Walk" if active else &"Idle"
 	if animation.current_animation != next:
-		animation.play(next,.22,1.49 if active else 1.0)
+		animation.play(next,.24)
+		stride_speed = target_speed
 
 func _process(delta: float) -> void:
 	if is_instance_valid(body):
-		heading = rotate_toward(heading,target_heading,delta*8.6)
+		heading = lerp_angle(heading, target_heading, 1.0-exp(-delta*11.0))
 		body.rotation.y = heading
 
+
+	if is_instance_valid(animation):
+		stride_speed = lerpf(stride_speed, target_speed, 1.0-exp(-delta*9.0))
+		animation.speed_scale = stride_speed
