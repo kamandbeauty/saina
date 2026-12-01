@@ -70,6 +70,10 @@ func arch(a: Vector2,b: Vector2) -> void:
 	draw_polyline(points,Color("#b78c66"),12,true)
 	draw_polyline(points,Color("#f1d4ae"),7,true)
 var locked_rooms: Array[int] = []
+var darkness: Dictionary = {}
+func set_room_light(value: float, room: int) -> void:
+	darkness[room] = value
+	queue_redraw()
 func _draw() -> void:
 	floor_rect(Vector2(-100,-100),Vector2(1800,2100),Color("#b4a58c"))
 	# Continuous paved access lanes between every row and along the west edge.
@@ -116,16 +120,19 @@ func _draw() -> void:
 		wall(p+Vector2(0,DEPTH),p+Vector2(85,DEPTH),18)
 		wall(p+Vector2(155,DEPTH),p+Vector2(BAY,DEPTH),18)
 		arch(p+Vector2(85,DEPTH),p+Vector2(155,DEPTH))
-		if room in locked_rooms:
+	for room in CELLS.size():
+		var alpha := float(darkness.get(room,.20 if room in locked_rooms else 0.0))
+		if alpha <= 0.0:
+			continue
+		var p := base(room)
+		floor_rect(p,Vector2(BAY,DEPTH),Color(0.08,0.07,0.06,alpha))
+		if not room in OUTSIDE:
+			var a := project(p)
+			var b := project(p+Vector2(BAY,0))
+			var d := project(p+Vector2(0,DEPTH))
 			var lift := Vector2(0,-85)
-			var a := project(p)+lift
-			var b := project(p+Vector2(BAY,0))+lift
-			var d := project(p+Vector2(0,DEPTH))+lift
-			var e := project(p+Vector2(BAY,DEPTH))+lift
-			quad(a,b,e,d,Color("#a88e75"))
-			for k in range(1,12):
-				var t := float(k)/12.0
-				draw_line(a.lerp(b,t),d.lerp(e,t),Color("#c5aa8b"),2,true)
+			quad(a,b,b+lift,a+lift,Color(0.08,0.07,0.06,alpha))
+			quad(a,d,d+lift,a+lift,Color(0.08,0.07,0.06,alpha))
 
 static func prop_spots(room: int) -> Array[Vector2]:
 	var layouts := [
