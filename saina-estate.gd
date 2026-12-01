@@ -38,6 +38,25 @@ func wall(a: Vector2,b: Vector2,h: float) -> void:
 		var t := float(i)/9.0
 		var m := p.lerp(q,t)+Vector2(0,-9)
 		draw_colored_polygon(PackedVector2Array([m+Vector2(-4,0),m+Vector2(0,-3),m+Vector2(4,0),m+Vector2(0,3)]),Color("#e9c27e"))
+func window_panel(a: Vector2,b: Vector2) -> void:
+	var p := project(a)
+	var q := project(b)
+	var bottom := Vector2(0,-24)
+	var top := Vector2(0,-58)
+	quad(p+bottom,q+bottom,q+top,p+top,Color("#805c43"))
+	for i in range(4):
+		var l := p.lerp(q,float(i)/4.0+.025)
+		var r := p.lerp(q,float(i+1)/4.0-.025)
+		quad(l+bottom+Vector2(0,-3),r+bottom+Vector2(0,-3),r+top+Vector2(0,5),l+top+Vector2(0,5),Color("#a8d1cf"))
+		quad(l+top+Vector2(0,5),r+top+Vector2(0,5),r+top,l+top,Color("#d5a44e") if i%2==0 else Color("#528ba3"))
+	draw_line(p+Vector2(0,-41),q+Vector2(0,-41),Color("#805c43"),3,true)
+	draw_line(p+bottom,q+bottom,Color("#eed1a9"),4,true)
+func column(p: Vector2) -> void:
+	var v := project(p)
+	draw_rect(Rect2(v+Vector2(-5,-85),Vector2(10,85)),Color("#c49b77"))
+	draw_rect(Rect2(v+Vector2(-4,-82),Vector2(5,79)),Color("#ecd0ae"))
+	draw_rect(Rect2(v+Vector2(-8,-86),Vector2(16,6)),Color("#f0d7b6"))
+	draw_rect(Rect2(v+Vector2(-8,-7),Vector2(16,7)),Color("#e2bd98"))
 func arch(a: Vector2,b: Vector2) -> void:
 	var p := project(a)
 	var q := project(b)
@@ -49,7 +68,7 @@ func arch(a: Vector2,b: Vector2) -> void:
 	draw_polyline(points,Color("#b78c66"),12,true)
 	draw_polyline(points,Color("#f1d4ae"),7,true)
 func _draw() -> void:
-	floor_rect(Vector2(-100,-100),Vector2(1800,2020),Color("#b4a58c"))
+	floor_rect(Vector2(-100,-100),Vector2(1800,2100),Color("#b4a58c"))
 	for room in CELLS.size():
 		var p := base(room)
 		var outdoor := room in OUTSIDE
@@ -71,6 +90,11 @@ func _draw() -> void:
 		var p := base(room)
 		wall(p,p+Vector2(BAY,0),85)
 		wall(p,p+Vector2(0,DEPTH),85)
+		for offset in [30.0,145.0]:
+			window_panel(p+Vector2(offset,0),p+Vector2(offset+60,0))
+			window_panel(p+Vector2(0,offset),p+Vector2(0,offset+60))
+		column(p)
+		column(p+Vector2(120,0))
 		wall(p+Vector2(BAY,0),p+Vector2(BAY,DEPTH),18)
 		wall(p+Vector2(0,DEPTH),p+Vector2(85,DEPTH),18)
 		wall(p+Vector2(155,DEPTH),p+Vector2(BAY,DEPTH),18)
