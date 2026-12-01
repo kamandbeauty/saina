@@ -293,6 +293,13 @@ func button(parent: Control, rect: Rect2, text: String, action: Callable, accent
 	place(node, parent, rect)
 	return node
 
+func menu_icon(node: Button, name: String) -> void:
+	node.icon = texture_asset("ui-" + name + ".png")
+	node.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	node.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	node.add_theme_constant_override("icon_max_width", 21)
+	node.add_theme_constant_override("h_separation", 6)
+
 func palace_control(parent: Control, rect: Rect2, caption: String, icon: String, action: Callable, golden: bool = false) -> Button:
 	var node := button(parent, rect, caption, action)
 	var fill := Color("#72502c") if golden else Color("#214c42")
@@ -584,37 +591,34 @@ func rail_button(parent: Control, rect: Rect2, caption: String, action: Callable
 	return control
 
 func build_mansion_menus(room: int) -> void:
-	left_menu = ornamented_rail(mansion_scene, Rect2(0, 0, 138, 282))
-	right_menu = ornamented_rail(mansion_scene, Rect2(0, 0, 148, 330))
-	rail_button(left_menu, Rect2(10, 10, 118, 42), "بخش‌ها", room_directory, "ui-levels.png")
-	rail_button(left_menu, Rect2(10, 59, 118, 42), "جوایز", reward_menu, "palace-ui-chest.png")
-	rail_button(left_menu, Rect2(10, 108, 118, 42), "تنظیمات", audio_menu)
-	rail_button(left_menu, Rect2(10, 157, 118, 42), "راهنما", help, "palace-ui-help.png")
-	flat(left_menu, Rect2(18, 208, 102, 1), Color("#9a7e54"))
-	var zoom_out := rail_button(left_menu, Rect2(10, 220, 34, 41), "−", func(): change_map_zoom(-.12))
+	left_menu = panel(mansion_scene, Rect2(0, 0, 132, 281), Color("#193b34e7"), Color("#bfa16c"), 14)
+	right_menu = panel(mansion_scene, Rect2(0, 0, 142, 325), Color("#193b34e7"), Color("#bfa16c"), 14)
+	button(left_menu, Rect2(10, 10, 112, 42), "بخش‌ها", room_directory)
+	button(left_menu, Rect2(10, 59, 112, 42), "جوایز", reward_menu)
+	button(left_menu, Rect2(10, 108, 112, 42), "تنظیمات", audio_menu)
+	button(left_menu, Rect2(10, 157, 112, 42), "راهنما", help)
+	var zoom_out := button(left_menu, Rect2(10, 220, 34, 41), "−", func(): change_map_zoom(-.12))
 	zoom_out.tooltip_text = "دور کردن نما"
-	var zoom_in := rail_button(left_menu, Rect2(49, 220, 34, 41), "+", func(): change_map_zoom(.12))
+	var zoom_in := button(left_menu, Rect2(49, 220, 34, 41), "+", func(): change_map_zoom(.12))
 	zoom_in.tooltip_text = "نزدیک کردن نما"
-	var overview := rail_button(left_menu, Rect2(88, 220, 34, 41), "⌂", restore_overview)
+	var overview := button(left_menu, Rect2(88, 220, 34, 41), "⌂", restore_overview)
 	overview.tooltip_text = "نمای کامل عمارت"
 	map_tools.assign([zoom_out, zoom_in, overview])
-	panel(right_menu, Rect2(10, 9, 61, 31), Color("#0d2b2c"), Color("#806e49"), 8)
-	panel(right_menu, Rect2(76, 9, 62, 31), Color("#0d2b2c"), Color("#806e49"), 8)
 	var stars := 0
 	for i in int(progress.level):
 		stars += clampi(int(progress.stars.get(i, 1)), 1, 3)
 	label(right_menu, Rect2(10, 8, 60, 33), "★ "+fa(stars), 15, GOLD)
-	wallet = label(right_menu, Rect2(76, 8, 62, 33), "", 15, GOLD)
+	wallet = label(right_menu, Rect2(70, 8, 62, 33), "", 15, GOLD)
 	update_wallet()
-	rail_button(right_menu, Rect2(10, 49, 128, 42), "مراحل", level_map, "ui-levels.png")
-	rail_button(right_menu, Rect2(10, 98, 128, 42), "فروشگاه", shop, "ui-shop.png")
-	rail_button(right_menu, Rect2(10, 147, 128, 42), "دفتر کارها", quest_book, "ui-tasks.png")
+	menu_icon(button(right_menu, Rect2(10, 49, 122, 42), "مراحل", level_map), "levels")
+	menu_icon(button(right_menu, Rect2(10, 98, 122, 42), "فروشگاه", shop), "shop")
+	menu_icon(button(right_menu, Rect2(10, 147, 122, 42), "دفتر کارها", quest_book), "tasks")
 	var count := room_items(room).size()
 	for index: int in room_items(room):
 		if not owns(index):
 			count -= 1
 	var room_status := fa(count)+" از ۵ وسیله" if progress.fixed.has(room) else ("در انتظار تعمیر" if cleared(room) else "وسایل کهنه")
-	var room_task := rail_button(right_menu, Rect2(10, 196, 128, 57), ROOMS[room]+"\n"+room_status, story_task)
+	var room_task := button(right_menu, Rect2(10, 196, 122, 57), ROOMS[room]+"\n"+room_status, story_task)
 	room_task.add_theme_font_size_override("font_size", 12)
 	var resume_index := int(checkpoint.get("level", -1))
 	var has_resume: bool = resume_index >= 0 and resume_index < content.levels.size()
@@ -622,7 +626,7 @@ func build_mansion_menus(room: int) -> void:
 	var caption := ("ادامهٔ مرحلهٔ " if has_resume else "بازی  ·  مرحلهٔ ")+fa(index+1)
 	if not has_resume and int(progress.level) >= content.levels.size():
 		caption = "بازپخش آخرین مرحله"
-	var play := rail_button(right_menu, Rect2(10, 262, 128, 50), caption, func(): stage_brief(index), "", true)
+	var play := button(right_menu, Rect2(10, 262, 122, 50), caption, func(): stage_brief(index), true)
 	play.add_theme_font_size_override("font_size", 14)
 
 func avatar_center_in_map() -> Vector2:
@@ -1248,21 +1252,21 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	var badge := panel(view, Rect2(724, 22, 111, 46), Color("#143d36f2"), Color("#d9b670"), 11)
 	var best_stars := clampi(int(progress.stars.get(index, 1 if progress.scores.has(index) else 0)), 0, 3)
 	label(badge, Rect2(4, 0, 103, 44), "★".repeat(best_stars)+"☆".repeat(3-best_stars), 22, GOLD)
-	ornamented_rail(view, Rect2(86, 100, 118, 326))
-	label(view, Rect2(93, 109, 104, 35), "مرحلهٔ " + fa(index + 1), 18, GOLD)
-	flat(view, Rect2(103, 148, 84, 1), Color("#b69b64"))
-	label(view, Rect2(94, 151, 102, 24), "حرکت باقی‌مانده", 12, CREAM)
-	moves_label = label(view, Rect2(94, 173, 102, 48), "", 34, GOLD)
-	flat(view, Rect2(103, 225, 84, 1), Color("#b69b64"))
-	label(view, Rect2(94, 228, 102, 29), "هدف‌ها", 15, CREAM)
+	var objectives := ornamented_rail(view, Rect2(73, 100, 146, 326))
+	var stage := panel(objectives, Rect2(12, 12, 122, 34), Color("#e6bc76"), Color("#ffe4aa"), 8)
+	label(stage, Rect2(0, 0, 122, 34), "مرحلهٔ " + fa(index + 1), 16, Color("#462a19"))
+	var countdown := panel(objectives, Rect2(12, 54, 122, 81), Color("#0a2528"), Color("#678674"), 12)
+	moves_label = label(countdown, Rect2(0, 1, 122, 52), "", 38, GOLD)
+	label(countdown, Rect2(0, 52, 122, 23), "حرکت باقی‌مانده", 12, CREAM)
+	label(objectives, Rect2(12, 145, 122, 26), "هدف‌ها", 14, GOLD)
 	target_strip = GridContainer.new()
 	target_strip.columns = 2
-	target_strip.add_theme_constant_override("h_separation", 3)
-	target_strip.add_theme_constant_override("v_separation", 7)
+	target_strip.add_theme_constant_override("h_separation", 6)
+	target_strip.add_theme_constant_override("v_separation", 6)
 	target_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(target_strip, view, Rect2(95, 262, 101, 116))
-	flat(view, Rect2(103, 386, 84, 1), Color("#b69b64"))
-	score_label = label(view, Rect2(93, 390, 104, 30), "", 13, GOLD)
+	place(target_strip, objectives, Rect2(12, 177, 122, 108))
+	var score_chip := panel(objectives, Rect2(12, 285, 122, 29), Color("#0a2528"), Color("#678674"), 8)
+	score_label = label(score_chip, Rect2(0, 0, 122, 29), "", 12, GOLD)
 	if board.blocked.is_empty():
 		panel(view, Rect2(GRID_X - 8, GRID_Y - 8, GRID_SIZE + 12, GRID_SIZE + 12), Color("#e09616"), Color("#ffec84"), 15)
 		panel(view, Rect2(GRID_X - 4, GRID_Y - 4, GRID_SIZE + 4, GRID_SIZE + 4), Color("#9a4f25"), Color("#ffe5a0"), 10)
@@ -1293,15 +1297,15 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	sugar_layer = Control.new()
 	sugar_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(sugar_layer, view, Rect2(0, 0, WIDTH, HEIGHT))
-	ornamented_rail(view, Rect2(708, 100, 116, 326))
-	label(view, Rect2(715, 108, 102, 29), "ابزارها", 17, GOLD)
-	flat(view, Rect2(724, 139, 84, 1), Color("#b69b64"))
-	hammer_button = palace_control(view, Rect2(728, 150, 76, 57), "چکش ۱", "hammer", toggle_hammer)
-	hint_button = palace_control(view, Rect2(728, 216, 76, 57), "سرنخ", "hand", show_hint)
-	tool_button = palace_control(view, Rect2(728, 282, 76, 57), "ابزار بیشتر", "chest", show_tools)
-	var powers := tool_button
-	powers.tooltip_text = "ابزارهای کمکی و راهنما"
-	notice = wrap_label(view, Rect2(714, 349, 104, 70), "", 11, CREAM)
+	var tools := ornamented_rail(view, Rect2(694, 100, 146, 326))
+	var tools_title := panel(tools, Rect2(12, 12, 122, 34), Color("#e6bc76"), Color("#ffe4aa"), 8)
+	label(tools_title, Rect2(0, 0, 122, 34), "ابزارها", 16, Color("#462a19"))
+	hammer_button = rail_button(tools, Rect2(12, 57, 122, 48), "چکش ۱", toggle_hammer, "palace-ui-hammer.png")
+	hint_button = rail_button(tools, Rect2(12, 115, 122, 48), "سرنخ", show_hint, "palace-ui-hand.png")
+	tool_button = rail_button(tools, Rect2(12, 173, 122, 48), "ابزار بیشتر", show_tools, "palace-ui-chest.png")
+	tool_button.tooltip_text = "ابزارهای کمکی و راهنما"
+	var tip := panel(tools, Rect2(12, 235, 122, 78), Color("#0a2528"), Color("#678674"), 9)
+	notice = wrap_label(tip, Rect2(8, 4, 106, 70), "", 11, CREAM)
 	render_board()
 	message("کنار بلوک‌های کاخ مهره‌ها را جور کن تا بشکنند." if board.bricks.size() else "برای جورکردن، یک مهره را به کنار بکش.")
 	var challenge_kind: String = level.get("obstacle", {}).get("kind", "")
@@ -1487,14 +1491,15 @@ func render_board() -> void:
 
 func add_target(file: String, left: int) -> void:
 	var target := Control.new()
-	target.custom_minimum_size = Vector2(49, 30)
+	target.custom_minimum_size = Vector2(58, 28)
 	target.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	target_strip.add_child(target)
+	panel(target, Rect2(0, 0, 58, 28), Color("#193f38"), Color("#668273"), 7)
 	if file.is_empty():
 		label(target, Rect2(0, 0, 26, 29), "❄", 20, Color("#b1ecff"))
 	else:
-		picture(target, Rect2(0, 0, 29, 29), file)
-	label(target, Rect2(26, 0, 24, 28), "✓" if left == 0 else fa(left), 16, GOLD)
+		picture(target, Rect2(3, 1, 26, 26), file)
+	label(target, Rect2(30, 0, 25, 28), "✓" if left == 0 else fa(left), 16, GOLD)
 
 func message(text: String) -> void:
 	if is_instance_valid(notice):
