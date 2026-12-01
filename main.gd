@@ -10,7 +10,8 @@ const GOLD = Color("#ebc97f")
 const INK = Color("#3d2935")
 const ROOMS = ["حیاط", "تالار", "کتابخانه"]
 const ROOM_UNLOCK = [0, 8, 19]
-const NAMES = ["ناپلئونی", "دانمارکی", "آب‌نبات گرد", "آب‌نبات مربع", "شکلات"]
+const NAMES = ["شکلات خط‌دار", "شکلات قلبی", "کاپ‌کیک گیلاسی", "آب‌نبات صورتی", "آب‌نبات رنگین‌کمانی", "دونات", "پیتزا", "برگر", "بلوک کاخ", "آب‌نبات بنفش", "آب‌نبات نعنایی", "ماکارون", "کیک توت‌فرنگی"]
+const CANDY_SETS = [[0, 1, 2, 3, 4], [0, 2, 3, 5, 6], [1, 5, 6, 7, 9], [0, 2, 4, 10, 11], [3, 6, 9, 10, 12]]
 const POWER_NAMES = ["", "پنکهٔ افقی", "پنکهٔ عمودی", "بمب", "کایت"]
 const WIDTH = 900.0
 const HEIGHT = 500.0
@@ -300,8 +301,12 @@ func room_texture(room: int) -> String:
 func prop_texture(index: int) -> String:
 	return "prop-%d.webp" % index
 
-func candy_texture(index: int) -> String:
-	return "candy-%d.webp" % index
+func candy_style(index: int, level_index: int) -> int:
+	return CANDY_SETS[(level_index / 3) % CANDY_SETS.size()][index]
+
+func candy_texture(index: int, level_index: int = -1) -> String:
+	var theme_level := active_level if level_index < 0 else level_index
+	return "palace-piece-%d.webp" % candy_style(index, theme_level)
 
 func apply_hue(node: TextureRect, hue: float) -> void:
 	var material := ShaderMaterial.new()
@@ -670,9 +675,9 @@ func stage_brief(index: int, starter: int = 0) -> void:
 	label(card, Rect2(18, 54, 336, 30), "هدف‌های مرحله", 16, GOLD)
 	var objectives: Array[Dictionary] = []
 	for key: String in level.goals:
-		objectives.append({"art": candy_texture(int(key)), "count": int(level.goals[key]), "title": NAMES[int(key)]})
+		objectives.append({"art": candy_texture(int(key), index), "count": int(level.goals[key]), "title": NAMES[candy_style(int(key), index)]})
 	if not level.get("bricks",[]).is_empty():
-		objectives.append({"art": "brick.webp", "count": level.bricks.size(), "title": "آجر"})
+		objectives.append({"art": "palace-piece-8.webp", "count": level.bricks.size(), "title": "بلوک کاخ"})
 	if not level.get("ice",[]).is_empty():
 		objectives.append({"art": "", "count": level.ice.size(), "title": "یخ"})
 	for i in objectives.size():
@@ -700,7 +705,7 @@ func stage_brief(index: int, starter: int = 0) -> void:
 func help() -> void:
 	if busy or travelling:
 		return
-	show_dialog("چطور بازی کنم؟", "سه شیرینی هم‌شکل را جور کن. چهار مهره در یک خط پنکه، پنج مهره یا تقاطع بمب، و چهار مهره در یک مربع کایت می‌دهد. با سکهٔ برد، امارت را تعمیر کن و وسیله بخر.", "فهمیدم", close_dialog, Callable(), 265)
+	show_dialog("چطور بازی کنم؟", "سه مهرهٔ هم‌شکل را جور کن. چهار مهره در یک خط پنکه، پنج مهره یا تقاطع بمب، و چهار مهره در یک مربع کایت می‌دهد. با سکهٔ برد، امارت را تعمیر کن و وسیله بخر.", "فهمیدم", close_dialog, Callable(), 265)
 
 func shop() -> void:
 	if travelling:
@@ -876,12 +881,19 @@ func start_level(index: int, starter: int = 0) -> void:
 	done = false
 	down_cell = -1
 	new_view()
-	var backdrop := picture(view, Rect2(0, 55, WIDTH, 445), "courtyard.jpg", true)
-	backdrop.modulate = Color("#fff0d9")
-	flat(view, Rect2(0, 55, WIDTH, 445), Color("#40243920"))
-	header()
-	back_button = button(view, Rect2(24, 76, 42, 39), "×", go_home)
-	var goal_rail := panel(view, Rect2(62, 128, 138, 308), Color("#fff1da"), Color("#e6a862"), 19)
+	picture(view, Rect2(0, 0, WIDTH, HEIGHT), "candy-palace.jpg", true)
+	var crest := panel(view, Rect2(32, 29, 198, 55), Color("#86156a"), Color("#ffde75"), 16)
+	crest.add_theme_stylebox_override("panel", button_face("berry"))
+	label(crest, Rect2(5, 0, 188, 50), "امارت ساینا", 28, Color("#ffe281"))
+	back_button = button(view, Rect2(22, 442, 48, 42), "×", go_home, true)
+	button(view, Rect2(830, 442, 48, 42), "؟", help, true)
+	var badge := panel(view, Rect2(707, 29, 142, 49), Color("#86156a"), Color("#ffde75"), 13)
+	badge.add_theme_stylebox_override("panel", button_face("berry"))
+	label(badge, Rect2(4, 0, 134, 45), "★" if progress.scores.has(index) else "☆", 28, Color("#ffe281"))
+	var left_frame := box(Color("#aa531d"), Color("#ffdf68"), 18, true)
+	left_frame.set_border_width_all(4)
+	panel(view, Rect2(58, 124, 146, 312), Color("#aa531d"), Color("#ffdf68"), 18).add_theme_stylebox_override("panel", left_frame)
+	var goal_rail := panel(view, Rect2(62, 128, 138, 305), Color("#fff1da"), Color("#e6a862"), 19)
 	goal_rail.add_theme_stylebox_override("panel", button_face("paper"))
 	var level_chip := panel(view, Rect2(65, 110, 132, 43), Color("#a83a70"), Color("#ffb5d8"), 12)
 	level_chip.add_theme_stylebox_override("panel", button_face("berry"))
@@ -898,8 +910,8 @@ func start_level(index: int, starter: int = 0) -> void:
 	target_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(target_strip, view, Rect2(77, 254, 113, 116))
 	if board.blocked.is_empty():
-		panel(view, Rect2(GRID_X - 8, GRID_Y - 8, GRID_SIZE + 12, GRID_SIZE + 12), Color("#c47954"), Color("#ffdb9c"), 15)
-		panel(view, Rect2(GRID_X - 4, GRID_Y - 4, GRID_SIZE + 4, GRID_SIZE + 4), Color("#594268"), Color("#edd0dd"), 10)
+		panel(view, Rect2(GRID_X - 8, GRID_Y - 8, GRID_SIZE + 12, GRID_SIZE + 12), Color("#e09616"), Color("#ffec84"), 15)
+		panel(view, Rect2(GRID_X - 4, GRID_Y - 4, GRID_SIZE + 4, GRID_SIZE + 4), Color("#9a4f25"), Color("#ffe5a0"), 10)
 	tiles.clear()
 	gems.clear()
 	frosts.clear()
@@ -908,7 +920,7 @@ func start_level(index: int, starter: int = 0) -> void:
 		var x: float = GRID_X + (i % Board.SIDE) * STEP
 		var y: float = GRID_Y + (i / Board.SIDE) * STEP
 		if not board.blocked.is_empty() and not board.blocked.has(i):
-			panel(view, Rect2(x-2, y-2, STEP, STEP), Color("#70524b"), Color("#cfa671"), 9)
+			panel(view, Rect2(x-2, y-2, STEP, STEP), Color("#f5b534"), Color("#ffeb98"), 9)
 		var tile := button(view, Rect2(x, y, TILE_SIZE, TILE_SIZE), "", func(): choose(i))
 		tile.visible = not board.blocked.has(i)
 		tiles.append(tile)
@@ -921,17 +933,21 @@ func start_level(index: int, starter: int = 0) -> void:
 	sugar_layer = Control.new()
 	sugar_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(sugar_layer, view, Rect2(0, 0, WIDTH, HEIGHT))
-	var tool_rail := panel(view, Rect2(710, 128, 138, 308), Color("#fff1da"), Color("#e6a862"), 19)
-	tool_rail.add_theme_stylebox_override("panel", button_face("paper"))
+	var right_frame := box(Color("#841b64"), Color("#ffdb62"), 22, true)
+	right_frame.set_border_width_all(4)
+	panel(view, Rect2(706, 122, 146, 316), Color("#841b64"), Color("#ffdb62"), 22).add_theme_stylebox_override("panel", right_frame)
+	var portrait_frame := box(Color("#541957"), Color("#ffc54b"), 52, true)
+	portrait_frame.set_border_width_all(3)
+	panel(view, Rect2(729, 135, 100, 100), Color("#541957"), Color("#ffc54b"), 52).add_theme_stylebox_override("panel", portrait_frame)
 	picture(view, Rect2(727, 139, 104, 103), "saina.webp")
 	hint_button = button(view, Rect2(724, 246, 110, 41), "سرنخ", show_hint)
 	hammer_button = button(view, Rect2(724, 294, 110, 42), "", toggle_hammer)
-	notice = wrap_label(view, Rect2(718, 342, 122, 77), "", 13, Color("#66364a"))
+	notice = wrap_label(view, Rect2(718, 342, 122, 77), "", 13, Color("#fff0d6"))
 	render_board()
-	message("کنار آجر شیرینی‌ها را جور کن تا آجر بشکند." if board.bricks.size() else "برای جورکردن، یک شیرینی را به کنار بکش.")
+	message("کنار بلوک‌های کاخ مهره‌ها را جور کن تا بشکنند." if board.bricks.size() else "برای جورکردن، یک مهره را به کنار بکش.")
 	if index == 0 and int(progress.level) == 0:
 		show_hint()
-		message("دو مهرهٔ روشن را جابه‌جا کن تا شیرینی‌های هم‌شکل جور شوند.")
+		message("دو مهرهٔ روشن را جابه‌جا کن تا مهره‌های هم‌شکل جور شوند.")
 
 func render_board() -> void:
 	moves_label.text = fa(moves)
@@ -944,19 +960,19 @@ func render_board() -> void:
 	if not content.levels[active_level].get("ice", []).is_empty():
 		add_target("", board.ice_left())
 	if not content.levels[active_level].get("bricks", []).is_empty():
-		add_target("brick.webp", board.bricks.size())
+		add_target("palace-piece-8.webp", board.bricks.size())
 	for i in Board.COUNT:
 		if board.blocked.has(i):
 			continue
 		var kind: int = board.specials[i]
 		var brick: bool = board.bricks.has(i)
 		var selected_now := i == selected or hints.has(i)
-		var tint := Color("#fff496") if selected_now else (Color("#f9ddff") if i % 2 == 0 else Color("#d6c1f7"))
+		var tint := Color("#fff2a1") if selected_now else (Color("#ffe2b7") if i % 2 == 0 else Color("#efbd87"))
 		tiles[i].add_theme_stylebox_override("normal", box(tint, Color("#edce7f") if selected_now else Color("#ecdfeb"), 8))
 		tiles[i].add_theme_stylebox_override("hover", box(tint.lightened(.12), GOLD, 8))
 		tiles[i].add_theme_stylebox_override("pressed", box(tint, GOLD, 8))
-		tiles[i].tooltip_text = "آجر" if brick else (POWER_NAMES[kind] if kind else NAMES[board.cells[i]])
-		var file := "brick.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else ("fan.webp" if kind <= 2 else ("bomb.webp" if kind == 3 else "kite.webp")))
+		tiles[i].tooltip_text = "بلوک کاخ" if brick else (POWER_NAMES[kind] if kind else NAMES[candy_style(board.cells[i], active_level)])
+		var file := "palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else ("fan.webp" if kind <= 2 else ("bomb.webp" if kind == 3 else "kite.webp")))
 		gems[i].texture = texture_asset(file)
 		gems[i].position = Vector2(2, 2)
 		gems[i].scale = Vector2.ONE
@@ -1047,7 +1063,7 @@ func exchange(a: int, b: int) -> void:
 	moves -= 1
 	await resolve(plan)
 	if first_move and not done:
-		message("آفرین! هدف‌ها سمت چپ‌اند. برای شکستن آجر، کنارش شیرینی‌ها را جور کن.")
+		message("آفرین! هدف‌ها سمت چپ‌اند. برای شکستن بلوک کاخ، کنارش مهره‌ها را جور کن.")
 
 func animate_exchange(a: int,b: int,time: float) -> void:
 	var motion := create_tween().set_parallel(true)
