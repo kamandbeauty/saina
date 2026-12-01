@@ -310,9 +310,9 @@ func kite_target(removed: Dictionary, goals: Dictionary) -> int:
 	var best := -1
 	var priority := -1
 	for index in COUNT:
-		if cells[index] < 0 or removed.has(index):
+		if (cells[index] < 0 and not bricks.has(index)) or removed.has(index):
 			continue
-		var rank := (frost[index] + int(obstacles.has(index))) * 100 + mini(99, int(goals.get(str(cells[index]), 0)))
+		var rank := (frost[index] + int(obstacles.has(index) or bricks.has(index))) * 100 + mini(99, int(goals.get(str(cells[index]), 0)))
 		if rank > priority:
 			best = index
 			priority = rank
