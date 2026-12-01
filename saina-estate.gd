@@ -113,3 +113,43 @@ func _draw() -> void:
 		wall(p+Vector2(0,DEPTH),p+Vector2(85,DEPTH),18)
 		wall(p+Vector2(155,DEPTH),p+Vector2(BAY,DEPTH),18)
 		arch(p+Vector2(85,DEPTH),p+Vector2(155,DEPTH))
+
+static func prop_spots(room: int) -> Array[Vector2]:
+	var layouts := [
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+		[Vector2(65,65),Vector2(185,45),Vector2(35,145),Vector2(200,95),Vector2(105,45)],
+		[Vector2(55,65),Vector2(95,105),Vector2(190,35),Vector2(120,85),Vector2(205,125)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+	]
+	var result: Array[Vector2] = []
+	result.assign(layouts[room])
+	return result
+static func prop_extent(room: int, slot: int) -> Vector2:
+	if room == 10 and slot == 0:
+		return Vector2(116,90)
+	if room == 11 and slot == 0:
+		return Vector2(110,80)
+	if room == 19 and slot == 0:
+		return Vector2(110,75)
+	if room == 16 and slot < 2:
+		return Vector2(92,125)
+	return Vector2(74,76)
