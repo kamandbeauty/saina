@@ -83,8 +83,37 @@ func plinth(p: Vector2) -> void:
 	draw_line(b,e,Color("#e2c29c"),2,true)
 # Permanent architectural finishes only; furniture and landscaping remain purchasable.
 const FINISHES := ["#c2a88b","#e6c8a4","#bba18a","#c8a17e","#e1bda7","#c4c9ad","#b5c9c4","#e0c3a0","#a99b8c","#c3ad91","#e3c4b8","#d9c8b3","#b6a48d","#a9aaa5","#bda58c","#cbb394","#bba88b","#d8b28e","#c7b5a0","#b6b9b2","#a7a5a0","#a6aaa9","#d9bd98"]
+func courtyard_finish(p: Vector2) -> void:
+	var stone := Color("#b89b78")
+	var grout := Color("#8f785f")
+	for y in range(0,220,22):
+		for x in range(0,240,30):
+			var start := float(x)+float(int(y/22)%2)*15.0
+			if start >= BAY:
+				continue
+			var w := minf(30.0,BAY-start)
+			var tile := p+Vector2(start,y)
+			var tone := stone.lightened(float((x*7+y*3)%17)/100.0)
+			floor_rect(tile,Vector2(w-.8,21.2),tone)
+			draw_line(project(tile),project(tile+Vector2(w-.8,0)),tone.lightened(.18),1,true)
+			draw_line(project(tile+Vector2(0,21.2)),project(tile+Vector2(w-.8,21.2)),grout,.8,true)
+	for y in [12.0,198.0]:
+		floor_rect(p+Vector2(8,y),Vector2(224,10),Color("#795d46"))
+		floor_rect(p+Vector2(10,y+2),Vector2(220,6),Color("#d3b38b"))
+		for x in range(16,228,12):
+			rosette(p+Vector2(x,y+5),3.2,Color("#587e83"),Color("#e9c78e"))
+	for x in [8.0,222.0]:
+		floor_rect(p+Vector2(x,22),Vector2(10,176),Color("#b39572"))
+		for y in range(28,198,12):
+			rosette(p+Vector2(x+5,y),3.2,Color("#587e83"),Color("#e9c78e"))
+	# Flush drainage channel is architectural, not a purchasable fountain.
+	floor_rect(p+Vector2(20,178),Vector2(200,5),Color("#8e7760"))
+	for x in range(22,220,8):
+		draw_line(project(p+Vector2(x,178)),project(p+Vector2(x,183)),Color("#c9ae8c"),1,true)
 func room_finish(room: int, p: Vector2) -> void:
-	if room in [20,21]:
+	if room == 0:
+		courtyard_finish(p)
+	elif room in [20,21]:
 		for x in range(20,220,40):
 			floor_rect(p+Vector2(x,106),Vector2(20,3),Color("#e9d8b4"))
 		if room==21:
