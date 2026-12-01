@@ -83,6 +83,16 @@ func plinth(p: Vector2) -> void:
 	draw_line(b,e,Color("#e2c29c"),2,true)
 # Permanent architectural finishes only; furniture and landscaping remain purchasable.
 const FINISHES := ["#c2a88b","#e6c8a4","#bba18a","#c8a17e","#e1bda7","#c4c9ad","#b5c9c4","#e0c3a0","#a99b8c","#c3ad91","#e3c4b8","#d9c8b3","#b6a48d","#a9aaa5","#bda58c","#cbb394","#bba88b","#d8b28e","#c7b5a0","#b6b9b2","#a7a5a0","#a6aaa9","#d9bd98"]
+var material_cache: Dictionary = {}
+func material_floor(p: Vector2, s: Vector2, key: String) -> void:
+	if not material_cache.has(key):
+		var path := "res://assets/materials/" + key + ".jpg"
+		material_cache[key] = load(path) if ResourceLoader.exists(path) else null
+	var tex: Texture2D = material_cache[key]
+	if tex == null:
+		return
+	var corners := PackedVector2Array([project(p),project(p+Vector2(s.x,0)),project(p+s),project(p+Vector2(0,s.y))])
+	draw_polygon(corners,PackedColorArray([Color.WHITE]),PackedVector2Array([Vector2.ZERO,Vector2(1,0),Vector2.ONE,Vector2(0,1)]),tex)
 func courtyard_finish(p: Vector2) -> void:
 	var stone := Color("#b89b78")
 	var grout := Color("#8f785f")
@@ -95,6 +105,7 @@ func courtyard_finish(p: Vector2) -> void:
 			var tile := p+Vector2(start,y)
 			var tone := stone.lightened(float((x*7+y*3)%17)/100.0)
 			floor_rect(tile,Vector2(w-.8,21.2),tone)
+			material_floor(tile,Vector2(w-.8,21.2),"courtyard_stone")
 			draw_line(project(tile),project(tile+Vector2(w-.8,0)),tone.lightened(.18),1,true)
 			draw_line(project(tile+Vector2(0,21.2)),project(tile+Vector2(w-.8,21.2)),grout,.8,true)
 	for y in [12.0,198.0]:
@@ -115,6 +126,7 @@ func hall_finish(p: Vector2) -> void:
 		for y in range(20,200,25):
 			var t := p+Vector2(x,y)
 			floor_rect(t,Vector2(24,24),Color("#ead3b4").darkened(float((x+y)%7)*.008))
+			material_floor(t,Vector2(24,24),"hall_marble")
 			rosette(t+Vector2(12,12),2.6,Color("#a68b70"),Color("#e9d8bd"))
 	for radius in [42.0,35.0,27.0,16.0]:
 		rosette(p+Vector2(120,110),radius,Color("#32677e") if int(radius)%2==0 else Color("#c59b63"),Color("#e5c998"))
