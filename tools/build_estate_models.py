@@ -238,3 +238,66 @@ cyl('Lamp stem',(0,0,.87),.025,.30,gold)
 cyl('Lamp shade',(0,0,1.10),.22,.25,cream,.12)
 box('Closed book',(.18,-.12,.69),(.18,.24,.055),navy,.006)
 export('library_side_table_lamp')
+
+# District 4: traditional kitchen.
+copper=mat('Hammered copper',(.62,.27,.12),.34,.7)
+dough=mat('Bread dough',(.78,.61,.38))
+reset()
+box('Kitchen foundation',(0,0,-.12),(6,5.5,.24),stone)
+for x in range(12):
+    for y in range(11):
+        box('Terracotta tile',(-2.75+x*.5,-2.5+y*.5,.02),(.485,.485,.04),stone,.008)
+for loc,size in [((0,2.68,1.45),(6,.24,2.9)),((-2.88,0,1.45),(.24,5.5,2.9))]:
+    box('Kitchen wall',loc,size,stone)
+for x in range(24):
+    for z in range(4):
+        box('Glazed backsplash',(-2.875+x*.25,2.54,.65+z*.25),(.235,.035,.235),[blue,cream,navy][(x+z)%3],.005)
+export('kitchen_architecture')
+reset()
+for x in [-.72,.72]:box('Spice cabinet side',(x,0,.85),(.10,.36,1.7),wood)
+box('Back panel',(0,.17,.85),(1.4,.06,1.7),wood)
+for j in range(4):
+    z=.12+j*.48
+    box('Spice shelf',(0,0,z),(1.45,.38,.07),wood)
+    for k in range(5):
+        x=-.55+k*.27
+        cyl('Spice jar',(x,0,z+.17),.095,.24,[cream,blue,copper][(j+k)%3],.085)
+        cyl('Jar lid',(x,0,z+.30),.10,.035,wood)
+export('kitchen_spice_rack')
+reset()
+for x,y,s in [(-.36,.1,1),(.30,.12,.8),(0,-.27,.55)]:
+    cyl('Pot foot',(x,y,.04*s),.16*s,.08*s,stone)
+    sphere('Earthenware body',(x,y,.27*s),(.28*s,.28*s,.24*s),stone)
+    cyl('Pot neck',(x,y,.48*s),.13*s,.14*s,blue)
+    cyl('Pot rim',(x,y,.56*s),.17*s,.045*s,blue)
+export('kitchen_pottery')
+reset()
+box('Kneading worktop',(0,0,.80),(1.8,.85,.13),wood)
+for x in [-.75,.75]:
+    for y in [-.30,.30]:box('Table leg',(x,y,.36),(.12,.12,.72),wood)
+box('Lower storage shelf',(0,0,.22),(1.55,.65,.08),wood)
+sphere('Dough mound',(-.25,0,.90),(.26,.20,.09),dough)
+rod('Rolling pin',(.15,-.15,.91),(.65,-.15,.91),.045,wood)
+cyl('Flour bowl',(.55,.22,.93),.13,.13,cream,.19)
+for k in range(3):cyl('Storage bowl',(-.48+k*.48,0,.33),.17,.14,stone,.21)
+export('kitchen_kneading_table')
+reset()
+cyl('Copper foot',(0,0,.055),.23,.11,copper)
+cyl('Lamp stem',(0,0,.40),.055,.65,copper)
+sphere('Oil reservoir',(0,0,.73),(.23,.23,.15),copper)
+cyl('Glass chimney',(0,0,.98),.085,.35,glass,.11)
+cyl('Copper cap',(0,0,1.17),.14,.07,copper,.07)
+export('kitchen_copper_lamp')
+reset()
+cyl('Basket base',(0,0,.04),.35,.08,wood)
+for j in range(7):
+    bpy.ops.mesh.primitive_torus_add(major_radius=.35+j*.015,minor_radius=.018,major_segments=64,minor_segments=8,location=(0,0,.07+j*.045))
+    bpy.context.object.data.materials.append(stone)
+for k in range(32):
+    a=k*math.tau/32
+    rod('Wicker upright',(.35*math.cos(a),.35*math.sin(a),.04),(.45*math.cos(a),.45*math.sin(a),.37),.012,wood)
+for k in range(5):
+    a=k*math.tau/5
+    o=sphere('Flatbread',(.20*math.cos(a),.20*math.sin(a),.34+k*.018),(.25,.13,.055),dough)
+    o.rotation_euler.z=a
+export('kitchen_bread_basket')
