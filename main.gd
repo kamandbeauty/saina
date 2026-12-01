@@ -13,7 +13,7 @@ const ROOMS = ["حیاط", "تالار", "کتابخانه"]
 const ROOM_UNLOCK = [0, 8, 19]
 const NAMES = ["شکلات خط‌دار", "شکلات قلبی", "کاپ‌کیک گیلاسی", "آب‌نبات صورتی", "آب‌نبات رنگین‌کمانی", "دونات پسته‌ای", "پیتزا", "برگر", "بلوک کاخ", "آب‌نبات بنفش", "آب‌نبات نعنایی", "ماکارون", "کیک توت‌فرنگی"]
 const CANDY_SETS = [[0, 1, 2, 3, 4], [0, 2, 3, 5, 6], [1, 5, 6, 7, 9], [0, 2, 4, 10, 11], [3, 6, 9, 10, 12]]
-const POWER_NAMES = ["", "پنکهٔ افقی", "پنکهٔ عمودی", "بمب", "کایت"]
+const POWER_NAMES = ["", "پنکهٔ افقی", "پنکهٔ عمودی", "بمب", "کایت", "بمب رنگی"]
 const WIDTH = 900.0
 const HEIGHT = 500.0
 const GRID_X = 252.0
@@ -41,7 +41,7 @@ var checkpoint: Dictionary = {}
 var target_signature: Array = []
 var tile_styles: Dictionary = {}
 var content: Dictionary
-var progress := {"level":0, "coins":0, "items":{}, "scores":{}, "fixed":{}, "cleared":{}, "visited":{}, "room":0}
+var progress := {"level":0, "coins":0, "items":{}, "scores":{}, "stars":{}, "fixed":{}, "cleared":{}, "visited":{}, "room":0}
 var board = Board.new()
 var view: Control
 var backdrop: TextureRect
@@ -66,6 +66,12 @@ var moves := 0
 var score := 0
 var active_level := 0
 var hammer := 1
+var tools_left := {"row":1, "column":1, "swap":1}
+var tool_mode := ""
+var extra_used := false
+var idle_time := 0.0
+var tool_button: Button
+const EXTRA_COST = 100
 var hammer_active := false
 var selected := -1
 var hints: Array[int] = []
@@ -116,7 +122,7 @@ func load_progress() -> void:
 	progress.level = clampi(int(file.get_value("game", "level", 0)), 0, content.levels.size())
 	progress.coins = maxi(0, int(file.get_value("game", "coins", 0)))
 	progress.room = clampi(int(file.get_value("game", "room", 0)), 0, ROOMS.size() - 1)
-	for key: String in ["items", "scores", "fixed", "cleared", "visited"]:
+	for key: String in ["items", "scores", "stars", "fixed", "cleared", "visited"]:
 		var stored: Variant = file.get_value("game", key, {})
 		if stored is Dictionary:
 			progress[key] = stored
@@ -136,7 +142,7 @@ func save_progress() -> void:
 		push_warning("Could not save Saina progress: %s" % error_string(result))
 
 func save_checkpoint() -> void:
-	checkpoint = {"level":active_level, "moves":moves, "score":score, "hammer":hammer, "goals":goals.duplicate(), "board":board.snapshot()}
+	checkpoint = {"level":active_level, "moves":moves, "score":score, "hammer":hammer, "tools":tools_left.duplicate(), "extra_used":extra_used, "goals":goals.duplicate(), "board":board.snapshot()}
 	save_progress()
 
 func restore_checkpoint(index: int, level: Dictionary) -> bool:
@@ -145,7 +151,7 @@ func restore_checkpoint(index: int, level: Dictionary) -> bool:
 	for key in ["moves", "score", "hammer"]:
 		if not checkpoint.get(key) is int or checkpoint[key] < 0:
 			return false
-	if checkpoint.moves <= 0 or checkpoint.moves > int(level.moves) or checkpoint.hammer > 1:
+	if checkpoint.moves <= 0 or checkpoint.moves > int(level.moves) + (5 if checkpoint.get("extra_used", false) else 0) or checkpoint.hammer > 1:
 		return false
 	var saved_goals = checkpoint.get("goals")
 	if not saved_goals is Dictionary or saved_goals.size() != level.goals.size():
@@ -159,6 +165,11 @@ func restore_checkpoint(index: int, level: Dictionary) -> bool:
 	moves = checkpoint.moves
 	score = checkpoint.score
 	hammer = checkpoint.hammer
+	extra_used = checkpoint.get("extra_used", false) == true
+	var saved_tools = checkpoint.get("tools", {})
+	if saved_tools is Dictionary:
+		for key in tools_left:
+			tools_left[key] = clampi(int(saved_tools.get(key, 1)), 0, 1)
 	goals = saved_goals.duplicate()
 	return true
 
@@ -362,7 +373,10 @@ func header() -> void:
 	wallet = label(view, Rect2(788, 10, 98, 36), "", 17, GOLD)
 	update_wallet()
 	panel(view, Rect2(680, 10, 96, 36), Color("#102b29"), Color("#a98f56"), 15)
-	label(view, Rect2(680, 10, 96, 36), "★  "+fa(int(progress.level)), 17, GOLD)
+	var total_stars := 0
+	for i in int(progress.level):
+		total_stars += clampi(int(progress.stars.get(i, 1)), 1, 3)
+	label(view, Rect2(680, 10, 96, 36), "★  "+fa(total_stars), 17, GOLD)
 
 func wordmark(parent: Control, at: Vector2) -> void:
 	var name := label(parent, Rect2(at + Vector2(0, -4), Vector2(102, 47)), "ساینا", 35, Color("#ffd97d"))
@@ -788,7 +802,7 @@ func stage_brief(index: int, starter: int = 0) -> void:
 	var level: Dictionary = content.levels[index]
 	var card := show_dialog("مرحلهٔ "+fa(index+1)+"  ·  "+str(level.title), "", "شروع مرحله",
 		func(): start_level(index, starter), Callable(), 333)
-	label(card, Rect2(18, 54, 336, 30), "هدف‌های مرحله", 16, GOLD)
+	label(card, Rect2(18, 54, 336, 30), "هدف‌ها  ·  "+difficulty_name(index), 16, GOLD)
 	var objectives: Array[Dictionary] = []
 	for key: String in level.goals:
 		objectives.append({"art": candy_texture(int(key), index), "count": int(level.goals[key]), "title": NAMES[candy_style(int(key), index)]})
@@ -821,7 +835,7 @@ func stage_brief(index: int, starter: int = 0) -> void:
 func help() -> void:
 	if busy or travelling:
 		return
-	show_dialog("چطور بازی کنم؟", "سه مهرهٔ هم‌شکل را جور کن. چهار مهره در یک خط پنکه، پنج مهره یا تقاطع بمب، و چهار مهره در یک مربع کایت می‌دهد. با سکهٔ برد، عمارت را تعمیر کن و وسیله بخر.", "فهمیدم", close_dialog, Callable(), 265)
+	show_dialog("چطور بازی کنم؟", "سه مهرهٔ هم‌شکل را جور کن. چهار مهره در یک خط پنکه، پنج مهره بمب رنگی، تقاطع بمب، و چهار مهره در یک مربع کایت می‌دهد. با سکهٔ برد، عمارت را تعمیر کن و وسیله بخر.", "فهمیدم", close_dialog, Callable(), 265)
 
 func shop() -> void:
 	if travelling:
@@ -964,17 +978,33 @@ func placement_story(room: int, line: String) -> void:
 	else:
 		show_scene_line("عمارت آماده شد",line,"دیدن عمارت",close_dialog)
 
-func level_map() -> void:
+func difficulty_name(index: int) -> String:
+	return {"normal":"معمولی", "hard":"سخت", "expert":"فوق‌سخت"}.get(content.levels[index].get("difficulty", "normal"), "معمولی")
+
+func level_map(page: int = -1) -> void:
 	if travelling:
 		return
-	var card := show_dialog("مراحل جورچین", "", "", Callable(), Callable(), 444)
-	label(card, Rect2(10, 55, 352, 35), fa(int(progress.level)) + " از " + fa(content.levels.size()) + " مرحله تکمیل شده", 16)
-	for index: int in content.levels.size():
+	var last := int((content.levels.size()-1)/36)
+	page = clampi(int(progress.level)/36 if page < 0 else page, 0, last)
+	var card := show_dialog("مراحل جورچین", "", "", Callable(), Callable(), 488)
+	label(card, Rect2(10, 52, 352, 32), fa(int(progress.level)) + " از " + fa(content.levels.size()) + " مرحله تکمیل شده", 16)
+	for index in range(page*36, mini(page*36+36, content.levels.size())):
 		var selected_level: int = index
-		var x: float = 20 + (index % 6) * 56
-		var y: float = 95 + (index / 6) * 52
+		var local := index % 36
+		var x: float = 20 + (local % 6) * 56
+		var y: float = 86 + (local / 6) * 52
 		var tile := button(card, Rect2(x, y, 50, 44), fa(index+1), func(): stage_brief(selected_level), index == int(progress.level))
 		tile.disabled = index > int(progress.level)
+		tile.tooltip_text = difficulty_name(index)
+		var count: int = int(progress.stars.get(index, 1 if progress.scores.has(index) else 0))
+		if count:
+			tile.text = fa(index+1)+"\n"+"★".repeat(clampi(count, 1, 3))
+			tile.add_theme_font_size_override("font_size", 12)
+	var previous := button(card, Rect2(25, 414, 83, 40), "قبلی", func(): level_map(page-1))
+	previous.disabled = page == 0
+	label(card, Rect2(113,414,146,40), fa(page+1)+" / "+fa(last+1), 16)
+	var next := button(card, Rect2(264,414,83,40), "بعدی", func(): level_map(page+1))
+	next.disabled = page == last
 
 func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	var level: Dictionary = content.levels[index]
@@ -986,6 +1016,10 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	moves = int(level.moves)
 	score = 0
 	hammer = 1
+	tools_left = {"row":1, "column":1, "swap":1}
+	extra_used = false
+	tool_mode = ""
+	idle_time = 0.0
 	if resume and restore_checkpoint(index, level):
 		pass
 	else:
@@ -1014,7 +1048,8 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	var guide := palace_control(view, Rect2(786, 439, 48, 48), "", "help", help, true)
 	guide.tooltip_text = "راهنمای بازی"
 	var badge := panel(view, Rect2(724, 22, 111, 46), Color("#143d36f2"), Color("#d9b670"), 11)
-	label(badge, Rect2(4, 0, 103, 44), "★" if progress.scores.has(index) else "☆", 27, GOLD)
+	var best_stars := clampi(int(progress.stars.get(index, 1 if progress.scores.has(index) else 0)), 0, 3)
+	label(badge, Rect2(4, 0, 103, 44), "★".repeat(best_stars)+"☆".repeat(3-best_stars), 22, GOLD)
 	var left_frame := box(Color("#163e36f2"), Color("#d9b670"), 13, true)
 	left_frame.set_border_width_all(2)
 	panel(view, Rect2(86, 100, 118, 326), Color("#163e36"), GOLD, 13).add_theme_stylebox_override("panel", left_frame)
@@ -1063,8 +1098,9 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	flat(view, Rect2(724, 139, 84, 1), Color("#b69b64"))
 	hammer_button = palace_control(view, Rect2(728, 150, 76, 57), "چکش ۱", "hammer", toggle_hammer)
 	hint_button = palace_control(view, Rect2(728, 216, 76, 57), "سرنخ", "hand", show_hint)
-	var powers := palace_control(view, Rect2(728, 282, 76, 57), "قدرتی‌ها", "chest", show_power_guide)
-	powers.tooltip_text = "راهنمای قدرتی‌ها"
+	tool_button = palace_control(view, Rect2(728, 282, 76, 57), "ابزار بیشتر", "chest", show_tools)
+	var powers := tool_button
+	powers.tooltip_text = "ابزارهای کمکی و راهنما"
 	notice = wrap_label(view, Rect2(714, 349, 104, 70), "", 11, CREAM)
 	render_board()
 	message("کنار بلوک‌های کاخ مهره‌ها را جور کن تا بشکنند." if board.bricks.size() else "برای جورکردن، یک مهره را به کنار بکش.")
@@ -1072,16 +1108,38 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 		show_hint()
 		message("دو مهرهٔ روشن را جابه‌جا کن تا مهره‌های هم‌شکل جور شوند.")
 
+func show_tools() -> void:
+	if busy or done:
+		return
+	var card := show_dialog("ابزارهای کمکی", "", "راهنمای قدرتی‌ها", show_power_guide, Callable(), 340)
+	for i in 3:
+		var key: String = ["row","column","swap"][i]
+		var title: String = ["حذف یک سطر","حذف یک ستون","جابه‌جایی آزاد"][i]
+		var option := button(card, Rect2(35,65+i*58,302,47), title+"  ·  "+fa(tools_left[key]), func(): select_tool(key))
+		option.disabled = tools_left[key] <= 0
+
+func select_tool(key: String) -> void:
+	close_dialog(false)
+	if tools_left.get(key, 0) <= 0:
+		return
+	tool_mode = key
+	hammer_active = false
+	selected = -1
+	hints.clear()
+	idle_time = 0
+	render_board()
+	message("دو مهره را انتخاب کن." if key == "swap" else "خانه‌ای از سطر یا ستون مورد نظر را انتخاب کن.")
+
 func show_power_guide() -> void:
 	if busy:
 		return
 	var card := show_dialog("صندوق قدرتی‌ها", "", "فهمیدم", close_dialog, Callable(), 284)
-	var files := ["fan.webp", "bomb.webp", "kite.webp"]
-	var captions := ["چهار مهره\nدر یک خط", "پنج مهره\nیا تقاطع", "چهار مهره\nدر یک مربع"]
+	var files := ["fan.webp", "bomb.webp", "kite.webp", "color-bomb.svg"]
+	var captions := ["چهار در خط", "تقاطع", "چهار مربع", "پنج در خط"]
 	for i in files.size():
-		var x := 36 + i * 102
+		var x := 14 + i * 87
 		picture(card, Rect2(x + 13, 69, 61, 58), files[i])
-		label(card, Rect2(x, 132, 87, 52), captions[i], 14)
+		label(card, Rect2(x, 132, 87, 52), captions[i], 12)
 
 func render_board() -> void:
 	moves_label.text = fa(moves)
@@ -1114,7 +1172,7 @@ func render_board() -> void:
 			tiles[i].add_theme_stylebox_override("hover", styles[1])
 			tiles[i].add_theme_stylebox_override("pressed", styles[2])
 		tiles[i].tooltip_text = "بلوک کاخ" if brick else (POWER_NAMES[kind] if kind else NAMES[candy_style(board.cells[i], active_level)])
-		var file := "palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else ("fan.webp" if kind <= 2 else ("bomb.webp" if kind == 3 else "kite.webp")))
+		var file := "palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else ("fan.webp" if kind <= 2 else ("bomb.webp" if kind == 3 else ("kite.webp" if kind == 4 else "color-bomb.svg"))))
 		gems[i].texture = texture_asset(file)
 		style_piece(gems[i], file)
 		gems[i].position = Vector2(2, 2)
@@ -1127,6 +1185,7 @@ func render_board() -> void:
 	back_button.disabled = busy
 	hint_button.disabled = busy or done
 	hammer_button.disabled = busy or done or hammer == 0
+	tool_button.disabled = busy or done
 	hammer_button.text = "انتخاب مهره" if hammer_active else "چکش " + fa(hammer)
 
 func add_target(file: String, left: int) -> void:
@@ -1145,6 +1204,8 @@ func message(text: String) -> void:
 		notice.text = text
 
 func show_hint() -> void:
+	idle_time = 0
+	tool_mode = ""
 	selected = -1
 	hammer_active = false
 	hints = board.hint()
@@ -1156,6 +1217,8 @@ func show_hint() -> void:
 	message("این دو مهره را جابه‌جا کن.")
 
 func toggle_hammer() -> void:
+	idle_time = 0
+	tool_mode = ""
 	hammer_active = not hammer_active
 	selected = -1
 	hints.clear()
@@ -1163,9 +1226,25 @@ func toggle_hammer() -> void:
 	message("روی مهره‌ای بزن تا چکش آن را بردارد." if hammer_active else "چکش کنار گذاشته شد.")
 
 func choose(index: int) -> void:
-	if busy or done or index < 0 or index >= Board.COUNT or (board.cells[index] < 0 and not (hammer_active and board.bricks.has(index))):
+	if busy or done or index < 0 or index >= Board.COUNT or (board.cells[index] < 0 and not ((hammer_active or tool_mode in ["row","column"]) and board.bricks.has(index))):
 		return
-	if hammer_active and hammer > 0:
+	idle_time = 0
+	if tool_mode in ["row", "column"] and tools_left[tool_mode] > 0:
+		var forced: Array = []
+		for i in Board.COUNT:
+			if not board.blocked.has(i) and ((tool_mode == "row" and i/Board.SIDE == index/Board.SIDE) or (tool_mode == "column" and i%Board.SIDE == index%Board.SIDE)):
+				forced.append(i)
+		tools_left[tool_mode] -= 1
+		tool_mode = ""
+		busy = true
+		await resolve(board.plan(forced, [], goals))
+	elif tool_mode == "swap":
+		if selected >= 0 and selected != index:
+			await exchange(selected, index)
+		else:
+			selected = index
+			render_board()
+	elif hammer_active and hammer > 0:
 		hammer -= 1
 		hammer_active = false
 		hints.clear()
@@ -1179,9 +1258,11 @@ func choose(index: int) -> void:
 		render_board()
 
 func exchange(a: int, b: int) -> void:
-	if busy or done or not Board.adjacent(a, b) or board.cells[a] < 0 or board.cells[b] < 0:
+	var free_swap: bool = tool_mode == "swap" and tools_left.swap > 0
+	if busy or done or a < 0 or b < 0 or a >= Board.COUNT or b >= Board.COUNT or a == b or (not free_swap and not Board.adjacent(a, b)) or board.cells[a] < 0 or board.cells[b] < 0:
 		return
 	busy = true
+	idle_time = 0
 	selected = -1
 	hints.clear()
 	render_board()
@@ -1194,6 +1275,16 @@ func exchange(a: int, b: int) -> void:
 			forced.append(index)
 	var plan: Dictionary = board.plan(forced, [b, a], goals)
 	render_board()
+	if free_swap:
+		tools_left.swap -= 1
+		tool_mode = ""
+		if plan.removed.is_empty():
+			if board.hint().is_empty():
+				board.shuffle()
+			busy = false
+			save_checkpoint()
+			render_board()
+			return
 	if plan.removed.is_empty():
 		if not rapid:
 			await animate_exchange(a,b,.16)
@@ -1203,7 +1294,8 @@ func exchange(a: int, b: int) -> void:
 		message("این جابه‌جایی جور نشد.")
 		return
 	var first_move := active_level == 0 and int(progress.level) == 0 and moves == int(content.levels[0].moves)
-	moves -= 1
+	if not free_swap:
+		moves -= 1
 	await resolve(plan)
 	if first_move and not done:
 		message("آفرین! هدف‌ها سمت چپ‌اند. برای شکستن بلوک کاخ، کنارش مهره‌ها را جور کن.")
@@ -1259,7 +1351,7 @@ func resolve(step: Dictionary) -> void:
 			for index: int in falls:
 				var distance: int = falls[index].rows
 				var fresh: bool = falls[index].fresh
-				var time := .14 + distance*.034
+				var time := .13 + distance*.038
 				var delay := float(index%Board.SIDE)*.008
 				gems[index].position.y = 2 - distance*STEP -(12 if fresh else 0)
 				if fresh:
@@ -1269,6 +1361,21 @@ func resolve(step: Dictionary) -> void:
 				fall.tween_property(gems[index],"scale",Vector2(1.08,.93),.044).set_delay(delay+time)
 				fall.tween_property(gems[index],"scale",Vector2.ONE,.075).from(Vector2(1.08,.93)).set_delay(delay+time+.044)
 			await fall.finished
+		if not rapid and not step.creations.is_empty():
+			var spawn_fx := create_tween().set_parallel(true)
+			spawn_fx.tween_interval(.27)
+			for creation in step.creations:
+				var destination: int = creation.index
+				for target: int in falls:
+					if not falls[target].fresh and target - int(falls[target].rows)*Board.SIDE == creation.index:
+						destination = target
+						break
+				if board.specials[destination] == creation.kind:
+					palace_flash("wave", tile_center(destination), GOLD, 40, .32)
+					gems[destination].scale = Vector2(.76,.76)
+					spawn_fx.tween_property(gems[destination],"scale",Vector2.ONE,.27).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			if spawn_fx.is_running():
+				await spawn_fx.finished
 		step = board.plan([], [], goals)
 	if not step.removed.is_empty():
 		board.shuffle()
@@ -1281,7 +1388,7 @@ func resolve(step: Dictionary) -> void:
 		save_progress()
 		done = true
 		render_board()
-		show_dialog("حرکت‌ها تمام شد", "با ترکیب‌های زنجیره‌ای و یک ضربهٔ چکش دوباره امتحان کن.", "تلاش دوباره", func(): start_level(active_level, 0, false), go_home)
+		show_out_of_moves()
 	elif board.hint().is_empty():
 		board.shuffle()
 		save_checkpoint()
@@ -1293,13 +1400,41 @@ func resolve(step: Dictionary) -> void:
 		message("«" + POWER_NAMES[crafted] + "» ساختی. آن را جابه‌جا کن تا فعال شود." if crafted else
 			("ترکیب زنجیره‌ای × " + fa(round) if round > 1 else "روی هدف‌های باقی‌مانده تمرکز کن."))
 
+func show_out_of_moves() -> void:
+	var can_buy := not extra_used and int(progress.coins) >= EXTRA_COST
+	var card := show_dialog("حرکت‌ها تمام شد", "", "تلاش دوباره", func(): start_level(active_level, 0, false), go_home, 305)
+	label(card, Rect2(16, 60, 340, 42), "موجودی: "+fa(int(progress.coins))+" سکه", 18)
+	var buy := button(card, Rect2(28, 120, 316, 52), "۵ حرکت اضافه · "+fa(EXTRA_COST)+" سکه", buy_extra_moves, true)
+	buy.disabled = not can_buy
+
+func buy_extra_moves() -> void:
+	if not done or moves > 0 or extra_used or int(progress.coins) < EXTRA_COST:
+		return
+	progress.coins -= EXTRA_COST
+	extra_used = true
+	moves = 5
+	done = false
+	if board.hint().is_empty():
+		board.shuffle()
+	close_dialog(false)
+	save_checkpoint()
+	render_board()
+
+func _process(delta: float) -> void:
+	if screen != "board" or busy or done or is_instance_valid(overlay) or hammer_active or not tool_mode.is_empty() or selected >= 0:
+		idle_time = 0
+		return
+	idle_time += delta
+	if idle_time >= 7.0:
+		show_hint()
+
 func toss_to_goal(kind: int,index: int, delay: float = 0.0) -> void:
 	var origin: Vector2 = tiles[index].position+Vector2(8,8)
 	var keys := goals.keys()
 	var goal_slot := keys.find(str(kind))
 	if goal_slot<0:
 		return
-	var finish := Vector2(77+(goal_slot%2)*63,254+(goal_slot/2)*37)
+	var finish := Vector2(95+(goal_slot%2)*52,262+(goal_slot/2)*37)
 	var token := picture(sugar_layer,Rect2(origin,Vector2(28,28)),candy_texture(kind))
 	var flight := token.create_tween()
 	token.hide()
@@ -1316,15 +1451,17 @@ func complete_stage() -> void:
 	var first := active_level == int(progress.level)
 	if first:
 		progress.level += 1
-		progress.coins += reward(active_level)
+		progress.coins += reward(active_level) + maxi(0, moves)*2
+	var stars := 1 + int(moves >= 3) + int(moves >= 7)
+	progress.stars[active_level] = maxi(stars, int(progress.stars.get(active_level, 0)))
 	progress.scores[active_level] = maxi(score, int(progress.scores.get(active_level, 0)))
 	save_progress()
 	update_wallet()
 	render_board()
 	var card := show_dialog("مرحله کامل شد", "", "برگشت به عمارت", go_home, go_home, 305)
-	var star := label(card, Rect2(99, 55, 174, 108), "★", 70, GOLD)
+	var star := label(card, Rect2(25, 55, 322, 108), "★".repeat(stars)+"☆".repeat(3-stars), 52, GOLD)
 	arrive(star)
-	var details := "یک ستاره و "+fa(reward(active_level))+" سکه گرفتی." if first else "بهترین امتیازت در فهرست مراحل ثبت شد."
+	var details := fa(stars)+" ستاره و "+fa(reward(active_level)+maxi(0,moves)*2)+" سکه گرفتی (شامل پاداش حرکت‌ها)." if first else "بهترین امتیازت در فهرست مراحل ثبت شد."
 	wrap_label(card, Rect2(25, 167, 322, 64), details, 17)
 
 func tile_center(index: int) -> Vector2:
@@ -1371,6 +1508,10 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary) -> Dictio
 				var distance := tile_center(target).distance_to(center)
 				if distance < STEP * 1.5:
 					impacts[target] = maxf(impacts.get(target, 0.0), .07 + distance * .00065)
+		elif kind == 5:
+			palace_flash("wave", center, Color("#ebff93"), GRID_SIZE, .55, .02)
+			for target in removed:
+				impacts[target] = .08 + tile_center(target).distance_to(center)*.0004
 		elif kite_destinations.has(index):
 			var target: int = kite_destinations[index]
 			var destination := tile_center(target)
@@ -1435,7 +1576,7 @@ func _input(event: InputEvent) -> void:
 			down_cell = -1
 			get_viewport().set_input_as_handled()
 			var delta: Vector2 = pos - down_pos
-			if hammer_active or maxf(absf(delta.x), absf(delta.y)) < 18.0:
+			if hammer_active or not tool_mode.is_empty() or maxf(absf(delta.x), absf(delta.y)) < 18.0:
 				choose(from)
 			else:
 				var target := from + (signi(int(delta.x)) if absf(delta.x) > absf(delta.y) else signi(int(delta.y)) * Board.SIDE)

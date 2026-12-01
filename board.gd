@@ -157,7 +157,7 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 				kind = 3
 				break
 		if kind == 0 and not best.is_empty():
-			kind = 4 if best.step == 0 else (3 if best.indices.size() >= 5 else (1 if best.step == 1 else 2))
+			kind = 4 if best.step == 0 else (5 if best.indices.size() >= 5 else (1 if best.step == 1 else 2))
 			var candidates: Array = preferred.duplicate()
 			candidates.append(best.indices[1])
 			candidates.append_array(best.indices)
@@ -167,6 +167,52 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 					break
 		if spawn >= 0:
 			creations.append({"index":spawn, "kind":kind})
+	# Adjacent specials combine after an exchange; a color bomb adopts the
+	# exchanged candy color, or the largest outstanding color when chained.
+	var color_targets := {}
+	if preferred.size() == 2 and adjacent(preferred[0], preferred[1]):
+		var a: int = preferred[0]
+		var b: int = preferred[1]
+		var ka: int = specials[a]
+		var kb: int = specials[b]
+		if ka == 5:
+			color_targets[a] = cells[b]
+		if kb == 5:
+			color_targets[b] = cells[a]
+		if ka > 0 and kb > 0:
+			creations.clear()
+			if ka == 4 or kb == 4:
+				var partner_kind := kb if ka == 4 else ka
+				for flight in (3 if partner_kind == 4 else 1):
+					var target := kite_target(removed, goals)
+					if target < 0:
+						break
+					removed[target] = true
+					for j in COUNT:
+						if blocked.has(j):
+							continue
+						var dx: int = abs(j%SIDE-target%SIDE)
+						var dy: int = abs(j/SIDE-target/SIDE)
+						if (partner_kind == 1 and dy == 0) or (partner_kind == 2 and dx == 0) or (partner_kind == 3 and dx <= 1 and dy <= 1):
+							removed[j] = true
+			for i in COUNT:
+				if blocked.has(i):
+					continue
+				var dx: int = abs(i % SIDE - a % SIDE)
+				var dy: int = abs((i / SIDE) - (a / SIDE))
+				if (ka == 5 and kb == 5) or ((ka == 3 and kb == 3) and dx <= 2 and dy <= 2) or (ka <= 2 and kb <= 2 and (dx == 0 or dy == 0)) or (((ka == 3 and kb <= 2) or (kb == 3 and ka <= 2)) and (dx <= 1 or dy <= 1)):
+					removed[i] = true
+				elif (ka == 5 or kb == 5) and cells[i] >= 0 and cells[i] == (cells[b] if ka == 5 else cells[a]):
+					removed[i] = true
+					var partner := kb if ka == 5 else ka
+					if partner <= 2:
+						for j in COUNT:
+							if not blocked.has(j) and ((partner == 1 and j / SIDE == i / SIDE) or (partner == 2 and j % SIDE == i % SIDE)):
+								removed[j] = true
+					elif partner == 3:
+						for j in COUNT:
+							if not blocked.has(j) and abs(j%SIDE-i%SIDE)<=1 and abs(j/SIDE-i/SIDE)<=1:
+								removed[j] = true
 	var queue := removed.keys()
 	var kite_destinations := {}
 	var cursor := 0
@@ -175,6 +221,17 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 		cursor += 1
 		var kind: int = specials[origin]
 		if kind == 0:
+			continue
+		if kind == 5:
+			var color: int = color_targets.get(origin, cells[origin])
+			if not color_targets.has(origin):
+				for candidate in TYPES:
+					if int(goals.get(str(candidate), 0)) > int(goals.get(str(color), 0)):
+						color = candidate
+			for i in COUNT:
+				if cells[i] == color and not removed.has(i):
+					removed[i] = true
+					queue.append(i)
 			continue
 		if kind == 4:
 			var target := kite_target(removed, goals)
@@ -278,7 +335,7 @@ func restore(data: Dictionary, level: Dictionary) -> bool:
 		var c = data.cells[i]
 		var power = data.specials[i]
 		var ice = data.frost[i]
-		if not c is int or not power is int or not ice is int or c < -2 or c >= TYPES or power < 0 or power > 4 or ice < 0 or ice > 2:
+		if not c is int or not power is int or not ice is int or c < -2 or c >= TYPES or power < 0 or power > 5 or ice < 0 or ice > 2:
 			return false
 		if data.blocked.has(i) != holes.has(i) or (c == -1) != data.blocked.has(i) or (c == -2) != data.bricks.has(i):
 			return false

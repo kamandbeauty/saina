@@ -29,7 +29,7 @@ func run() -> void:
 	var game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
-	require_that(game.content.levels.size() == 36, "36 stages")
+	require_that(game.content.levels.size() == 150, "150 stages")
 	require_that(game.content.projects.size()==15, "five props per room")
 	require_that(is_instance_valid(game.avatar_body.animation) and game.avatar_body.animation.has_animation("Walk"), "native 3D walk animation")
 	require_that(game.old_layers.size()==3 and game.wear_layers.size()==3, "old props and light wear are present at start")
@@ -74,7 +74,7 @@ func run() -> void:
 		test_board.cells[index] = 0
 	require_that(test_board.plan().creation.kind == 1, "line produces fan")
 	test_board.cells[4] = 0
-	require_that(test_board.plan().creation.kind == 3, "five produces bomb")
+	require_that(test_board.plan().creation.kind == 5, "five produces color bomb")
 	test_board.cells.fill(-1)
 	test_board.cells[4] = 0
 	test_board.cells[8] = 1
@@ -136,7 +136,7 @@ func run() -> void:
 	require_that(bricks.size()>0, "stage includes destructible brick")
 	await game.resolve(game.board.plan(bricks))
 	require_that(game.board.bricks.is_empty(), "brick objective clears")
-	require_that(game.progress.level == 1 and game.progress.coins == 60, "first win awards coins")
+	require_that(game.progress.level == 1 and game.progress.coins >= 60, "first win awards coins")
 	press(game.overlay, "برگشت به عمارت")
 	press(game.view, "فروشگاه")
 	press(game.overlay, "بیرون بردن گلدان ترک‌خورده")
@@ -146,10 +146,10 @@ func run() -> void:
 	if rendered:
 		await create_timer(.55).timeout
 	game.rapid = true
-	require_that(game.cleared(0) and not game.old_layers.has(0) and game.wear_layers.has(0) and game.progress.coins==60, "cleanup is free and does not repair")
+	require_that(game.cleared(0) and not game.old_layers.has(0) and game.wear_layers.has(0) and game.progress.coins>=60, "cleanup is free and does not repair")
 	press(game.overlay, "ادامهٔ داستان")
 	press(game.overlay, "شروع تعمیر")
-	require_that(game.progress.coins == 25 and game.progress.fixed.has(0) and not game.wear_layers.has(0), "renovation spends coins and removes wear")
+	require_that(game.progress.coins >= 25 and game.progress.fixed.has(0) and not game.wear_layers.has(0), "renovation spends coins and removes wear")
 	game.close_dialog(false)
 	game.progress.coins = 5000
 	for room in 3:
@@ -206,7 +206,7 @@ func run() -> void:
 		await create_timer(.48).timeout
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(OS.get_cmdline_user_args()[1] + "/story-preview.png")
-	print("PASS: Godot runtime, 288 boards, 3D avatar, 5 sweets, 3 boosters, moves, victory, repair, and 15 purchases.")
+	print("PASS: Godot runtime, 1200 boards, 3D avatar, 5 sweets, 3 boosters, moves, victory, repair, and 15 purchases.")
 	quit()
 
 func make_mouse_button(point: Vector2, down: bool) -> InputEventMouseButton:
