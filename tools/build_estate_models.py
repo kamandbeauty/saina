@@ -385,6 +385,55 @@ def furniture(kind):
             rod('Spout',(.18,0,.35),(.46,0,.52),.045,copper)
             bpy.ops.mesh.primitive_torus_add(major_radius=.18,minor_radius=.025,location=(-.27,0,.4),rotation=(math.pi/2,0,0))
             bpy.context.object.data.materials.append(copper)
+def tar_instrument():
+    # Persian tar: double-bowl body, long fretted neck, six strings.
+    sphere('Large mulberry bowl',(0,-.18,.18),(.25,.32,.18),wood)
+    sphere('Small mulberry bowl',(0,.19,.15),(.18,.22,.14),wood)
+    sphere('Large skin soundboard',(0,-.18,.31),(.23,.29,.035),cream)
+    sphere('Small skin soundboard',(0,.19,.25),(.16,.19,.025),cream)
+    box('Long neck',(0,.73,.23),(.095,.92,.085),wood,.015)
+    box('Pegbox',(0,1.27,.23),(.15,.23,.10),wood)
+    for k in range(25):
+        y=.32+.84*(1-2**(-k/24))*2
+        rod('Tied fret',(-.052,y,.28),(.052,y,.28),.004,cream)
+    for k in range(6):
+        x=(k-2.5)*.009
+        rod('String',(x,-.30,.35),(x,1.30,.30),.0018,gold)
+        side=-1 if k%2==0 else 1
+        rod('Tuning peg',(0,1.16+k*.032,.23),(side*.12,1.16+k*.032,.23),.012,wood)
+    box('Bridge',(0,-.26,.33),(.12,.025,.055),cream,.004)
+def detailed_prop(item,kind):
+    if item==90:
+        tar_instrument()
+    elif item in (80,81):
+        # Orchard saplings: distinct apple and pomegranate fruit shapes.
+        rod('Trunk',(0,0,0),(0,0,1.65),.075,wood)
+        for k in range(18):
+            a=k*2.399963;z=.85+.05*k
+            tip=(.55*math.cos(a),.55*math.sin(a),z+.22)
+            rod('Branch',(0,0,z),tip,.025,wood)
+            for j in range(5):
+                t=a+j*1.25
+                sphere('Leaf',(tip[0]+.14*math.cos(t),tip[1]+.14*math.sin(t),tip[2]),(.14,.075,.035),leaf)
+            if k%2==0:
+                sphere('Apple' if item==80 else 'Pomegranate',(tip[0],tip[1],tip[2]-.12),(.075,.075,.08),red)
+                if item==81:cyl('Calyx',(tip[0],tip[1],tip[2]-.04),.026,.035,red,.04)
+    elif item==85:
+        cyl('Samovar foot',(0,0,.06),.24,.12,copper)
+        cyl('Pedestal',(0,0,.19),.12,.16,copper)
+        sphere('Samovar reservoir',(0,0,.49),(.29,.29,.32),copper)
+        cyl('Lid',(0,0,.81),.24,.065,gold,.17)
+        cyl('Chimney',(0,0,.94),.075,.20,copper)
+        for x in [-.32,.32]:
+            bpy.ops.mesh.primitive_torus_add(major_radius=.10,minor_radius=.025,location=(x,0,.56),rotation=(math.pi/2,0,0))
+            bpy.context.object.data.materials.append(gold)
+        rod('Tap',(0,-.25,.36),(0,-.44,.36),.035,gold)
+        rod('Tap outlet',(0,-.44,.36),(0,-.44,.27),.027,gold)
+        rod('Tap handle',(-.07,-.39,.42),(.07,-.39,.42),.016,wood)
+        sphere('Teapot',(0,0,1.10),(.16,.16,.13),blue)
+        rod('Teapot spout',(.13,0,1.10),(.28,0,1.19),.035,blue)
+    else:
+        furniture(kind)
 districts=[
 ('grandmother',20,['chest','curtain','lamp','rug','frame']),
 ('greenhouse',25,['plant','seed','shelf','watering_can','bench']),
@@ -421,5 +470,5 @@ for index,(name,start,kinds) in enumerate(districts):
     export(name+'_architecture')
     for offset,kind in enumerate(kinds):
         reset()
-        furniture(kind)
+        detailed_prop(start+offset,kind)
         export('prop_%03d'%(start+offset))
