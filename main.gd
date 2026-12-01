@@ -101,7 +101,7 @@ var mansion_scene: Control
 var left_menu: Control
 var right_menu: Control
 const Estate = preload("res://saina-estate.gd")
-const MAP_ART := Rect2(1560, 0, 3600, 1850)
+const MAP_ART := Rect2(-230, 0, 3900, 2200)
 var map_world: Control
 var map_zoom := 1.0
 var map_pan := Vector2.ZERO
