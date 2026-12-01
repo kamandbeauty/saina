@@ -560,7 +560,7 @@ func go_home(placed_item: int = -1) -> void:
 	var architecture := Estate.new()
 	architecture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for zone in ROOMS.size():
-		if not room_unlocked(zone):
+		if not room_unlocked(zone) or (zone != 0 and not progress.visited.has(zone)):
 			architecture.locked_rooms.append(zone)
 	map_world.add_child(architecture)
 	map_tags.clear()
@@ -574,13 +574,15 @@ func go_home(placed_item: int = -1) -> void:
 		if room_unlocked(zone) and not progress.fixed.has(zone):
 			var wear := panel(map_world, Rect2(Estate.feet(zone)-Vector2(45,12),Vector2(90,24)),Color("#70513b44"),Color.TRANSPARENT,5)
 			wear_layers[zone] = wear
-		if room_unlocked(zone) and not cleared(zone):
+		if not cleared(zone):
 			var debris := Control.new()
 			debris.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			map_world.add_child(debris)
 			old_layers[zone] = debris
 			for k in (1 if zone%3==0 else 2):
-				picture(debris,Rect2(Estate.project(p+Vector2(50+k*120,45))-Vector2(30,50),Vector2(60,50)),"old-%d.webp" % ((zone+k)%4))
+				var old_prop := picture(debris,Rect2(Estate.project(p+Vector2(50+k*120,45))-Vector2(30,50),Vector2(60,50)),"old-%d.webp" % ((zone+k)%4))
+				if zone in architecture.locked_rooms:
+					old_prop.modulate = Color(.8,.8,.8)
 		var spots := Estate.prop_spots(zone)
 		for slot in room_items(zone).size():
 			var index: int = room_items(zone)[slot]
@@ -664,7 +666,7 @@ func build_mansion_menus(room: int) -> void:
 	for index: int in room_items(room):
 		if not owns(index):
 			count -= 1
-	var room_status := fa(count)+" از ۵ وسیله" if progress.fixed.has(room) else ("در انتظار تعمیر" if cleared(room) else "وسایل کهنه")
+	var room_status := "در انتظار تعمیر" if not progress.fixed.has(room) else ("خروج وسایل کهنه" if not cleared(room) else fa(count)+" از ۵ وسیله")
 	var room_task := button(right_menu, Rect2(10, 147, 122, 57), ROOMS[room]+"\n"+room_status, story_task)
 	room_task.add_theme_font_size_override("font_size", 12)
 	life_label = label(right_menu, Rect2(8, 209, 126, 49), "", 13, GOLD)
@@ -847,8 +849,9 @@ func quest_book() -> void:
 	var renovation: Dictionary = content.renovations[room]
 	var heading := "%s  ·  %s" % [ROOMS[room], "چیدن وسایل" if progress.fixed.has(room) else "آماده‌سازی فضا"]
 	label(card, Rect2(17, 51, 338, 30), heading, 15, GOLD)
-	button(card, Rect2(19, 84, 334, 39), str(renovation.cleanup.name)+("  ·  ✓" if cleared(room) else ""), func(): cleanup_room(room), not cleared(room))
-	var repair := button(card, Rect2(19, 128, 334, 39), str(renovation.name)+("  ·  ✓" if progress.fixed.has(room) else ""), func(): repair_room(room), not progress.fixed.has(room))
+	var cleanup := button(card, Rect2(19, 128, 334, 39), "خروج وسایل کهنه"+("  ·  ✓" if cleared(room) else " · ۳۰ سکه"), func(): cleanup_room(room), not cleared(room))
+	cleanup.disabled = not progress.fixed.has(room) or cleared(room)
+	var repair := button(card, Rect2(19, 84, 334, 39), str(renovation.name)+("  ·  ✓" if progress.fixed.has(room) else " · ۶۰ سکه"), func(): repair_room(room), not progress.fixed.has(room))
 	repair.disabled = progress.fixed.has(room)
 	for row: int in room_items(room).size():
 		var index: int = room_items(room)[row]
@@ -889,6 +892,10 @@ func pick_room(room: int) -> void:
 			travelling = true
 			var light := estate.create_tween()
 			light.tween_method(func(v): estate.set_room_light(v,room),.20,0.0,.9)
+			var debris: Control = old_layers.get(room)
+			if is_instance_valid(debris):
+				for prop in debris.get_children():
+					light.parallel().tween_property(prop,"modulate",Color.WHITE,.9)
 			await light.finished
 			travelling = false
 		else:
