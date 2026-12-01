@@ -571,13 +571,15 @@ func go_home(placed_item: int = -1) -> void:
 			wear_layers[zone] = wear
 		if not cleared(zone):
 			old_layers[zone] = picture(map_world,Rect2(Estate.project(p+Vector2(50,45))-Vector2(30,50),Vector2(60,50)),"old-0.webp")
-		var spots := [Vector2(45,35),Vector2(120,35),Vector2(195,35),Vector2(45,145),Vector2(195,145)]
+		var spots := Estate.prop_spots(zone)
 		for slot in room_items(zone).size():
 			var index: int = room_items(zone)[slot]
 			if not owns(index):
 				continue
 			var foot := Estate.project(p+spots[slot])
-			var prop := picture(map_world,Rect2(foot-Vector2(44,76),Vector2(88,76)),prop_texture(index))
+			var extent := Estate.prop_extent(zone,slot)
+			var prop := picture(map_world,Rect2(foot-Vector2(extent.x*.5,extent.y),extent),prop_texture(index))
+			prop.z_index = 1
 			if int(progress.items[index]) == 1:
 				apply_hue(prop,float(content.projects[index].hue))
 			if index == placed_item:
@@ -586,6 +588,7 @@ func go_home(placed_item: int = -1) -> void:
 		tag.add_theme_font_size_override("font_size",12)
 		map_tags.append(tag)
 	create_avatar(room)
+	avatar.z_index = 2
 	build_mansion_menus(room)
 	layout_screen()
 	if map_zoom <= minimum_map_zoom()+.001:
