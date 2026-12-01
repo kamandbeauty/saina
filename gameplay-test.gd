@@ -92,9 +92,9 @@ func run() -> void:
 	check(game.loading and is_instance_valid(game.overlay), "back does not interrupt stage setup")
 	await create_timer(.48).timeout
 	check(not game.loading and game.active_level == 8 and game.screen == "board", "transition opens selected level")
-	check(game.backdrop.texture == game.texture_asset("iso-chapter-1.webp"), "chapter two backdrop")
+	check(game.backdrop.texture == game.texture_asset("pistachio-orchard.webp"), "new orchard backdrop")
 	game.rapid = true
 	game.start_level(19)
-	check(game.backdrop.texture == game.texture_asset("iso-chapter-2.webp"), "chapter three backdrop")
+	check(game.backdrop.texture == game.texture_asset("pistachio-orchard.webp"), "orchard persists on later levels")
 	print("GAMEPLAY TEST ", "PASS" if failures == 0 else "FAIL", ": ", failures, " failures")
 	quit(0 if failures == 0 else 1)
