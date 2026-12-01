@@ -10,10 +10,10 @@ def api(path):
     return json.loads(get('https://api.polyhaven.com/'+path))
 catalog=api('assets?type=textures')
 manifest={}
-for role,terms in {'courtyard_stone':('stone','floor'),'hall_marble':('marble','floor'),'hall_wood':('wood','floor')}.items():
+for role,terms in {'courtyard_stone':('stone',),'hall_marble':('marble',),'hall_wood':('wood',)}.items():
     candidates=[]
     for key,meta in catalog.items():
-        name=(key+' '+meta.get('name','')+' '+meta.get('category','')+' '+' '.join(meta.get('tags',[]))).lower()
+        name=(key+' '+meta.get('name','')+' '+' '.join(meta.get('categories',[]))+' '+' '.join(meta.get('tags',[]))).lower()
         if all(t in name for t in terms):
             candidates.append((key,meta))
     if not candidates:
