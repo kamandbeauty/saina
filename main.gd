@@ -242,9 +242,22 @@ func palace_control(parent: Control, rect: Rect2, caption: String, icon: String,
 	disabled.bg_color = fill.darkened(.48).lerp(Color("#676071"), .54)
 	node.add_theme_stylebox_override("disabled", disabled)
 	node.add_theme_font_size_override("font_size", 12)
-	var art_size := 32.0 if not caption.is_empty() else 36.0
+	var art_size := 38.0 if not caption.is_empty() else (43.0 if rect.size.x >= 60 else 36.0)
 	picture(node, Rect2((rect.size.x - art_size) * .5, 5, art_size, art_size), "palace-ui-" + icon + ".png")
 	return node
+
+func palace_finial(parent: Control, center: Vector2, width: float) -> void:
+	var tip := Polygon2D.new()
+	tip.position = center
+	tip.polygon = PackedVector2Array([Vector2(-width*.5,0), Vector2(width*.5,0), Vector2(width*.36,11), Vector2(0,22), Vector2(-width*.36,11)])
+	tip.color = Color("#ffc854")
+	parent.add_child(tip)
+	var fill := Polygon2D.new()
+	fill.position = Vector2(0,2)
+	fill.polygon = PackedVector2Array([Vector2(-width*.42,0), Vector2(width*.42,0), Vector2(width*.28,8), Vector2(0,16), Vector2(-width*.28,8)])
+	fill.color = Color("#8b225a")
+	tip.add_child(fill)
+	label(parent, Rect2(center.x-9, center.y-2, 18, 19), "◆", 9, Color("#ffe090"))
 
 func picture(parent: Control, rect: Rect2, file: String, crop: bool = false) -> TextureRect:
 	var node := TextureRect.new()
@@ -282,12 +295,21 @@ func header() -> void:
 	flat(view, Rect2(333, 27, 24, 1), Color("#cda664"))
 	flat(view, Rect2(543, 27, 24, 1), Color("#cda664"))
 	button(view, Rect2(15, 9, 40, 38), "؟", help)
-	label(view, Rect2(340, 3, 220, 48), "امارت ساینا", 28, GOLD)
+	wordmark(view, Vector2(365, 4))
 	panel(view, Rect2(788, 10, 98, 36), Color("#102b29"), Color("#a98f56"), 15)
 	wallet = label(view, Rect2(788, 10, 98, 36), "", 17, GOLD)
 	update_wallet()
 	panel(view, Rect2(680, 10, 96, 36), Color("#102b29"), Color("#a98f56"), 15)
 	label(view, Rect2(680, 10, 96, 36), "★  "+fa(int(progress.level)), 17, GOLD)
+
+func wordmark(parent: Control, at: Vector2) -> void:
+	var name := label(parent, Rect2(at + Vector2(0, -4), Vector2(102, 47)), "ساینا", 35, Color("#ffd97d"))
+	var descriptor := label(parent, Rect2(at + Vector2(104, 3), Vector2(64, 34)), "امارت", 20, Color("#fff1d2"))
+	for part in [name, descriptor]:
+		part.add_theme_color_override("font_outline_color", Color("#402138"))
+		part.add_theme_constant_override("outline_size", 4)
+	panel(parent, Rect2(at + Vector2(19, 40), Vector2(65, 2)), Color("#e6aa51"), Color.TRANSPARENT, 1)
+	label(parent, Rect2(at + Vector2(88, 27), Vector2(13, 16)), "◆", 9, Color("#ffd47f"))
 
 func owns(index: int) -> bool:
 	return progress.items.has(index)
@@ -907,10 +929,10 @@ func start_level(index: int, starter: int = 0) -> void:
 	done = false
 	down_cell = -1
 	new_view()
-	picture(view, Rect2(0, 0, WIDTH, HEIGHT), "candy-palace.jpg", true)
-	var crest := panel(view, Rect2(32, 29, 198, 55), Color("#86156a"), Color("#ffde75"), 16)
-	crest.add_theme_stylebox_override("panel", button_face("berry"))
-	label(crest, Rect2(5, 0, 188, 50), "امارت ساینا", 28, Color("#ffe281"))
+	picture(view, Rect2(0, 0, WIDTH, HEIGHT), "mansion-map.jpg", true)
+	flat(view, Rect2(0, 0, WIDTH, HEIGHT), Color("#231a351f"))
+	panel(view, Rect2(32, 28, 198, 56), Color("#123b3bf4"), Color("#e6b45e"), 14)
+	wordmark(view, Vector2(46, 34))
 	back_button = palace_control(view, Rect2(22, 438, 49, 49), "", "back", go_home, true)
 	back_button.tooltip_text = "بازگشت به امارت"
 	var guide := palace_control(view, Rect2(829, 438, 49, 49), "", "help", help, true)
@@ -918,6 +940,7 @@ func start_level(index: int, starter: int = 0) -> void:
 	var badge := panel(view, Rect2(707, 29, 142, 49), Color("#86156a"), Color("#ffde75"), 13)
 	badge.add_theme_stylebox_override("panel", button_face("berry"))
 	label(badge, Rect2(4, 0, 134, 45), "★" if progress.scores.has(index) else "☆", 28, Color("#ffe281"))
+	palace_finial(view, Vector2(131, 422), 112)
 	var left_frame := box(Color("#aa531d"), Color("#ffdf68"), 18, true)
 	left_frame.set_border_width_all(4)
 	panel(view, Rect2(58, 124, 146, 312), Color("#aa531d"), Color("#ffdf68"), 18).add_theme_stylebox_override("panel", left_frame)
@@ -961,21 +984,31 @@ func start_level(index: int, starter: int = 0) -> void:
 	sugar_layer = Control.new()
 	sugar_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(sugar_layer, view, Rect2(0, 0, WIDTH, HEIGHT))
-	var right_frame := box(Color("#841b64"), Color("#ffdb62"), 22, true)
+	palace_finial(view, Vector2(779, 421), 110)
+	var right_frame := box(Color("#841b64"), Color("#ffdb62"), 26, true)
 	right_frame.set_border_width_all(4)
 	panel(view, Rect2(706, 122, 146, 316), Color("#841b64"), Color("#ffdb62"), 22).add_theme_stylebox_override("panel", right_frame)
-	var portrait_frame := box(Color("#541957"), Color("#ffc54b"), 52, true)
-	portrait_frame.set_border_width_all(3)
-	panel(view, Rect2(729, 135, 100, 100), Color("#541957"), Color("#ffc54b"), 52).add_theme_stylebox_override("panel", portrait_frame)
-	picture(view, Rect2(727, 139, 104, 103), "saina.webp")
-	hint_button = palace_control(view, Rect2(749, 239, 60, 54), "سرنخ", "hint", show_hint)
-	hammer_button = palace_control(view, Rect2(749, 300, 60, 54), "چکش ۱", "hammer", toggle_hammer)
+	hammer_button = palace_control(view, Rect2(745, 137, 68, 61), "چکش ۱", "hammer", toggle_hammer)
+	hint_button = palace_control(view, Rect2(745, 208, 68, 61), "سرنخ", "hand", show_hint)
+	var powers := palace_control(view, Rect2(745, 280, 68, 61), "", "chest", show_power_guide)
+	powers.tooltip_text = "راهنمای قدرتی‌ها"
 	notice = wrap_label(view, Rect2(714, 357, 130, 73), "", 13, Color("#fff0d6"))
 	render_board()
 	message("کنار بلوک‌های کاخ مهره‌ها را جور کن تا بشکنند." if board.bricks.size() else "برای جورکردن، یک مهره را به کنار بکش.")
 	if index == 0 and int(progress.level) == 0:
 		show_hint()
 		message("دو مهرهٔ روشن را جابه‌جا کن تا مهره‌های هم‌شکل جور شوند.")
+
+func show_power_guide() -> void:
+	if busy:
+		return
+	var card := show_dialog("صندوق قدرتی‌ها", "", "فهمیدم", close_dialog, Callable(), 284)
+	var files := ["fan.webp", "bomb.webp", "kite.webp"]
+	var captions := ["چهار مهره\nدر یک خط", "پنج مهره\nیا تقاطع", "چهار مهره\nدر یک مربع"]
+	for i in files.size():
+		var x := 36 + i * 102
+		picture(card, Rect2(x + 13, 69, 61, 58), files[i])
+		label(card, Rect2(x, 132, 87, 52), captions[i], 14)
 
 func render_board() -> void:
 	moves_label.text = fa(moves)
