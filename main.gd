@@ -875,6 +875,9 @@ func start_level(index: int, starter: int = 0) -> void:
 	notice = wrap_label(view, Rect2(686, 353, 166, 76), "", 14)
 	render_board()
 	message("کنار آجر شیرینی‌ها را جور کن تا آجر بشکند." if board.bricks.size() else "برای جورکردن، یک شیرینی را به کنار بکش.")
+	if index == 0 and int(progress.level) == 0:
+		show_hint()
+		message("دو مهرهٔ روشن را جابه‌جا کن تا شیرینی‌های هم‌شکل جور شوند.")
 
 func render_board() -> void:
 	moves_label.text = fa(moves)
@@ -986,8 +989,11 @@ func exchange(a: int, b: int) -> void:
 		render_board()
 		message("این جابه‌جایی جور نشد.")
 		return
+	var first_move := active_level == 0 and int(progress.level) == 0 and moves == int(content.levels[0].moves)
 	moves -= 1
 	await resolve(plan)
+	if first_move and not done:
+		message("آفرین! هدف‌ها سمت چپ‌اند. برای شکستن آجر، کنارش شیرینی‌ها را جور کن.")
 
 func animate_exchange(a: int,b: int,time: float) -> void:
 	var motion := create_tween().set_parallel(true)
