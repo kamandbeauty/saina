@@ -14,6 +14,10 @@ static func synchronize(state: Dictionary, now: int, date: String) -> void:
 		state.chest = false
 	var anchor := int(state.get("life_clock", now))
 	var lives := clampi(int(state.get("lives", MAX_LIVES)), 0, MAX_LIVES)
+	if now < anchor:
+		# Clock rollback must not grant lives or reset the refill anchor.
+		state.lives = lives
+		return
 	var replenished := maxi(0, now - anchor) / REFILL_SECONDS
 	state.lives = mini(MAX_LIVES, lives + replenished)
 	state.life_clock = now if state.lives == MAX_LIVES else anchor + replenished * REFILL_SECONDS
