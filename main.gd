@@ -574,16 +574,19 @@ func story_task() -> void:
 func show_dialog(title: String, body: String, action_text: String = "", action: Callable = Callable(), on_close: Callable = Callable(),
 	height: float = 265.0) -> Panel:
 	close_dialog(false)
+	if is_instance_valid(avatar):
+		avatar.hide()
 	after_close = on_close
 	overlay = Control.new()
+	overlay.z_index = 10
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	place(overlay, self, Rect2(0, 0, WIDTH, HEIGHT))
-	flat(overlay, Rect2(0, 0, WIDTH, HEIGHT), Color("#0b181bd9"))
-	var card := panel(overlay, Rect2((WIDTH-372)*.5, (HEIGHT-height)*.5, 372, height), Color("#fff3d9"), Color("#e5a152"), 19)
+	flat(overlay, Rect2(0, 0, WIDTH, HEIGHT), Color("#261336b5"))
+	var bounds := Rect2((WIDTH-372)*.5, (HEIGHT-height)*.5, 372, height)
+	panel(overlay, Rect2(bounds.position + Vector2(0, 6), bounds.size), Color("#160d2477"), Color.TRANSPARENT, 15)
+	var card := panel(overlay, bounds, Color("#fff3d9"), Color("#e5a152"), 19)
 	card.set_meta("paper_menu", true)
-	var frame := box(Color("#fff3d9"), Color("#e5a152"), 19, true)
-	frame.set_border_width_all(4)
-	card.add_theme_stylebox_override("panel", frame)
+	card.add_theme_stylebox_override("panel", button_face("paper"))
 	var ribbon := panel(card, Rect2(48, 8, 276, 45), Color("#b83d67"), Color("#ffd1dc"), 13)
 	ribbon.add_theme_stylebox_override("panel", button_face("berry"))
 	label(ribbon, Rect2(7, 0, 262, 42), title, 21, CREAM)
@@ -610,6 +613,8 @@ func close_dialog(run_callback: bool = true) -> void:
 	overlay.hide()
 	overlay.queue_free()
 	overlay = null
+	if is_instance_valid(avatar):
+		avatar.show()
 	if is_instance_valid(view):
 		view.process_mode = Node.PROCESS_MODE_INHERIT
 	if run_callback and callback.is_valid():
@@ -628,6 +633,7 @@ func story_page(page: int) -> void:
 func show_scene_line(heading: String, body: String, action_text: String, action: Callable) -> void:
 	close_dialog(false)
 	overlay = Control.new()
+	overlay.z_index = 10
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	place(overlay, self, Rect2(0, 0, WIDTH, HEIGHT))
 	view.process_mode = Node.PROCESS_MODE_DISABLED
@@ -869,8 +875,8 @@ func start_level(index: int, starter: int = 0) -> void:
 	down_cell = -1
 	new_view()
 	var backdrop := picture(view, Rect2(0, 55, WIDTH, 445), "courtyard.jpg", true)
-	backdrop.modulate = Color("#e4d1aa")
-	flat(view, Rect2(0, 55, WIDTH, 445), Color("#40243930"))
+	backdrop.modulate = Color("#fff0d9")
+	flat(view, Rect2(0, 55, WIDTH, 445), Color("#40243920"))
 	header()
 	back_button = button(view, Rect2(24, 76, 42, 39), "×", go_home)
 	panel(view, Rect2(31, 123, 194, 320), Color("#193c36"), Color("#ddbd78"), 20)
@@ -939,7 +945,7 @@ func render_board() -> void:
 		var kind: int = board.specials[i]
 		var brick: bool = board.bricks.has(i)
 		var selected_now := i == selected or hints.has(i)
-		var tint := Color("#fff0a5") if selected_now else (Color("#ead6bc") if i % 2 == 0 else Color("#dbc1a7"))
+		var tint := Color("#fff496") if selected_now else (Color("#f9ddff") if i % 2 == 0 else Color("#d6c1f7"))
 		tiles[i].add_theme_stylebox_override("normal", box(tint, Color("#edce7f") if selected_now else Color("#ecdfeb"), 8))
 		tiles[i].add_theme_stylebox_override("hover", box(tint.lightened(.12), GOLD, 8))
 		tiles[i].add_theme_stylebox_override("pressed", box(tint, GOLD, 8))
