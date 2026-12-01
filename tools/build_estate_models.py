@@ -72,6 +72,13 @@ for i in range(-4,5):
     for j in range(-2,3):
         o=box('Khatam brass diamond',(i*.11,j*.11,.809),(.065,.065,.008),gold,.001)
         o.rotation_euler.z=math.pi/4
+# Small accessories are part of the purchased tea-table set.
+cyl('Brass serving tray',(0,0,.825),.22,.025,gold)
+for x in [-.09,.09]:
+    cyl('Tea saucer',(x,0,.85),.065,.018,cream)
+    cyl('Tea glass',(x,0,.91),.035,.10,glass,.045)
+for x in [-.10,0,.10]:
+    sphere('Sweet',(x,.22,.85),(.045,.035,.025),cream)
 export('hall_tea_table')
 reset()
 # Ceramic vase: continuous lathed profile with glazed decorative bands.
@@ -201,6 +208,10 @@ for x in [-.51,0,.51]:
     box('Drawer',(x,-.35,.67),(.46,.20,.17),wood)
     sphere('Brass drawer pull',(x,-.47,.67),(.045,.025,.025),gold)
 box('Leather writing pad',(0,0,.85),(.65,.42,.015),red)
+for i in range(3):
+    box('Notebook',(.48,.16,.87+i*.045),(.25,.33,.04),[navy,cream,red][i],.008)
+cyl('Ink pot',(-.48,.20,.89),.055,.10,navy)
+rod('Writing pen',(-.22,-.12,.87),(.08,-.06,.87),.009,gold)
 export('library_desk')
 reset()
 for x in [-.28,.28]:
@@ -225,4 +236,5 @@ cyl('Round tabletop',(0,0,.62),.38,.09,wood)
 cyl('Lamp base',(0,0,.70),.13,.07,gold)
 cyl('Lamp stem',(0,0,.87),.025,.30,gold)
 cyl('Lamp shade',(0,0,1.10),.22,.25,cream,.12)
+box('Closed book',(.18,-.12,.69),(.18,.24,.055),navy,.006)
 export('library_side_table_lamp')
