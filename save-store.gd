@@ -23,7 +23,7 @@ static func write(path: String, cfg: ConfigFile) -> Error:
 	if result != OK:
 		return result
 	var check := ConfigFile.new()
-	if check.load(pending) != OK:
+	if check.load(pending) != OK or not valid(check) or check.encode_to_text() != cfg.encode_to_text():
 		return ERR_FILE_CORRUPT
 	# Keep the last readable committed save, never overwrite it with corrupt data.
 	if old_valid:
