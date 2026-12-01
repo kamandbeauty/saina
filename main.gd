@@ -5,6 +5,7 @@ const SainaAvatar = preload("res://saina-avatar.gd")
 const TINT = preload("res://assets/tint.gdshader")
 const FONT = preload("res://assets/Vazirmatn.ttf")
 const SAVE_PATH = "user://mansion.cfg"
+const SaveStore = preload("res://save-store.gd")
 const CREAM = Color("#fff1d2")
 const GOLD = Color("#ebc97f")
 const INK = Color("#3d2935")
@@ -36,6 +37,9 @@ const OLD_FEET = [Vector2(102,313), Vector2(411,194), Vector2(738,134), Vector2(
 const OLD_SIZES = [Vector2(65,62), Vector2(120,83), Vector2(94,103), Vector2(162,100)]
 
 var art: Dictionary = {}
+var checkpoint: Dictionary = {}
+var target_signature: Array = []
+var tile_styles: Dictionary = {}
 var content: Dictionary
 var progress := {"level":0, "coins":0, "items":{}, "scores":{}, "fixed":{}, "cleared":{}, "visited":{}, "room":0}
 var board = Board.new()
@@ -102,12 +106,12 @@ func _ready() -> void:
 	pistachio_material.shader = preload("res://assets/pistachio.gdshader")
 	resized.connect(layout_screen)
 	go_home()
-	if not test_mode and int(progress.level) == 0 and not progress.visited.has(0):
+	if not test_mode and checkpoint.is_empty() and int(progress.level) == 0 and not progress.visited.has(0):
 		call_deferred("begin_intro")
 
 func load_progress() -> void:
-	var file := ConfigFile.new()
-	if file.load(SAVE_PATH) != OK:
+	var file := SaveStore.read(SAVE_PATH)
+	if not file.has_section("game"):
 		return
 	progress.level = clampi(int(file.get_value("game", "level", 0)), 0, content.levels.size())
 	progress.coins = maxi(0, int(file.get_value("game", "coins", 0)))
@@ -116,6 +120,9 @@ func load_progress() -> void:
 		var stored: Variant = file.get_value("game", key, {})
 		if stored is Dictionary:
 			progress[key] = stored
+	var saved: Variant = file.get_value("session", "checkpoint", {})
+	if saved is Dictionary:
+		checkpoint = saved
 
 func save_progress() -> void:
 	if test_mode:
@@ -123,9 +130,37 @@ func save_progress() -> void:
 	var file := ConfigFile.new()
 	for key: String in progress:
 		file.set_value("game", key, progress[key])
-	var result := file.save(SAVE_PATH)
+	file.set_value("session", "checkpoint", checkpoint)
+	var result := SaveStore.write(SAVE_PATH, file)
 	if result != OK:
 		push_warning("Could not save Saina progress: %s" % error_string(result))
+
+func save_checkpoint() -> void:
+	checkpoint = {"level":active_level, "moves":moves, "score":score, "hammer":hammer, "goals":goals.duplicate(), "board":board.snapshot()}
+	save_progress()
+
+func restore_checkpoint(index: int, level: Dictionary) -> bool:
+	if checkpoint.get("level", -1) != index:
+		return false
+	for key in ["moves", "score", "hammer"]:
+		if not checkpoint.get(key) is int or checkpoint[key] < 0:
+			return false
+	if checkpoint.moves <= 0 or checkpoint.moves > int(level.moves) or checkpoint.hammer > 1:
+		return false
+	var saved_goals = checkpoint.get("goals")
+	if not saved_goals is Dictionary or saved_goals.size() != level.goals.size():
+		return false
+	for key in level.goals:
+		if not saved_goals.get(key) is int or saved_goals[key] < 0 or saved_goals[key] > int(level.goals[key]):
+			return false
+	var state = checkpoint.get("board")
+	if not state is Dictionary or not board.restore(state, level) or board.won(saved_goals):
+		return false
+	moves = checkpoint.moves
+	score = checkpoint.score
+	hammer = checkpoint.hammer
+	goals = saved_goals.duplicate()
+	return true
 
 func fa(value: int) -> String:
 	var result := ""
@@ -478,8 +513,11 @@ func go_home(placed_item: int = -1) -> void:
 	menu_icon(button(view, Rect2(15, 450, 106, 42), "مراحل", level_map), "levels")
 	menu_icon(button(view, Rect2(128, 450, 114, 42), "فروشگاه", shop), "shop")
 	menu_icon(button(view, Rect2(250, 450, 125, 42), "دفتر کارها", quest_book), "tasks")
+	var resume_index := int(checkpoint.get("level", -1))
 	var start_text := "بازی  ·  مرحلهٔ " + fa(next_level() + 1) if int(progress.level) < content.levels.size() else "بازپخش آخرین مرحله"
-	menu_icon(button(view, Rect2(648, 449, 235, 43), start_text, func(): stage_brief(next_level()), true), "play")
+	if resume_index >= 0 and resume_index < content.levels.size():
+		start_text = "ادامهٔ مرحلهٔ " + fa(resume_index + 1)
+	menu_icon(button(view, Rect2(648, 449, 235, 43), start_text, func(): stage_brief(resume_index if resume_index >= 0 and resume_index < content.levels.size() else next_level()), true), "play")
 	header()
 
 func bounded_map_pan(offset: Vector2, zoom: float) -> Vector2:
@@ -938,20 +976,27 @@ func level_map() -> void:
 		var tile := button(card, Rect2(x, y, 50, 44), fa(index+1), func(): stage_brief(selected_level), index == int(progress.level))
 		tile.disabled = index > int(progress.level)
 
-func start_level(index: int, starter: int = 0) -> void:
+func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	var level: Dictionary = content.levels[index]
 	screen = "board"
 	active_level = index
-	board.create(level)
-	if starter:
-		for cell: int in [24,23,25,17,31,16,18,22,26]:
-			if board.cells[cell]>=0:
-				board.specials[cell] = starter
-				break
 	goals = level.goals.duplicate()
+	for key in goals:
+		goals[key] = int(goals[key])
 	moves = int(level.moves)
 	score = 0
 	hammer = 1
+	if resume and restore_checkpoint(index, level):
+		pass
+	else:
+		# A failed restore may have touched the board; regenerate cleanly.
+		board.create(level)
+		if starter:
+			for cell: int in [24,23,25,17,31,16,18,22,26]:
+				if board.cells[cell]>=0:
+					board.specials[cell] = starter
+					break
+		checkpoint.clear()
 	hammer_active = false
 	selected = -1
 	hints.clear()
@@ -959,6 +1004,8 @@ func start_level(index: int, starter: int = 0) -> void:
 	done = false
 	down_cell = -1
 	new_view()
+	target_signature.clear()
+	save_checkpoint()
 
 	panel(view, Rect2(42, 18, 194, 55), Color("#143d36f2"), Color("#d9b670"), 11)
 	wordmark(view, Vector2(53, 24))
@@ -1039,15 +1086,18 @@ func show_power_guide() -> void:
 func render_board() -> void:
 	moves_label.text = fa(moves)
 	score_label.text = "امتیاز " + fa(score)
-	for node in target_strip.get_children():
-		target_strip.remove_child(node)
-		node.queue_free()
-	for key: String in goals:
-		add_target(candy_texture(int(key)), int(goals[key]))
-	if not content.levels[active_level].get("ice", []).is_empty():
-		add_target("", board.ice_left())
-	if not content.levels[active_level].get("bricks", []).is_empty():
-		add_target("palace-piece-8.webp", board.bricks.size())
+	var signature: Array = [goals.duplicate(), board.ice_left(), board.bricks.size()]
+	if signature != target_signature:
+		target_signature = signature
+		for node in target_strip.get_children():
+			target_strip.remove_child(node)
+			node.queue_free()
+		for key: String in goals:
+			add_target(candy_texture(int(key)), int(goals[key]))
+		if not content.levels[active_level].get("ice", []).is_empty():
+			add_target("", board.ice_left())
+		if not content.levels[active_level].get("bricks", []).is_empty():
+			add_target("palace-piece-8.webp", board.bricks.size())
 	for i in Board.COUNT:
 		if board.blocked.has(i):
 			continue
@@ -1055,9 +1105,14 @@ func render_board() -> void:
 		var brick: bool = board.bricks.has(i)
 		var selected_now := i == selected or hints.has(i)
 		var tint := Color("#fff2a1") if selected_now else (Color("#ffe2b7") if i % 2 == 0 else Color("#efbd87"))
-		tiles[i].add_theme_stylebox_override("normal", box(tint, Color("#edce7f") if selected_now else Color("#ecdfeb"), 8))
-		tiles[i].add_theme_stylebox_override("hover", box(tint.lightened(.12), GOLD, 8))
-		tiles[i].add_theme_stylebox_override("pressed", box(tint, GOLD, 8))
+		var style_key := str(tint)
+		if not tile_styles.has(style_key):
+			tile_styles[style_key] = [box(tint, Color("#edce7f") if selected_now else Color("#ecdfeb"), 8), box(tint.lightened(.12), GOLD, 8), box(tint, GOLD, 8)]
+		var styles: Array = tile_styles[style_key]
+		if tiles[i].get_theme_stylebox("normal") != styles[0]:
+			tiles[i].add_theme_stylebox_override("normal", styles[0])
+			tiles[i].add_theme_stylebox_override("hover", styles[1])
+			tiles[i].add_theme_stylebox_override("pressed", styles[2])
 		tiles[i].tooltip_text = "بلوک کاخ" if brick else (POWER_NAMES[kind] if kind else NAMES[candy_style(board.cells[i], active_level)])
 		var file := "palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else ("fan.webp" if kind <= 2 else ("bomb.webp" if kind == 3 else "kite.webp")))
 		gems[i].texture = texture_asset(file)
@@ -1108,9 +1163,9 @@ func toggle_hammer() -> void:
 	message("روی مهره‌ای بزن تا چکش آن را بردارد." if hammer_active else "چکش کنار گذاشته شد.")
 
 func choose(index: int) -> void:
-	if busy or done or (board.cells[index] < 0 and not (hammer_active and board.bricks.has(index))):
+	if busy or done or index < 0 or index >= Board.COUNT or (board.cells[index] < 0 and not (hammer_active and board.bricks.has(index))):
 		return
-	if hammer_active:
+	if hammer_active and hammer > 0:
 		hammer -= 1
 		hammer_active = false
 		hints.clear()
@@ -1167,21 +1222,16 @@ func animate_exchange(a: int,b: int,time: float) -> void:
 func resolve(step: Dictionary) -> void:
 	var round := 0
 	var crafted := 0
-	while not step.removed.is_empty():
+	while not step.removed.is_empty() and round < Board.MAX_CASCADE:
 		var removed: Dictionary = step.removed
-		var creation: Dictionary = step.creation
 		var goal_tokens := {}
-		if not creation.is_empty():
-			board.specials[creation.index] = creation.kind
+		for creation in step.creations:
 			crafted = int(creation.kind)
 		for index: int in removed:
 			var fruit := str(board.cells[index])
-			if int(goals.get(fruit, 0)) > 0:
-				goals[fruit] = int(goals[fruit]) - 1
-				if not goal_tokens.has(fruit):
-					goal_tokens[fruit] = index
-			if board.frost[index] > 0:
-				board.frost[index] -= 1
+			if int(goals.get(fruit, 0)) > 0 and not goal_tokens.has(fruit):
+				goal_tokens[fruit] = index
+		board.apply_round(step, goals)
 		round += 1
 		score += removed.size() * 10 * round
 		render_board()
@@ -1220,22 +1270,25 @@ func resolve(step: Dictionary) -> void:
 				fall.tween_property(gems[index],"scale",Vector2.ONE,.075).from(Vector2(1.08,.93)).set_delay(delay+time+.044)
 			await fall.finished
 		step = board.plan([], [], goals)
+	if not step.removed.is_empty():
+		board.shuffle()
 	busy = false
-	var won: bool = board.ice_left() == 0 and board.bricks.is_empty()
-	for left: int in goals.values():
-		if left > 0:
-			won = false
+	var won: bool = board.won(goals)
 	if won:
 		complete_stage()
-	elif moves == 0:
+	elif moves <= 0:
+		checkpoint.clear()
+		save_progress()
 		done = true
 		render_board()
-		show_dialog("حرکت‌ها تمام شد", "با ترکیب‌های زنجیره‌ای و یک ضربهٔ چکش دوباره امتحان کن.", "تلاش دوباره", func(): start_level(active_level), go_home)
+		show_dialog("حرکت‌ها تمام شد", "با ترکیب‌های زنجیره‌ای و یک ضربهٔ چکش دوباره امتحان کن.", "تلاش دوباره", func(): start_level(active_level, 0, false), go_home)
 	elif board.hint().is_empty():
 		board.shuffle()
+		save_checkpoint()
 		render_board()
 		message("مهره‌ها دوباره چیده شدند.")
 	else:
+		save_checkpoint()
 		render_board()
 		message("«" + POWER_NAMES[crafted] + "» ساختی. آن را جابه‌جا کن تا فعال شود." if crafted else
 			("ترکیب زنجیره‌ای × " + fa(round) if round > 1 else "روی هدف‌های باقی‌مانده تمرکز کن."))
@@ -1259,6 +1312,7 @@ func toss_to_goal(kind: int,index: int, delay: float = 0.0) -> void:
 
 func complete_stage() -> void:
 	done = true
+	checkpoint.clear()
 	var first := active_level == int(progress.level)
 	if first:
 		progress.level += 1
@@ -1413,7 +1467,10 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		handle_back()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save_progress()
 		get_tree().quit()
+	elif what == NOTIFICATION_APPLICATION_PAUSED:
+		save_progress()
 
 func handle_back() -> void:
 	if is_instance_valid(overlay):

@@ -48,9 +48,20 @@ func shuffle() -> void:
 				allowed.erase(cells[index - 1])
 			if index >= 2 * SIDE and cells[index - SIDE] == cells[index - 2 * SIDE]:
 				allowed.erase(cells[index - SIDE])
+			if index % SIDE > 0 and index >= SIDE and cells[index-1] == cells[index-SIDE] and cells[index-1] == cells[index-SIDE-1]:
+				allowed.erase(cells[index-1])
 			cells[index] = allowed[rng.randi_range(0, allowed.size() - 1)]
 		if runs().is_empty() and not hint().is_empty():
 			return
+	# All current layouts contain adjacent playable cells. Guarantee a legal
+	# move even in the improbable event that 200 clean boards have no match.
+	for a in COUNT:
+		if cells[a] < 0:
+			continue
+		for b in [a + 1, a + SIDE]:
+			if adjacent(a, b) and cells[b] >= 0:
+				specials[a] = 1
+				return
 
 static func adjacent(a: int, b: int) -> bool:
 	return a >= 0 and b >= 0 and a < COUNT and b < COUNT and abs(a % SIDE - b % SIDE) + abs((a / SIDE) - (b / SIDE)) == 1
@@ -107,28 +118,55 @@ func hint() -> Array[int]:
 
 func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> Dictionary:
 	var removed := {}
-	var crossings := {}
-	var creation: Dictionary = {}
+	var creations: Array[Dictionary] = []
+	var groups: Array[Dictionary] = []
 	for index: int in forced:
 		removed[index] = true
 	for run in runs():
+		var members := {}
 		for index: int in run.indices:
 			removed[index] = true
+			members[index] = true
+		var group := {"members": members, "runs": [run]}
+		for i in range(groups.size()-1, -1, -1):
+			var other: Dictionary = groups[i]
+			var overlaps := false
+			for index in other.members:
+				if members.has(index):
+					overlaps = true
+					break
+			if overlaps:
+				members.merge(other.members)
+				group.runs.append_array(other.runs)
+				groups.remove_at(i)
+		groups.append(group)
+	for group in groups:
+		var best: Dictionary = {}
+		var crossings := {}
+		for run in group.runs:
 			if run.step != 0:
-				crossings[index] = int(crossings.get(index, 0)) + 1
-		if run.indices.size() >= 4 and (creation.is_empty() or run.indices.size() > creation.length):
-			var spawn: int = int(run.indices[1])
-			for index: int in preferred:
-				if run.indices.has(index) and specials[index] == 0:
+				for index in run.indices:
+					crossings[index] = int(crossings.get(index, 0)) + 1
+			if run.indices.size() >= 4 and (best.is_empty() or run.indices.size() > best.indices.size()):
+				best = run
+		var spawn := -1
+		var kind := 0
+		for index: int in crossings:
+			if crossings[index] >= 2 and specials[index] == 0 and not forced.has(index):
+				spawn = index
+				kind = 3
+				break
+		if kind == 0 and not best.is_empty():
+			kind = 4 if best.step == 0 else (3 if best.indices.size() >= 5 else (1 if best.step == 1 else 2))
+			var candidates: Array = preferred.duplicate()
+			candidates.append(best.indices[1])
+			candidates.append_array(best.indices)
+			for index: int in candidates:
+				if best.indices.has(index) and specials[index] == 0 and not forced.has(index):
 					spawn = index
 					break
-			if specials[spawn] == 0:
-				var kind: int = 4 if run.step == 0 else (3 if run.indices.size() >= 5 else (1 if run.step == 1 else 2))
-				creation = {"index":spawn, "kind":kind, "length":run.indices.size()}
-	for index: int in crossings:
-		if crossings[index] >= 2 and specials[index] == 0:
-			creation = {"index":index, "kind":3, "length":5}
-			break
+		if spawn >= 0:
+			creations.append({"index":spawn, "kind":kind})
 	var queue := removed.keys()
 	var kite_destinations := {}
 	var cursor := 0
@@ -153,14 +191,14 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 			if (kind == 1 and dy == 0) or (kind == 2 and dx == 0) or (kind == 3 and dx <= 1 and dy <= 1):
 				removed[index] = true
 				queue.append(index)
-	if not creation.is_empty():
+	for creation in creations:
 		removed.erase(creation.index)
 	for index: int in removed.keys():
 		for offset: int in [-SIDE, SIDE, -1, 1]:
 			var neighbor := index + offset
-			if adjacent(index, neighbor) and bricks.has(neighbor):
+			if cells[index] >= 0 and adjacent(index, neighbor) and bricks.has(neighbor):
 				removed[neighbor] = true
-	return {"removed":removed, "creation":creation, "kite_destinations":kite_destinations}
+	return {"removed":removed, "creations":creations, "creation":creations[0] if not creations.is_empty() else {}, "kite_destinations":kite_destinations}
 
 func kite_target(removed: Dictionary, goals: Dictionary) -> int:
 	var best := -1
@@ -215,3 +253,65 @@ func ice_left() -> int:
 		if depth > 0:
 			total += 1
 	return total
+
+func snapshot() -> Dictionary:
+	return {"cells":cells.duplicate(), "specials":specials.duplicate(), "frost":frost.duplicate(), "blocked":blocked.duplicate(), "bricks":bricks.duplicate(), "rng":rng.state}
+
+func restore(data: Dictionary, level: Dictionary) -> bool:
+	for key in ["cells", "specials", "frost"]:
+		if not data.get(key) is Array or data[key].size() != COUNT:
+			return false
+	if not data.get("blocked") is Dictionary or not data.get("bricks") is Dictionary or not data.get("rng") is int:
+		return false
+	var holes: Array[int] = []
+	var walls: Array[int] = []
+	var ice_cells: Array[int] = []
+	for index in level.get("holes", []):
+		holes.append(int(index))
+	for index in level.get("bricks", []):
+		walls.append(int(index))
+	for index in level.get("ice", []):
+		ice_cells.append(int(index))
+	if data.blocked.size() != holes.size():
+		return false
+	for i in COUNT:
+		var c = data.cells[i]
+		var power = data.specials[i]
+		var ice = data.frost[i]
+		if not c is int or not power is int or not ice is int or c < -2 or c >= TYPES or power < 0 or power > 4 or ice < 0 or ice > 2:
+			return false
+		if data.blocked.has(i) != holes.has(i) or (c == -1) != data.blocked.has(i) or (c == -2) != data.bricks.has(i):
+			return false
+		if data.bricks.has(i) and not walls.has(i):
+			return false
+		if c < 0 and (power != 0 or ice != 0):
+			return false
+		if ice > 0 and not ice_cells.has(i):
+			return false
+	cells.assign(data.cells)
+	specials.assign(data.specials)
+	frost.assign(data.frost)
+	blocked = data.blocked.duplicate()
+	bricks = data.bricks.duplicate()
+	rng.state = data.rng
+	return runs().is_empty() and not hint().is_empty()
+
+func apply_round(step: Dictionary, goals: Dictionary) -> void:
+	for creation in step.creations:
+		specials[creation.index] = creation.kind
+	for index: int in step.removed:
+		var key := str(cells[index])
+		if int(goals.get(key, 0)) > 0:
+			goals[key] -= 1
+		if frost[index] > 0:
+			frost[index] -= 1
+
+func won(goals: Dictionary) -> bool:
+	if not bricks.is_empty() or ice_left() > 0:
+		return false
+	for left in goals.values():
+		if int(left) > 0:
+			return false
+	return true
+
+const MAX_CASCADE = 24
