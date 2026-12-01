@@ -110,9 +110,22 @@ func courtyard_finish(p: Vector2) -> void:
 	floor_rect(p+Vector2(20,178),Vector2(200,5),Color("#8e7760"))
 	for x in range(22,220,8):
 		draw_line(project(p+Vector2(x,178)),project(p+Vector2(x,183)),Color("#c9ae8c"),1,true)
+func hall_finish(p: Vector2) -> void:
+	for x in range(20,220,25):
+		for y in range(20,200,25):
+			var t := p+Vector2(x,y)
+			floor_rect(t,Vector2(24,24),Color("#ead3b4").darkened(float((x+y)%7)*.008))
+			rosette(t+Vector2(12,12),2.6,Color("#a68b70"),Color("#e9d8bd"))
+	for radius in [42.0,35.0,27.0,16.0]:
+		rosette(p+Vector2(120,110),radius,Color("#32677e") if int(radius)%2==0 else Color("#c59b63"),Color("#e5c998"))
+	for x in [30.0,210.0]:
+		for y in [30.0,190.0]:
+			rosette(p+Vector2(x,y),12,Color("#32677e"),Color("#d4a970"))
 func room_finish(room: int, p: Vector2) -> void:
 	if room == 0:
 		courtyard_finish(p)
+	elif room == 1:
+		hall_finish(p)
 	elif room in [20,21]:
 		for x in range(20,220,40):
 			floor_rect(p+Vector2(x,106),Vector2(20,3),Color("#e9d8b4"))
