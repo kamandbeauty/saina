@@ -153,6 +153,24 @@ func load_progress() -> void:
 	var saved: Variant = file.get_value("session", "checkpoint", {})
 	if saved is Dictionary:
 		checkpoint = saved
+	validate_loaded_progress()
+
+func validate_loaded_progress() -> void:
+	for key in progress.items.keys():
+		if not key is int or key < 0 or key >= content.projects.size() or not progress.items[key] is int or progress.items[key] < 0 or progress.items[key] >= content.projects[key].styles.size():
+			progress.items.erase(key)
+	for field in ["fixed", "cleared", "visited"]:
+		for key in progress[field].keys():
+			if not key is int or key < 0 or key >= ROOMS.size():
+				progress[field].erase(key)
+	for field in ["scores", "stars"]:
+		for key in progress[field].keys():
+			if not key is int or key < 0 or key >= int(progress.level) or not progress[field][key] is int or progress[field][key] < 0:
+				progress[field].erase(key)
+			elif field == "stars":
+				progress[field][key] = clampi(progress[field][key], 1, 3)
+	if checkpoint.get("level", -1) != int(progress.level):
+		checkpoint.clear()
 
 func save_progress() -> void:
 	if test_mode:
@@ -210,7 +228,7 @@ func restore_checkpoint(index: int, level: Dictionary) -> bool:
 	var saved_tools = checkpoint.get("tools", {})
 	if saved_tools is Dictionary:
 		for key in tools_left:
-			tools_left[key] = maxi(0, int(saved_tools.get(key, 1)))
+			tools_left[key] = clampi(int(saved_tools.get(key, 1)), 0, 1)
 	goals = saved_goals.duplicate()
 	return true
 
@@ -481,6 +499,8 @@ func level_data(index: int) -> Dictionary:
 	var template_index := rng.randi_range(30, content.levels.size() - 1)
 	var level: Dictionary = content.levels[template_index].duplicate(true)
 	level.title = "جورچین " + fa(index + 1)
+	# Vary move allowance conservatively without altering obstacle geometry.
+	level.moves = int(level.moves) + rng.randi_range(0, 3)
 	return level
 
 func stage_chapter(index: int) -> int:
