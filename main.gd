@@ -519,6 +519,8 @@ func room_texture(room: int) -> String:
 	return "iso-chapter-%d.webp" % room
 
 func prop_texture(index: int) -> String:
+	if index in [3,4,5,11,12]:
+		return "hall-%d.svg" % index
 	if index in [0,1,2,9,10]:
 		return "courtyard-%d.svg" % index
 	return "prop-%d.webp" % int(content.projects[index].get("art", index))
