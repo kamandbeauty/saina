@@ -10,7 +10,7 @@ const GOLD = Color("#ebc97f")
 const INK = Color("#3d2935")
 const ROOMS = ["حیاط", "تالار", "کتابخانه"]
 const ROOM_UNLOCK = [0, 8, 19]
-const NAMES = ["شکلات خط‌دار", "شکلات قلبی", "کاپ‌کیک گیلاسی", "آب‌نبات صورتی", "آب‌نبات رنگین‌کمانی", "دونات", "پیتزا", "برگر", "بلوک کاخ", "آب‌نبات بنفش", "آب‌نبات نعنایی", "ماکارون", "کیک توت‌فرنگی"]
+const NAMES = ["شکلات خط‌دار", "شکلات قلبی", "کاپ‌کیک گیلاسی", "آب‌نبات صورتی", "آب‌نبات رنگین‌کمانی", "دونات پسته‌ای", "پیتزا", "برگر", "بلوک کاخ", "آب‌نبات بنفش", "آب‌نبات نعنایی", "ماکارون", "کیک توت‌فرنگی"]
 const CANDY_SETS = [[0, 1, 2, 3, 4], [0, 2, 3, 5, 6], [1, 5, 6, 7, 9], [0, 2, 4, 10, 11], [3, 6, 9, 10, 12]]
 const POWER_NAMES = ["", "پنکهٔ افقی", "پنکهٔ عمودی", "بمب", "کایت"]
 const WIDTH = 900.0
@@ -21,7 +21,7 @@ const STEP = 57.0
 const TILE_SIZE = STEP - 4.0
 const GRID_SIZE = STEP * 7.0
 const PalaceFx = preload("res://palace-fx.gd")
-const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#ff8bd6"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76")]
+const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#9de875"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76")]
 const ROOM_FEET = [Vector2(207,317), Vector2(478,274), Vector2(736,215)]
 const ROOM_TAGS = [Vector2(153,219), Vector2(413,98), Vector2(738,95)]
 const ROOM_PATHS = [[Vector2(240,292), Vector2(280,249), Vector2(324,247), Vector2(383,288)], [Vector2(533,257),Vector2(589,214),Vector2(639,166),Vector2(686,179)]]
@@ -40,6 +40,9 @@ var content: Dictionary
 var progress := {"level":0, "coins":0, "items":{}, "scores":{}, "fixed":{}, "cleared":{}, "visited":{}, "room":0}
 var board = Board.new()
 var view: Control
+var backdrop: TextureRect
+var overlay_shade: ColorRect
+var pistachio_material: ShaderMaterial
 var overlay: Control
 var sugar_layer: Control
 var wallet: Label
@@ -89,12 +92,15 @@ func _ready() -> void:
 	rapid = test_mode
 	get_tree().set_auto_accept_quit(false)
 	if not rapid:
-		get_window().title = "امارت ساینا"
+		get_window().title = "عمارت ساینا"
 		load_progress()
 	var base_theme := Theme.new()
 	base_theme.default_font = FONT
 	base_theme.default_font_size = 16
 	theme = base_theme
+	pistachio_material = ShaderMaterial.new()
+	pistachio_material.shader = preload("res://assets/pistachio.gdshader")
+	resized.connect(layout_screen)
 	go_home()
 	if not test_mode and int(progress.level) == 0 and not progress.visited.has(0):
 		call_deferred("begin_intro")
@@ -224,26 +230,27 @@ func menu_icon(node: Button, name: String) -> void:
 
 func palace_control(parent: Control, rect: Rect2, caption: String, icon: String, action: Callable, golden: bool = false) -> Button:
 	var node := button(parent, rect, caption, action)
-	var fill := Color("#a74a28") if golden else Color("#078ed7")
-	var face := box(fill, Color("#ffd35b"), 29, true)
-	face.set_border_width_all(3)
-	face.border_blend = true
+	var fill := Color("#72502c") if golden else Color("#214c42")
+	var face := box(fill, Color("#d9b670"), 13, true)
+	face.set_border_width_all(2)
 	face.content_margin_top = 30 if not caption.is_empty() else 0
-	face.content_margin_bottom = 3
+	face.content_margin_bottom = 4
 	node.add_theme_stylebox_override("normal", face)
 	var hover := face.duplicate() as StyleBoxFlat
-	hover.bg_color = fill.lightened(.23)
+	hover.bg_color = fill.lightened(.18)
 	node.add_theme_stylebox_override("hover", hover)
 	var pressed := face.duplicate() as StyleBoxFlat
 	pressed.bg_color = fill.darkened(.19)
 	pressed.shadow_size = 0
 	node.add_theme_stylebox_override("pressed", pressed)
 	var disabled := face.duplicate() as StyleBoxFlat
-	disabled.bg_color = fill.darkened(.48).lerp(Color("#676071"), .54)
+	disabled.bg_color = Color("#40524a")
 	node.add_theme_stylebox_override("disabled", disabled)
 	node.add_theme_font_size_override("font_size", 12)
-	var art_size := 38.0 if not caption.is_empty() else (43.0 if rect.size.x >= 60 else 36.0)
-	picture(node, Rect2((rect.size.x - art_size) * .5, 5, art_size, art_size), "palace-ui-" + icon + ".png")
+	node.add_theme_color_override("font_color", CREAM)
+	node.add_theme_color_override("font_outline_color", Color("#102b25"))
+	var art_size := 30.0 if not caption.is_empty() else 32.0
+	picture(node, Rect2((rect.size.x - art_size) * .5, 6, art_size, art_size), "palace-ui-" + icon + ".png")
 	return node
 
 func palace_finial(parent: Control, center: Vector2, width: float) -> void:
@@ -266,6 +273,7 @@ func picture(parent: Control, rect: Rect2, file: String, crop: bool = false) -> 
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if not file.is_empty():
 		node.texture = texture_asset(file)
+		style_piece(node, file)
 	place(node, parent, rect)
 	return node
 
@@ -276,6 +284,22 @@ func flat(parent: Control, rect: Rect2, color: Color) -> ColorRect:
 	place(node, parent, rect)
 	return node
 
+func layout_screen() -> void:
+	var offset := (size - Vector2(WIDTH, HEIGHT)) * .5
+	if is_instance_valid(view):
+		view.position = offset
+	if is_instance_valid(backdrop):
+		backdrop.position = -offset
+		backdrop.size = size
+	if is_instance_valid(overlay):
+		overlay.position = offset
+	if is_instance_valid(overlay_shade):
+		overlay_shade.position = -offset
+		overlay_shade.size = size
+
+func style_piece(node: TextureRect, file: String) -> void:
+	node.material = pistachio_material if file == "palace-piece-5.webp" else null
+
 func new_view() -> void:
 	close_dialog(false)
 	if is_instance_valid(view):
@@ -284,7 +308,10 @@ func new_view() -> void:
 	view = Control.new()
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(view, self, Rect2(0, 0, WIDTH, HEIGHT))
-	flat(view, Rect2(0, 0, WIDTH, HEIGHT), Color("#152b28"))
+	backdrop = picture(view, Rect2(0, 0, WIDTH, HEIGHT), "mansion-map.jpg", true)
+	layout_screen()
+	if screen == "home":
+		flat(view, Rect2(0, 0, WIDTH, HEIGHT), Color("#152b28"))
 
 func update_wallet() -> void:
 	if is_instance_valid(wallet):
@@ -304,7 +331,7 @@ func header() -> void:
 
 func wordmark(parent: Control, at: Vector2) -> void:
 	var name := label(parent, Rect2(at + Vector2(0, -4), Vector2(102, 47)), "ساینا", 35, Color("#ffd97d"))
-	var descriptor := label(parent, Rect2(at + Vector2(104, 3), Vector2(64, 34)), "امارت", 20, Color("#fff1d2"))
+	var descriptor := label(parent, Rect2(at + Vector2(104, 3), Vector2(64, 34)), "عمارت", 20, Color("#fff1d2"))
 	for part in [name, descriptor]:
 		part.add_theme_color_override("font_outline_color", Color("#402138"))
 		part.add_theme_constant_override("outline_size", 4)
@@ -436,7 +463,7 @@ func go_home(placed_item: int = -1) -> void:
 	var zoom_in := button(scene,Rect2(812,344,35,34),"+",func(): change_map_zoom(.23,camera_anchor))
 	zoom_in.tooltip_text = "نزدیک کردن نما"
 	var overview := button(scene,Rect2(851,344,35,34),"⌂",restore_overview)
-	overview.tooltip_text = "نمای کامل امارت"
+	overview.tooltip_text = "نمای کامل عمارت"
 	map_tools.assign([zoom_out,zoom_in,overview])
 	apply_map_view()
 	var count := 0
@@ -561,7 +588,7 @@ func quest_book() -> void:
 	if travelling:
 		return
 	var room := current_room()
-	var card := show_dialog("دفتر کارهای امارت", "", "", Callable(), Callable(), 455)
+	var card := show_dialog("دفتر کارهای عمارت", "", "", Callable(), Callable(), 455)
 	var renovation: Dictionary = content.renovations[room]
 	var heading := "%s  ·  %s" % [ROOMS[room], "چیدن وسایل" if progress.fixed.has(room) else "آماده‌سازی فضا"]
 	label(card, Rect2(17, 51, 338, 30), heading, 15, GOLD)
@@ -636,7 +663,8 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	overlay.z_index = 10
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	place(overlay, self, Rect2(0, 0, WIDTH, HEIGHT))
-	flat(overlay, Rect2(0, 0, WIDTH, HEIGHT), Color("#261336b5"))
+	overlay_shade = flat(overlay, Rect2(0, 0, WIDTH, HEIGHT), Color("#142b25b5"))
+	layout_screen()
 	var bounds := Rect2((WIDTH-372)*.5, (HEIGHT-height)*.5, 372, height)
 	panel(overlay, Rect2(bounds.position + Vector2(0, 6), bounds.size), Color("#160d2477"), Color.TRANSPARENT, 15)
 	var card := panel(overlay, bounds, Color("#fff3d9"), Color("#e5a152"), 19)
@@ -668,6 +696,7 @@ func close_dialog(run_callback: bool = true) -> void:
 	overlay.hide()
 	overlay.queue_free()
 	overlay = null
+	overlay_shade = null
 	if is_instance_valid(avatar):
 		avatar.show()
 	if is_instance_valid(view):
@@ -682,7 +711,7 @@ func story_page(page: int) -> void:
 		go_home()
 	var chapter: Dictionary = content.chapters[current_room()]
 	var last: bool = page == chapter.lines.size() - 1
-	show_scene_line(str(chapter.title), str(chapter.lines[page]), "بازگشت به امارت" if last else "ادامهٔ داستان",
+	show_scene_line(str(chapter.title), str(chapter.lines[page]), "بازگشت به عمارت" if last else "ادامهٔ داستان",
 		func(): close_dialog() if last else story_page(page+1))
 
 func show_scene_line(heading: String, body: String, action_text: String, action: Callable) -> void:
@@ -691,6 +720,7 @@ func show_scene_line(heading: String, body: String, action_text: String, action:
 	overlay.z_index = 10
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	place(overlay, self, Rect2(0, 0, WIDTH, HEIGHT))
+	layout_screen()
 	view.process_mode = Node.PROCESS_MODE_DISABLED
 	if is_instance_valid(map_world):
 		var focus: Vector2 = ROOM_FEET[current_room()]
@@ -753,7 +783,7 @@ func stage_brief(index: int, starter: int = 0) -> void:
 func help() -> void:
 	if busy or travelling:
 		return
-	show_dialog("چطور بازی کنم؟", "سه مهرهٔ هم‌شکل را جور کن. چهار مهره در یک خط پنکه، پنج مهره یا تقاطع بمب، و چهار مهره در یک مربع کایت می‌دهد. با سکهٔ برد، امارت را تعمیر کن و وسیله بخر.", "فهمیدم", close_dialog, Callable(), 265)
+	show_dialog("چطور بازی کنم؟", "سه مهرهٔ هم‌شکل را جور کن. چهار مهره در یک خط پنکه، پنج مهره یا تقاطع بمب، و چهار مهره در یک مربع کایت می‌دهد. با سکهٔ برد، عمارت را تعمیر کن و وسیله بخر.", "فهمیدم", close_dialog, Callable(), 265)
 
 func shop() -> void:
 	if travelling:
@@ -774,7 +804,7 @@ func shop() -> void:
 		picture(card, Rect2(21, row + 2, 68, 47), prop_texture(index))
 		var name := label(card, Rect2(99, row + 3, 241, 24), project.name, 16)
 		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		var price_state := "در امارت" if owns(index) else ("بعد از تعمیر" if not progress.fixed.has(room) else fa(int(project.cost))+" سکه")
+		var price_state := "در عمارت" if owns(index) else ("بعد از تعمیر" if not progress.fixed.has(room) else fa(int(project.cost))+" سکه")
 		var price := label(card, Rect2(99, row + 27, 241, 19), price_state, 12, GOLD)
 		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
@@ -894,7 +924,7 @@ func placement_story(room: int, line: String) -> void:
 		var unlock: int = ROOM_UNLOCK[room+1]
 		show_scene_line(ROOMS[room]+" آماده شد",line+" برای بازکردن "+ROOMS[room+1]+" باید به پایان مرحلهٔ "+fa(unlock)+" برسم.","رفتن به جورچین",func(): stage_brief(next_level()))
 	else:
-		show_scene_line("امارت آماده شد",line,"دیدن امارت",close_dialog)
+		show_scene_line("عمارت آماده شد",line,"دیدن عمارت",close_dialog)
 
 func level_map() -> void:
 	if travelling:
@@ -929,37 +959,32 @@ func start_level(index: int, starter: int = 0) -> void:
 	done = false
 	down_cell = -1
 	new_view()
-	picture(view, Rect2(0, 0, WIDTH, HEIGHT), "mansion-map.jpg", true)
-	flat(view, Rect2(0, 0, WIDTH, HEIGHT), Color("#231a351f"))
-	panel(view, Rect2(32, 28, 198, 56), Color("#123b3bf4"), Color("#e6b45e"), 14)
-	wordmark(view, Vector2(46, 34))
-	back_button = palace_control(view, Rect2(22, 438, 49, 49), "", "back", go_home, true)
-	back_button.tooltip_text = "بازگشت به امارت"
-	var guide := palace_control(view, Rect2(829, 438, 49, 49), "", "help", help, true)
+
+	panel(view, Rect2(42, 18, 194, 55), Color("#143d36f2"), Color("#d9b670"), 11)
+	wordmark(view, Vector2(53, 24))
+	back_button = palace_control(view, Rect2(65, 439, 48, 48), "", "back", go_home, true)
+	back_button.tooltip_text = "بازگشت به عمارت"
+	var guide := palace_control(view, Rect2(786, 439, 48, 48), "", "help", help, true)
 	guide.tooltip_text = "راهنمای بازی"
-	var badge := panel(view, Rect2(707, 29, 142, 49), Color("#86156a"), Color("#ffde75"), 13)
-	badge.add_theme_stylebox_override("panel", button_face("berry"))
-	label(badge, Rect2(4, 0, 134, 45), "★" if progress.scores.has(index) else "☆", 28, Color("#ffe281"))
-	palace_finial(view, Vector2(131, 422), 112)
-	var left_frame := box(Color("#aa531d"), Color("#ffdf68"), 18, true)
-	left_frame.set_border_width_all(4)
-	panel(view, Rect2(58, 124, 146, 312), Color("#aa531d"), Color("#ffdf68"), 18).add_theme_stylebox_override("panel", left_frame)
-	var goal_rail := panel(view, Rect2(62, 128, 138, 305), Color("#fff1da"), Color("#e6a862"), 19)
-	goal_rail.add_theme_stylebox_override("panel", button_face("paper"))
-	var level_chip := panel(view, Rect2(65, 110, 132, 43), Color("#a83a70"), Color("#ffb5d8"), 12)
-	level_chip.add_theme_stylebox_override("panel", button_face("berry"))
-	label(level_chip, Rect2(5, 0, 122, 39), "مرحلهٔ " + fa(index + 1), 19)
-	score_label = label(view, Rect2(70, 394, 122, 30), "", 14, Color("#703952"))
-	panel(view, Rect2(76, 158, 110, 57), Color("#f8dec5"), Color("#edb999"))
-	label(view, Rect2(80, 165, 48, 40), "حرکت", 14, Color("#66364a"))
-	moves_label = label(view, Rect2(124, 160, 57, 48), "", 28, Color("#933c58"))
-	label(view, Rect2(73, 217, 115, 29), "هدف‌ها", 14, Color("#66364a"))
+	var badge := panel(view, Rect2(724, 22, 111, 46), Color("#143d36f2"), Color("#d9b670"), 11)
+	label(badge, Rect2(4, 0, 103, 44), "★" if progress.scores.has(index) else "☆", 27, GOLD)
+	var left_frame := box(Color("#163e36f2"), Color("#d9b670"), 13, true)
+	left_frame.set_border_width_all(2)
+	panel(view, Rect2(86, 100, 118, 326), Color("#163e36"), GOLD, 13).add_theme_stylebox_override("panel", left_frame)
+	label(view, Rect2(93, 109, 104, 35), "مرحلهٔ " + fa(index + 1), 18, GOLD)
+	flat(view, Rect2(103, 148, 84, 1), Color("#b69b64"))
+	label(view, Rect2(94, 151, 102, 24), "حرکت باقی‌مانده", 12, CREAM)
+	moves_label = label(view, Rect2(94, 173, 102, 48), "", 34, GOLD)
+	flat(view, Rect2(103, 225, 84, 1), Color("#b69b64"))
+	label(view, Rect2(94, 228, 102, 29), "هدف‌ها", 15, CREAM)
 	target_strip = GridContainer.new()
 	target_strip.columns = 2
-	target_strip.add_theme_constant_override("h_separation", 14)
+	target_strip.add_theme_constant_override("h_separation", 3)
 	target_strip.add_theme_constant_override("v_separation", 7)
 	target_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(target_strip, view, Rect2(77, 254, 113, 116))
+	place(target_strip, view, Rect2(95, 262, 101, 116))
+	flat(view, Rect2(103, 386, 84, 1), Color("#b69b64"))
+	score_label = label(view, Rect2(93, 390, 104, 30), "", 13, GOLD)
 	if board.blocked.is_empty():
 		panel(view, Rect2(GRID_X - 8, GRID_Y - 8, GRID_SIZE + 12, GRID_SIZE + 12), Color("#e09616"), Color("#ffec84"), 15)
 		panel(view, Rect2(GRID_X - 4, GRID_Y - 4, GRID_SIZE + 4, GRID_SIZE + 4), Color("#9a4f25"), Color("#ffe5a0"), 10)
@@ -984,15 +1009,16 @@ func start_level(index: int, starter: int = 0) -> void:
 	sugar_layer = Control.new()
 	sugar_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(sugar_layer, view, Rect2(0, 0, WIDTH, HEIGHT))
-	palace_finial(view, Vector2(779, 421), 110)
-	var right_frame := box(Color("#841b64"), Color("#ffdb62"), 26, true)
-	right_frame.set_border_width_all(4)
-	panel(view, Rect2(706, 122, 146, 316), Color("#841b64"), Color("#ffdb62"), 22).add_theme_stylebox_override("panel", right_frame)
-	hammer_button = palace_control(view, Rect2(745, 137, 68, 61), "چکش ۱", "hammer", toggle_hammer)
-	hint_button = palace_control(view, Rect2(745, 208, 68, 61), "سرنخ", "hand", show_hint)
-	var powers := palace_control(view, Rect2(745, 280, 68, 61), "", "chest", show_power_guide)
+	var right_frame := box(Color("#163e36f2"), Color("#d9b670"), 13, true)
+	right_frame.set_border_width_all(2)
+	panel(view, Rect2(708, 100, 116, 326), Color("#163e36"), GOLD, 13).add_theme_stylebox_override("panel", right_frame)
+	label(view, Rect2(715, 108, 102, 29), "ابزارها", 17, GOLD)
+	flat(view, Rect2(724, 139, 84, 1), Color("#b69b64"))
+	hammer_button = palace_control(view, Rect2(728, 150, 76, 57), "چکش ۱", "hammer", toggle_hammer)
+	hint_button = palace_control(view, Rect2(728, 216, 76, 57), "سرنخ", "hand", show_hint)
+	var powers := palace_control(view, Rect2(728, 282, 76, 57), "قدرتی‌ها", "chest", show_power_guide)
 	powers.tooltip_text = "راهنمای قدرتی‌ها"
-	notice = wrap_label(view, Rect2(714, 357, 130, 73), "", 13, Color("#fff0d6"))
+	notice = wrap_label(view, Rect2(714, 349, 104, 70), "", 11, CREAM)
 	render_board()
 	message("کنار بلوک‌های کاخ مهره‌ها را جور کن تا بشکنند." if board.bricks.size() else "برای جورکردن، یک مهره را به کنار بکش.")
 	if index == 0 and int(progress.level) == 0:
@@ -1035,6 +1061,7 @@ func render_board() -> void:
 		tiles[i].tooltip_text = "بلوک کاخ" if brick else (POWER_NAMES[kind] if kind else NAMES[candy_style(board.cells[i], active_level)])
 		var file := "palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else ("fan.webp" if kind <= 2 else ("bomb.webp" if kind == 3 else "kite.webp")))
 		gems[i].texture = texture_asset(file)
+		style_piece(gems[i], file)
 		gems[i].position = Vector2(2, 2)
 		gems[i].scale = Vector2.ONE
 		gems[i].rotation = 0.0
@@ -1056,7 +1083,7 @@ func add_target(file: String, left: int) -> void:
 		label(target, Rect2(0, 0, 26, 29), "❄", 20, Color("#b1ecff"))
 	else:
 		picture(target, Rect2(0, 0, 29, 29), file)
-	label(target, Rect2(26, 0, 24, 28), "✓" if left == 0 else fa(left), 16, Color("#66364a"))
+	label(target, Rect2(26, 0, 24, 28), "✓" if left == 0 else fa(left), 16, GOLD)
 
 func message(text: String) -> void:
 	if is_instance_valid(notice):
@@ -1240,7 +1267,7 @@ func complete_stage() -> void:
 	save_progress()
 	update_wallet()
 	render_board()
-	var card := show_dialog("مرحله کامل شد", "", "برگشت به امارت", go_home, go_home, 305)
+	var card := show_dialog("مرحله کامل شد", "", "برگشت به عمارت", go_home, go_home, 305)
 	var star := label(card, Rect2(99, 55, 174, 108), "★", 70, GOLD)
 	arrive(star)
 	var details := "یک ستاره و "+fa(reward(active_level))+" سکه گرفتی." if first else "بهترین امتیازت در فهرست مراحل ثبت شد."
@@ -1343,7 +1370,7 @@ func _input(event: InputEvent) -> void:
 	if screen != "board" or is_instance_valid(overlay) or busy or done:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		var pos: Vector2 = event.position
+		var pos: Vector2 = event.position - view.position
 		if event.pressed:
 			down_cell = hit_cell(pos)
 			down_pos = pos
@@ -1362,7 +1389,7 @@ func _input(event: InputEvent) -> void:
 
 func handle_map_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
-		var point: Vector2 = event.position
+		var point: Vector2 = event.position - view.position
 		var inside := Rect2(0,55,WIDTH,390).has_point(point)
 		if inside and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			change_map_zoom(.19 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -.19,point-Vector2(0,55))
@@ -1373,7 +1400,7 @@ func handle_map_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif inside and event.pressed and map_zoom>1.0 and point.y<397:
 				for tag in map_tags:
-					if tag.get_global_rect().has_point(point):
+					if tag.get_global_rect().has_point(event.position):
 						return
 				map_dragging = true
 				get_viewport().set_input_as_handled()

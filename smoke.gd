@@ -97,6 +97,21 @@ func run() -> void:
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(OS.get_cmdline_user_args()[1] + "/board-preview.png")
+	# Simulate a wide logical viewport (20:9). The board remains square and
+	# centered, while the background fills the entire available area.
+	var original_size: Vector2 = game.size
+	game.size = Vector2(1112, 500)
+	game.layout_screen()
+	require_that(game.view.position.is_equal_approx(Vector2(106, 0)), "wide viewport centers layout")
+	require_that(game.backdrop.size.is_equal_approx(game.size), "wide viewport background fills screen")
+	require_that(game.backdrop.position.is_equal_approx(-game.view.position), "wide background starts at screen edge")
+	var cell: Vector2 = game.tile_center(0)
+	require_that(game.hit_cell(cell) == 0, "board local input coordinates")
+	game.size = original_size
+	game.layout_screen()
+	var donut: TextureRect = game.picture(game.view, Rect2(0,0,20,20), "palace-piece-5.webp")
+	require_that(donut.material == game.pistachio_material, "green frosting also used in target artwork")
+	donut.queue_free()
 	var before: int = game.moves
 	var hint: Array = game.board.hint()
 	await game.exchange(hint[0], hint[1])
@@ -122,7 +137,7 @@ func run() -> void:
 	await game.resolve(game.board.plan(bricks))
 	require_that(game.board.bricks.is_empty(), "brick objective clears")
 	require_that(game.progress.level == 1 and game.progress.coins == 60, "first win awards coins")
-	press(game.overlay, "برگشت به امارت")
+	press(game.overlay, "برگشت به عمارت")
 	press(game.view, "فروشگاه")
 	press(game.overlay, "بیرون بردن گلدان ترک‌خورده")
 	var rendered := DisplayServer.get_name() != "headless"
@@ -176,7 +191,7 @@ func run() -> void:
 	game.story_page(0)
 	press(game.overlay, "ادامهٔ داستان")
 	press(game.overlay, "ادامهٔ داستان")
-	press(game.overlay, "بازگشت به امارت")
+	press(game.overlay, "بازگشت به عمارت")
 	require_that(game.screen == "home", "three dialogue pages")
 	game.level_map()
 	require_that(find_button(game.overlay, "۳۶").disabled, "unreached stage locked")
