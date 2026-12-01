@@ -615,23 +615,23 @@ func build_mansion_menus(room: int) -> void:
 	label(right_menu, Rect2(10, 8, 60, 33), "★ "+fa(stars), 15, GOLD)
 	wallet = label(right_menu, Rect2(70, 8, 62, 33), "", 15, GOLD)
 	update_wallet()
-	menu_icon(button(right_menu, Rect2(10, 49, 122, 42), "مراحل", level_map), "levels")
-	menu_icon(button(right_menu, Rect2(10, 98, 122, 42), "فروشگاه", shop), "shop")
-	menu_icon(button(right_menu, Rect2(10, 147, 122, 42), "دفتر کارها", quest_book), "tasks")
+	menu_icon(button(right_menu, Rect2(10, 49, 122, 42), "فروشگاه", shop), "shop")
+	menu_icon(button(right_menu, Rect2(10, 98, 122, 42), "دفتر کارها", quest_book), "tasks")
 	var count := room_items(room).size()
 	for index: int in room_items(room):
 		if not owns(index):
 			count -= 1
 	var room_status := fa(count)+" از ۵ وسیله" if progress.fixed.has(room) else ("در انتظار تعمیر" if cleared(room) else "وسایل کهنه")
-	var room_task := button(right_menu, Rect2(10, 196, 122, 57), ROOMS[room]+"\n"+room_status, story_task)
+	var room_task := button(right_menu, Rect2(10, 147, 122, 57), ROOMS[room]+"\n"+room_status, story_task)
 	room_task.add_theme_font_size_override("font_size", 12)
 	var resume_index := int(checkpoint.get("level", -1))
-	var has_resume: bool = resume_index >= 0 and resume_index < content.levels.size()
+	var has_resume: bool = resume_index == int(progress.level) and resume_index < content.levels.size()
 	var index := resume_index if has_resume else next_level()
 	var caption := ("ادامهٔ مرحلهٔ " if has_resume else "بازی  ·  مرحلهٔ ")+fa(index+1)
 	if not has_resume and int(progress.level) >= content.levels.size():
-		caption = "بازپخش آخرین مرحله"
-	var play := button(right_menu, Rect2(10, 262, 122, 50), caption, func(): stage_brief(index), true)
+		caption = "مراحل فعلی کامل شد"
+	var play := button(right_menu, Rect2(10, 262, 122, 50), caption, func(): enter_stage(index), true)
+	play.disabled = int(progress.level) >= content.levels.size()
 	play.add_theme_font_size_override("font_size", 14)
 
 func avatar_center_in_map() -> Vector2:
@@ -970,7 +970,7 @@ func show_scene_line(heading: String, body: String, action_text: String, action:
 	button(dialogue, Rect2(650, 83, 171, 41), action_text, action, true)
 
 func stage_brief(index: int, starter: int = 0) -> void:
-	if travelling:
+	if travelling or index != int(progress.level) or index >= content.levels.size():
 		return
 	var level: Dictionary = content.levels[index]
 	var card := show_dialog("مرحلهٔ "+fa(index+1)+"  ·  "+str(level.title), "", "شروع مرحله",
@@ -1162,33 +1162,8 @@ func placement_story(room: int, line: String) -> void:
 func difficulty_name(index: int) -> String:
 	return {"normal":"معمولی", "hard":"سخت", "expert":"فوق‌سخت"}.get(content.levels[index].get("difficulty", "normal"), "معمولی")
 
-func level_map(page: int = -1) -> void:
-	if travelling or loading:
-		return
-	const PAGE_SIZE = 36
-	const COLUMNS = 9
-	var last := int((content.levels.size()-1)/PAGE_SIZE)
-	page = clampi(int(progress.level)/PAGE_SIZE if page < 0 else page, 0, last)
-	var card := show_dialog("مراحل جورچین", "", "", Callable(), Callable(), 424, 665)
-	label(card, Rect2(19, 53, 627, 30), fa(int(progress.level)) + " از " + fa(content.levels.size()) + " مرحله تکمیل شده", 16)
-	for index in range(page * PAGE_SIZE, mini((page + 1) * PAGE_SIZE, content.levels.size())):
-		var local := index % PAGE_SIZE
-		var point := Vector2(22 + (COLUMNS - 1 - local % COLUMNS) * 69, 92 + (local / COLUMNS) * 63)
-		var tile := button(card, Rect2(point, Vector2(62, 52)), fa(index+1), func(): stage_brief(index), index == int(progress.level))
-		tile.disabled = index > int(progress.level)
-		tile.tooltip_text = difficulty_name(index)
-		var count: int = int(progress.stars.get(index, 1 if progress.scores.has(index) else 0))
-		if count:
-			tile.text += "\n" + "★".repeat(clampi(count, 1, 3))
-			tile.add_theme_font_size_override("font_size", 13)
-	var previous := button(card, Rect2(27, 359, 102, 43), "قبلی", func(): level_map(page-1))
-	previous.disabled = page == 0
-	label(card, Rect2(244,359,177,43), fa(page+1)+" / "+fa(last+1), 16)
-	var next := button(card, Rect2(536,359,102,43), "بعدی", func(): level_map(page+1))
-	next.disabled = page == last
-
 func enter_stage(index: int, starter: int = 0, resume: bool = true) -> void:
-	if loading:
+	if loading or (not test_mode and (index != int(progress.level) or index >= content.levels.size() or index < 0)):
 		return
 	sync_rewards()
 	if not test_mode and int(progress.events.lives) <= 0 and not (resume and checkpoint.get("level", -1) == index):
@@ -1796,7 +1771,7 @@ func complete_stage() -> void:
 	var star := label(medallion, Rect2(0, 0, 288, 79), "★".repeat(stars)+"☆".repeat(3-stars), 45, GOLD)
 	arrive(star)
 	label(card, Rect2(20, 148, 332, 35), "امتیاز "+fa(score)+"  ·  حرکت مانده "+fa(moves), 16)
-	var details := fa(stars)+" ستاره و "+fa(reward(active_level)+maxi(0,moves)*MOVE_REWARD)+" سکه گرفتی (شامل پاداش حرکت‌ها)." if first else "بهترین امتیازت در فهرست مراحل ثبت شد."
+	var details := fa(stars)+" ستاره و "+fa(reward(active_level)+maxi(0,moves)*MOVE_REWARD)+" سکه گرفتی (شامل پاداش حرکت‌ها)." if first else "امتیاز مرحله ثبت شد."
 	wrap_label(card, Rect2(25, 190, 322, 58), details, 15)
 
 func tile_center(index: int) -> Vector2:
