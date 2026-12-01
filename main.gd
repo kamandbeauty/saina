@@ -92,6 +92,10 @@ var down_pos := Vector2.ZERO
 var after_close: Callable
 var rapid := false
 var test_mode := false
+var mansion_scene: Control
+var left_menu: Control
+var right_menu: Control
+const MAP_ART := Rect2(0, -22, WIDTH, 445)
 var map_world: Control
 var map_zoom := 1.0
 var map_pan := Vector2.ZERO
@@ -359,6 +363,17 @@ func layout_screen() -> void:
 	if is_instance_valid(backdrop):
 		backdrop.position = -offset
 		backdrop.size = size
+	if screen == "home" and is_instance_valid(mansion_scene):
+		mansion_scene.position = -offset
+		mansion_scene.size = size
+		left_menu.position = Vector2(16, (size.y - left_menu.size.y) * .5)
+		right_menu.position = Vector2(size.x - right_menu.size.x - 16, (size.y - right_menu.size.y) * .5)
+		if travelling:
+			follow_avatar()
+		else:
+			map_zoom = maxf(map_zoom, minimum_map_zoom())
+			map_pan = bound_map_pan(map_pan, map_zoom)
+			apply_map_view()
 	if is_instance_valid(overlay):
 		overlay.position = offset
 	if is_instance_valid(overlay_shade):
@@ -376,33 +391,16 @@ func new_view() -> void:
 	view = Control.new()
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(view, self, Rect2(0, 0, WIDTH, HEIGHT))
-	backdrop = picture(view, Rect2(0, 0, WIDTH, HEIGHT), room_texture(stage_chapter(active_level)) if screen == "board" else "mansion-map.jpg", true)
-	backdrop.modulate = Color("#a6a69e") if screen == "board" else Color.WHITE
+	mansion_scene = null
+	backdrop = null
+	if screen == "board":
+		backdrop = picture(view, Rect2(0, 0, WIDTH, HEIGHT), room_texture(stage_chapter(active_level)), true)
+		backdrop.modulate = Color("#a6a69e")
 	layout_screen()
-	if screen == "home":
-		flat(view, Rect2(0, 0, WIDTH, HEIGHT), Color("#152b28"))
 
 func update_wallet() -> void:
 	if is_instance_valid(wallet):
 		wallet.text = "◈  " + fa(int(progress.coins))
-
-func header() -> void:
-	panel(view, Rect2(0, 0, WIDTH, 56), Color("#102f2d"), Color("#9e854f"), 0)
-	flat(view, Rect2(333, 27, 24, 1), Color("#cda664"))
-	flat(view, Rect2(543, 27, 24, 1), Color("#cda664"))
-	button(view, Rect2(15, 9, 40, 38), "؟", help)
-	button(view, Rect2(64, 9, 93, 38), "بخش‌ها", room_directory)
-	button(view, Rect2(164, 9, 88, 38), "جوایز", reward_menu)
-	button(view, Rect2(259, 9, 71, 38), "تنظیمات", audio_menu)
-	wordmark(view, Vector2(365, 4))
-	panel(view, Rect2(788, 10, 98, 36), Color("#102b29"), Color("#a98f56"), 15)
-	wallet = label(view, Rect2(788, 10, 98, 36), "", 17, GOLD)
-	update_wallet()
-	panel(view, Rect2(680, 10, 96, 36), Color("#102b29"), Color("#a98f56"), 15)
-	var total_stars := 0
-	for i in int(progress.level):
-		total_stars += clampi(int(progress.stars.get(i, 1)), 1, 3)
-	label(view, Rect2(680, 10, 96, 36), "★  "+fa(total_stars), 17, GOLD)
 
 func wordmark(parent: Control, at: Vector2) -> void:
 	var name := label(parent, Rect2(at + Vector2(0, -4), Vector2(102, 47)), "ساینا", 35, Color("#ffd97d"))
@@ -496,14 +494,15 @@ func go_home(placed_item: int = -1) -> void:
 	down_cell = -1
 	new_view()
 	var room := current_room()
-	var scene := Control.new()
-	scene.clip_contents = true
-	scene.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(scene, view, Rect2(0, 55, WIDTH, 390))
+	mansion_scene = Control.new()
+	mansion_scene.clip_contents = true
+	mansion_scene.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(mansion_scene, view, Rect2(Vector2.ZERO, size))
 	map_world = Control.new()
 	map_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(map_world, scene, Rect2(0, 0, WIDTH, 445))
-	picture(map_world, Rect2(0, -22, WIDTH, 445), room_texture(room) if room >= 3 else "mansion-map.jpg", true)
+	place(map_world, mansion_scene, MAP_ART)
+	map_world.position = Vector2.ZERO
+	picture(map_world, MAP_ART, room_texture(room) if room >= 3 else "mansion-map.jpg", true)
 	map_tags.clear()
 	map_tools.clear()
 	map_touches.clear()
@@ -554,41 +553,60 @@ func go_home(placed_item: int = -1) -> void:
 	else:
 		decorate_annex(room, placed_item)
 		create_avatar(room)
-	var zoom_out := button(scene,Rect2(773,344,35,34),"−",func(): change_map_zoom(-.10))
+	build_mansion_menus(room)
+	layout_screen()
+	if is_equal_approx(map_zoom, minimum_map_zoom()):
+		restore_overview()
+
+func build_mansion_menus(room: int) -> void:
+	left_menu = panel(mansion_scene, Rect2(0, 0, 132, 281), Color("#193b34e7"), Color("#bfa16c"), 14)
+	right_menu = panel(mansion_scene, Rect2(0, 0, 142, 325), Color("#193b34e7"), Color("#bfa16c"), 14)
+	button(left_menu, Rect2(10, 10, 112, 42), "بخش‌ها", room_directory)
+	button(left_menu, Rect2(10, 59, 112, 42), "جوایز", reward_menu)
+	button(left_menu, Rect2(10, 108, 112, 42), "تنظیمات", audio_menu)
+	button(left_menu, Rect2(10, 157, 112, 42), "راهنما", help)
+	var zoom_out := button(left_menu, Rect2(10, 220, 34, 41), "−", func(): change_map_zoom(-.12))
 	zoom_out.tooltip_text = "دور کردن نما"
-	var zoom_in := button(scene,Rect2(812,344,35,34),"+",func(): change_map_zoom(.10))
+	var zoom_in := button(left_menu, Rect2(49, 220, 34, 41), "+", func(): change_map_zoom(.12))
 	zoom_in.tooltip_text = "نزدیک کردن نما"
-	var overview := button(scene,Rect2(851,344,35,34),"⌂",restore_overview)
+	var overview := button(left_menu, Rect2(88, 220, 34, 41), "⌂", restore_overview)
 	overview.tooltip_text = "نمای کامل عمارت"
-	map_tools.assign([zoom_out,zoom_in,overview])
-	apply_map_view()
-	var count := 0
-	for i: int in room_items(room):
-		if owns(i):
-			count += 1
-	var room_status := fa(count) + " از ۵ وسیله" if progress.fixed.has(room) else ("در انتظار تعمیر" if cleared(room) else "وسایل کهنه")
-	var chapter := "%s  ·  %s" % [ROOMS[room], room_status]
-	var bubble := button(scene, Rect2(15, 346, 273, 34), chapter, story_task, true)
-	bubble.add_theme_font_size_override("font_size", 15)
-	panel(view, Rect2(0, 443, WIDTH, 57), Color("#183d36"), Color("#aa8f58"), 0)
-	menu_icon(button(view, Rect2(15, 450, 106, 42), "مراحل", level_map), "levels")
-	menu_icon(button(view, Rect2(128, 450, 114, 42), "فروشگاه", shop), "shop")
-	menu_icon(button(view, Rect2(250, 450, 125, 42), "دفتر کارها", quest_book), "tasks")
+	map_tools.assign([zoom_out, zoom_in, overview])
+	var stars := 0
+	for i in int(progress.level):
+		stars += clampi(int(progress.stars.get(i, 1)), 1, 3)
+	label(right_menu, Rect2(10, 8, 60, 33), "★ "+fa(stars), 15, GOLD)
+	wallet = label(right_menu, Rect2(70, 8, 62, 33), "", 15, GOLD)
+	update_wallet()
+	menu_icon(button(right_menu, Rect2(10, 49, 122, 42), "مراحل", level_map), "levels")
+	menu_icon(button(right_menu, Rect2(10, 98, 122, 42), "فروشگاه", shop), "shop")
+	menu_icon(button(right_menu, Rect2(10, 147, 122, 42), "دفتر کارها", quest_book), "tasks")
+	var count := room_items(room).size()
+	for index: int in room_items(room):
+		if not owns(index):
+			count -= 1
+	var room_status := fa(count)+" از ۵ وسیله" if progress.fixed.has(room) else ("در انتظار تعمیر" if cleared(room) else "وسایل کهنه")
+	var room_task := button(right_menu, Rect2(10, 196, 122, 57), ROOMS[room]+"\n"+room_status, story_task)
+	room_task.add_theme_font_size_override("font_size", 12)
 	var resume_index := int(checkpoint.get("level", -1))
-	var start_text := "بازی  ·  مرحلهٔ " + fa(next_level() + 1) if int(progress.level) < content.levels.size() else "بازپخش آخرین مرحله"
-	if resume_index >= 0 and resume_index < content.levels.size():
-		start_text = "ادامهٔ مرحلهٔ " + fa(resume_index + 1)
-	menu_icon(button(view, Rect2(648, 449, 235, 43), start_text, func(): stage_brief(resume_index if resume_index >= 0 and resume_index < content.levels.size() else next_level()), true), "play")
-	header()
+	var has_resume: bool = resume_index >= 0 and resume_index < content.levels.size()
+	var index := resume_index if has_resume else next_level()
+	var caption := ("ادامهٔ مرحلهٔ " if has_resume else "بازی  ·  مرحلهٔ ")+fa(index+1)
+	if not has_resume and int(progress.level) >= content.levels.size():
+		caption = "بازپخش آخرین مرحله"
+	var play := button(right_menu, Rect2(10, 262, 122, 50), caption, func(): stage_brief(index), true)
+	play.add_theme_font_size_override("font_size", 14)
 
 func avatar_center_in_map() -> Vector2:
 	return avatar.position + avatar_body.position + avatar_body.size * .5
 
+func minimum_map_zoom() -> float:
+	return maxf(mansion_scene.size.x / MAP_ART.size.x, mansion_scene.size.y / MAP_ART.size.y)
+
 func bound_map_pan(offset: Vector2, zoom: float) -> Vector2:
-	return Vector2(
-		clampf(offset.x, WIDTH * (1.0 - zoom), 0.0),
-		clampf(offset.y, 390.0 - 423.0 * zoom, 22.0 * zoom)
-	)
+	var upper := -MAP_ART.position * zoom
+	var lower := mansion_scene.size - MAP_ART.end * zoom
+	return Vector2(clampf(offset.x, minf(lower.x, upper.x), upper.x), clampf(offset.y, minf(lower.y, upper.y), upper.y))
 
 func apply_map_view() -> void:
 	if not is_instance_valid(map_world) or not is_instance_valid(avatar_body):
@@ -598,12 +616,12 @@ func apply_map_view() -> void:
 	avatar_body.pivot_offset = avatar_body.size * .5
 	avatar_body.scale = Vector2.ONE * 1.28 / map_zoom
 	if map_tools.size() == 3:
-		map_tools[0].disabled = travelling or map_zoom <= 1.001
-		map_tools[1].disabled = travelling or map_zoom >= 3.199
+		map_tools[0].disabled = travelling or map_zoom <= minimum_map_zoom() + .001
+		map_tools[1].disabled = travelling or map_zoom >= maxf(3.2, minimum_map_zoom()) - .001
 		map_tools[2].disabled = travelling
 
 func follow_avatar() -> void:
-	var center := Vector2(WIDTH * .5, 195.0)
+	var center := mansion_scene.size * .5
 	var focus := avatar_center_in_map()
 	var fitted_zoom := maxf(center.x / maxf(1, focus.x), center.x / maxf(1, WIDTH - focus.x))
 	fitted_zoom = maxf(fitted_zoom, center.y / maxf(1, focus.y + 22.0))
@@ -615,20 +633,21 @@ func follow_avatar() -> void:
 func zoom_map_at(zoom: float, previous_anchor: Vector2, next_anchor: Vector2) -> void:
 	if travelling or is_instance_valid(overlay):
 		return
-	var next_zoom := clampf(zoom, 1.0, 3.2)
+	var minimum := minimum_map_zoom()
+	var next_zoom := clampf(zoom, minimum, maxf(3.2, minimum))
 	map_pan = bound_map_pan(next_anchor - (previous_anchor - map_pan) * (next_zoom / map_zoom), next_zoom)
 	map_zoom = next_zoom
 	apply_map_view()
 
 func change_map_zoom(amount: float) -> void:
-	var center := Vector2(WIDTH * .5, 195.0)
+	var center := mansion_scene.size * .5
 	zoom_map_at(map_zoom + amount, center, center)
 
 func restore_overview() -> void:
 	if travelling or is_instance_valid(overlay):
 		return
-	map_zoom = 1.0
-	map_pan = Vector2.ZERO
+	map_zoom = minimum_map_zoom()
+	map_pan = mansion_scene.size * .5 - MAP_ART.get_center() * map_zoom
 	apply_map_view()
 
 func shade_room(zone: int) -> void:
@@ -1861,13 +1880,12 @@ func _input(event: InputEvent) -> void:
 				exchange(from, target)
 
 func map_gesture_area(point: Vector2) -> bool:
-	var local := point - view.position
-	if not Rect2(0, 55, WIDTH, 390).has_point(local):
+	if not mansion_scene.get_global_rect().has_point(point):
 		return false
-	if Rect2(15, 400, 273, 35).has_point(local):
+	if left_menu.get_global_rect().has_point(point) or right_menu.get_global_rect().has_point(point):
 		return false
-	for control in map_tags + map_tools:
-		if control.get_global_rect().has_point(point):
+	for tag in map_tags:
+		if tag.get_global_rect().has_point(point):
 			return false
 	return true
 
@@ -1880,12 +1898,12 @@ func pan_map(relative: Vector2) -> void:
 func handle_map_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed and map_gesture_area(event.position):
-			map_touches[event.index] = event.position - view.position - Vector2(0, 55)
+			map_touches[event.index] = mansion_scene.get_global_transform().affine_inverse() * event.position
 		else:
 			map_touches.erase(event.index)
 	elif event is InputEventScreenDrag and map_touches.has(event.index):
 		var previous: Vector2 = map_touches[event.index]
-		var point: Vector2 = event.position - view.position - Vector2(0, 55)
+		var point: Vector2 = mansion_scene.get_global_transform().affine_inverse() * event.position
 		map_touches[event.index] = point
 		if map_touches.size() == 1:
 			pan_map(point - previous)
@@ -1902,7 +1920,7 @@ func handle_map_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			map_mouse_down = event.pressed and map_gesture_area(event.position)
 		elif event.pressed and map_gesture_area(event.position) and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			var anchor: Vector2 = event.position - view.position - Vector2(0, 55)
+			var anchor: Vector2 = mansion_scene.get_global_transform().affine_inverse() * event.position
 			var amount := .12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -.12
 			zoom_map_at(map_zoom + amount, anchor, anchor)
 			get_viewport().set_input_as_handled()

@@ -34,10 +34,11 @@ func run() -> void:
 	require_that(is_instance_valid(game.avatar_body.animation) and game.avatar_body.animation.has_animation("Walk"), "native 3D walk animation")
 	require_that(game.old_layers.size()==3 and game.wear_layers.size()==3, "old props and light wear are present at start")
 	require_that(not game.room_unlocked(1) and not game.room_unlocked(2), "later rooms start locked")
-	var center := Vector2(450,195)
-	require_that(game.map_zoom == 1.0 and game.map_pan == Vector2.ZERO, "initial free overview")
+	var center: Vector2 = game.mansion_scene.size * .5
+	var base_zoom: float = game.minimum_map_zoom()
+	require_that(is_equal_approx(game.map_zoom, base_zoom), "initial free overview")
 	game.change_map_zoom(.24)
-	require_that(is_equal_approx(game.map_zoom,1.24), "free camera zoom")
+	require_that(is_equal_approx(game.map_zoom,base_zoom+.24), "free camera zoom")
 	var old_pan: Vector2 = game.map_pan
 	game.pan_map(Vector2(22,0))
 	require_that(game.map_pan.x > old_pan.x, "idle drag moves camera")
@@ -61,10 +62,10 @@ func run() -> void:
 	pinch.index = 1
 	pinch.position = second.position + Vector2(50,0)
 	game.handle_map_input(pinch)
-	require_that(is_equal_approx(game.map_zoom,1.25), "two fingers pinch out")
+	require_that(is_equal_approx(game.map_zoom,base_zoom*1.25), "two fingers pinch out")
 	pinch.position = second.position
 	game.handle_map_input(pinch)
-	require_that(is_equal_approx(game.map_zoom,1.0), "two fingers pinch in")
+	require_that(is_equal_approx(game.map_zoom,base_zoom), "two fingers pinch in")
 	second.pressed = false
 	game.handle_map_input(second)
 	game.change_map_zoom(.5)
@@ -80,8 +81,17 @@ func run() -> void:
 	game.travelling = true
 	game.pan_map(Vector2(50,0))
 	game.change_map_zoom(.2)
-	require_that(game.map_pan == locked_pan and is_equal_approx(game.map_zoom,1.5), "manual camera blocked during walking")
+	require_that(game.map_pan == locked_pan and is_equal_approx(game.map_zoom,base_zoom+.5), "manual camera blocked during walking")
 	game.travelling = false
+	game.restore_overview()
+	var original_home_size: Vector2 = game.size
+	game.size = Vector2(1112,500)
+	game.layout_screen()
+	require_that(game.mansion_scene.get_global_rect() == Rect2(0,0,1112,500), "wide screen uses a single full-size scene")
+	require_that(game.left_menu.get_global_rect().position.x == 16 and game.right_menu.get_global_rect().end.x == 1096, "menus dock at viewport edges")
+	require_that(not game.map_gesture_area(game.left_menu.get_global_rect().get_center()), "gestures do not intercept side menus")
+	game.size = original_home_size
+	game.layout_screen()
 	game.restore_overview()
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
