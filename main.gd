@@ -79,6 +79,8 @@ var extra_used := false
 var extra_purchases := 0
 var extra_price := 90
 var life_charged := false
+var life_label: Label
+var life_refresh := 0.0
 var idle_time := 0.0
 var tool_button: Button
 const EXTRA_COST = 90
@@ -173,7 +175,7 @@ func restore_checkpoint(index: int, level: Dictionary) -> bool:
 	for key in ["moves", "score", "hammer"]:
 		if not checkpoint.get(key) is int or checkpoint[key] < 0:
 			return false
-	if checkpoint.moves <= 0 or checkpoint.moves > maxi(int(level.moves), 5) or checkpoint.hammer > 1:
+	if checkpoint.moves < 0 or checkpoint.moves > maxi(int(level.moves), 5) or checkpoint.hammer > 1:
 		return false
 	var saved_goals = checkpoint.get("goals")
 	if not saved_goals is Dictionary or saved_goals.size() != level.goals.size():
@@ -624,6 +626,8 @@ func build_mansion_menus(room: int) -> void:
 	var room_status := fa(count)+" از ۵ وسیله" if progress.fixed.has(room) else ("در انتظار تعمیر" if cleared(room) else "وسایل کهنه")
 	var room_task := button(right_menu, Rect2(10, 147, 122, 57), ROOMS[room]+"\n"+room_status, story_task)
 	room_task.add_theme_font_size_override("font_size", 12)
+	life_label = label(right_menu, Rect2(8, 209, 126, 49), "", 13, GOLD)
+	refresh_life_display()
 	var resume_index := int(checkpoint.get("level", -1))
 	var has_resume: bool = resume_index == int(progress.level) and resume_index < content.levels.size()
 	var index := resume_index if has_resume else next_level()
@@ -1227,7 +1231,7 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 
 	panel(view, Rect2(42, 18, 194, 55), Color("#143d36f2"), Color("#d9b670"), 11)
 	wordmark(view, Vector2(53, 24))
-	back_button = palace_control(view, Rect2(65, 439, 48, 48), "", "back", go_home, true)
+	back_button = palace_control(view, Rect2(65, 439, 48, 48), "", "back", confirm_leave_stage, true)
 	back_button.tooltip_text = "بازگشت به عمارت"
 	var guide := palace_control(view, Rect2(786, 439, 48, 48), "", "help", help, true)
 	guide.tooltip_text = "راهنمای بازی"
@@ -1290,6 +1294,11 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	notice = wrap_label(tip, Rect2(8, 4, 106, 70), "", 11, CREAM)
 	render_board()
 	message("کنار بلوک‌های کاخ مهره‌ها را جور کن تا بشکنند." if board.bricks.size() else "برای جورکردن، یک مهره را به کنار بکش.")
+	if moves == 0:
+		done = true
+		render_board()
+		show_out_of_moves()
+		return
 	var challenge_kind: String = level.get("obstacle", {}).get("kind", "")
 	if not challenge_kind.is_empty():
 		message(Obstacles.HELP[challenge_kind])
@@ -1675,13 +1684,8 @@ func resolve(step: Dictionary) -> void:
 	if won:
 		complete_stage()
 	elif moves <= 0:
-		if not life_charged:
-			sync_rewards()
-			Rewards.lose_life(progress.events, int(Time.get_unix_time_from_system()))
-			life_charged = true
-		checkpoint.clear()
-		save_progress()
 		done = true
+		save_checkpoint()
 		render_board()
 		show_out_of_moves()
 	elif board.hint().is_empty():
@@ -1695,7 +1699,18 @@ func resolve(step: Dictionary) -> void:
 		message("«" + POWER_NAMES[crafted] + "» ساختی. آن را جابه‌جا کن تا فعال شود." if crafted else
 			("ترکیب زنجیره‌ای × " + fa(round) if round > 1 else "روی هدف‌های باقی‌مانده تمرکز کن."))
 
+func confirm_leave_stage() -> void:
+	if busy or done:
+		return
+	show_dialog("خروج از مرحله", "با انصراف یک جان از دست می‌دهی.", "انصراف از مرحله", func(): leave_failed(false), close_dialog)
+
 func leave_failed(retry: bool) -> void:
+	if not life_charged:
+		sync_rewards()
+		Rewards.lose_life(progress.events, int(Time.get_unix_time_from_system()))
+		life_charged = true
+	checkpoint.clear()
+	save_progress()
 	if retry:
 		enter_stage(active_level, 0, false)
 	else:
@@ -1725,7 +1740,22 @@ func buy_extra_moves() -> void:
 	save_checkpoint()
 	render_board()
 
+func refresh_life_display() -> void:
+	if screen != "home" or not is_instance_valid(life_label):
+		return
+	var before := int(progress.events.lives)
+	sync_rewards()
+	var lives := int(progress.events.lives)
+	var remaining := clampi(Rewards.REFILL_SECONDS - (int(Time.get_unix_time_from_system()) - int(progress.events.life_clock)), 0, Rewards.REFILL_SECONDS)
+	life_label.text = "♥ " + fa(lives) + " / ۵\n" + ("جان کامل" if lives == Rewards.MAX_LIVES else "%02d:%02d" % [remaining / 60, remaining % 60])
+	if lives != before:
+		save_progress()
+
 func _process(delta: float) -> void:
+	life_refresh += delta
+	if life_refresh >= 1.0:
+		life_refresh = 0.0
+		refresh_life_display()
 	if screen != "board" or busy or done or is_instance_valid(overlay) or hammer_active or not tool_mode.is_empty() or selected >= 0:
 		idle_time = 0
 		return
