@@ -14,9 +14,11 @@ const NAMES = ["ناپلئونی", "دانمارکی", "آب‌نبات گرد",
 const POWER_NAMES = ["", "پنکهٔ افقی", "پنکهٔ عمودی", "بمب", "کایت"]
 const WIDTH = 900.0
 const HEIGHT = 500.0
-const GRID_X = 268.0
-const GRID_Y = 99.0
-const STEP = 52.0
+const GRID_X = 252.0
+const GRID_Y = 86.0
+const STEP = 57.0
+const TILE_SIZE = STEP - 4.0
+const GRID_SIZE = STEP * 7.0
 const ROOM_FEET = [Vector2(207,317), Vector2(478,274), Vector2(736,215)]
 const ROOM_TAGS = [Vector2(153,219), Vector2(413,98), Vector2(738,95)]
 const ROOM_PATHS = [[Vector2(240,292), Vector2(280,249), Vector2(324,247), Vector2(383,288)], [Vector2(533,257),Vector2(589,214),Vector2(639,166),Vector2(686,179)]]
@@ -879,22 +881,25 @@ func start_level(index: int, starter: int = 0) -> void:
 	flat(view, Rect2(0, 55, WIDTH, 445), Color("#40243920"))
 	header()
 	back_button = button(view, Rect2(24, 76, 42, 39), "×", go_home)
-	panel(view, Rect2(31, 123, 194, 320), Color("#193c36"), Color("#ddbd78"), 20)
-	label(view, Rect2(39, 130, 178, 36), fa(index + 1) + "  ·  " + str(level.title), 17, GOLD)
-	score_label = label(view, Rect2(43, 397, 168, 28), "", 15, GOLD)
-	panel(view, Rect2(48, 170, 160, 62), Color("#2c604f"), Color("#b49862"))
-	label(view, Rect2(54, 180, 77, 36), "حرکت", 17)
-	moves_label = label(view, Rect2(129, 173, 64, 51), "", 31, GOLD)
-	label(view, Rect2(41, 237, 177, 29), "هدف مرحله", 15)
+	var goal_rail := panel(view, Rect2(62, 128, 138, 308), Color("#fff1da"), Color("#e6a862"), 19)
+	goal_rail.add_theme_stylebox_override("panel", button_face("paper"))
+	var level_chip := panel(view, Rect2(65, 110, 132, 43), Color("#a83a70"), Color("#ffb5d8"), 12)
+	level_chip.add_theme_stylebox_override("panel", button_face("berry"))
+	label(level_chip, Rect2(5, 0, 122, 39), "مرحلهٔ " + fa(index + 1), 19)
+	score_label = label(view, Rect2(70, 394, 122, 30), "", 14, Color("#703952"))
+	panel(view, Rect2(76, 158, 110, 57), Color("#f8dec5"), Color("#edb999"))
+	label(view, Rect2(80, 165, 48, 40), "حرکت", 14, Color("#66364a"))
+	moves_label = label(view, Rect2(124, 160, 57, 48), "", 28, Color("#933c58"))
+	label(view, Rect2(73, 217, 115, 29), "هدف‌ها", 14, Color("#66364a"))
 	target_strip = GridContainer.new()
 	target_strip.columns = 2
 	target_strip.add_theme_constant_override("h_separation", 14)
 	target_strip.add_theme_constant_override("v_separation", 7)
 	target_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(target_strip, view, Rect2(62, 270, 142, 116))
+	place(target_strip, view, Rect2(77, 254, 113, 116))
 	if board.blocked.is_empty():
-		panel(view, Rect2(GRID_X - 8, GRID_Y - 8, 376, 376), Color("#a57c50"), Color("#ffe4a8"), 15)
-		panel(view, Rect2(GRID_X - 4, GRID_Y - 4, 368, 368), Color("#30233f"), Color("#695352"), 10)
+		panel(view, Rect2(GRID_X - 8, GRID_Y - 8, GRID_SIZE + 12, GRID_SIZE + 12), Color("#c47954"), Color("#ffdb9c"), 15)
+		panel(view, Rect2(GRID_X - 4, GRID_Y - 4, GRID_SIZE + 4, GRID_SIZE + 4), Color("#594268"), Color("#edd0dd"), 10)
 	tiles.clear()
 	gems.clear()
 	frosts.clear()
@@ -903,24 +908,25 @@ func start_level(index: int, starter: int = 0) -> void:
 		var x: float = GRID_X + (i % Board.SIDE) * STEP
 		var y: float = GRID_Y + (i / Board.SIDE) * STEP
 		if not board.blocked.is_empty() and not board.blocked.has(i):
-			panel(view, Rect2(x-2, y-2, 52, 52), Color("#70524b"), Color("#cfa671"), 9)
-		var tile := button(view, Rect2(x, y, 48, 48), "", func(): choose(i))
+			panel(view, Rect2(x-2, y-2, STEP, STEP), Color("#70524b"), Color("#cfa671"), 9)
+		var tile := button(view, Rect2(x, y, TILE_SIZE, TILE_SIZE), "", func(): choose(i))
 		tile.visible = not board.blocked.has(i)
 		tiles.append(tile)
-		var gem := picture(tile, Rect2(2, 2, 44, 44), "")
-		gem.pivot_offset = Vector2(22, 22)
+		var gem := picture(tile, Rect2(2, 2, TILE_SIZE - 4, TILE_SIZE - 4), "")
+		gem.pivot_offset = Vector2.ONE * (TILE_SIZE - 4) * .5
 		gems.append(gem)
-		var frost := panel(tile, Rect2(1, 1, 46, 46), Color("#9fe4ff3c"), Color("#b1ecff"), 8)
+		var frost := panel(tile, Rect2(1, 1, TILE_SIZE - 2, TILE_SIZE - 2), Color("#9fe4ff3c"), Color("#b1ecff"), 8)
 		frosts.append(frost)
 		direction_marks.append(label(tile, Rect2(29, 28, 16, 16), "", 13, Color("#263b43")))
 	sugar_layer = Control.new()
 	sugar_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(sugar_layer, view, Rect2(0, 0, WIDTH, HEIGHT))
-	panel(view, Rect2(671, 123, 196, 320), Color("#193c36"), Color("#ddbd78"), 20)
-	picture(view, Rect2(718, 131, 104, 119), "saina.webp")
-	hint_button = button(view, Rect2(695, 252, 147, 42), "سرنخ", show_hint)
-	hammer_button = button(view, Rect2(695, 303, 147, 43), "", toggle_hammer)
-	notice = wrap_label(view, Rect2(686, 353, 166, 76), "", 14)
+	var tool_rail := panel(view, Rect2(710, 128, 138, 308), Color("#fff1da"), Color("#e6a862"), 19)
+	tool_rail.add_theme_stylebox_override("panel", button_face("paper"))
+	picture(view, Rect2(727, 139, 104, 103), "saina.webp")
+	hint_button = button(view, Rect2(724, 246, 110, 41), "سرنخ", show_hint)
+	hammer_button = button(view, Rect2(724, 294, 110, 42), "", toggle_hammer)
+	notice = wrap_label(view, Rect2(718, 342, 122, 77), "", 13, Color("#66364a"))
 	render_board()
 	message("کنار آجر شیرینی‌ها را جور کن تا آجر بشکند." if board.bricks.size() else "برای جورکردن، یک شیرینی را به کنار بکش.")
 	if index == 0 and int(progress.level) == 0:
@@ -973,7 +979,7 @@ func add_target(file: String, left: int) -> void:
 		label(target, Rect2(0, 0, 26, 29), "❄", 20, Color("#b1ecff"))
 	else:
 		picture(target, Rect2(0, 0, 29, 29), file)
-	label(target, Rect2(26, 0, 24, 28), "✓" if left == 0 else fa(left), 16)
+	label(target, Rect2(26, 0, 24, 28), "✓" if left == 0 else fa(left), 16, Color("#66364a"))
 
 func message(text: String) -> void:
 	if is_instance_valid(notice):
@@ -1132,7 +1138,7 @@ func toss_to_goal(kind: int,index: int) -> void:
 	var goal_slot := keys.find(str(kind))
 	if goal_slot<0:
 		return
-	var finish := Vector2(62+(goal_slot%2)*63,269+(goal_slot/2)*37)
+	var finish := Vector2(77+(goal_slot%2)*63,254+(goal_slot/2)*37)
 	var token := picture(sugar_layer,Rect2(origin,Vector2(28,28)),candy_texture(kind))
 	var flight := token.create_tween()
 	flight.tween_property(token,"position",(origin+finish)*.5+Vector2(8,-43),.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
@@ -1169,7 +1175,7 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary) -> void:
 			spin.tween_property(source, "rotation", TAU, .34).set_trans(Tween.TRANS_CUBIC)
 			spin.tween_property(source, "modulate:a", .0, .34)
 			spin.chain().tween_callback(source.queue_free)
-			var beam := Rect2(GRID_X - 2, center.y - 7, 364, 14) if kind == 1 else Rect2(center.x - 7, GRID_Y - 2, 14, 364)
+			var beam := Rect2(GRID_X - 2, center.y - 7, GRID_SIZE, 14) if kind == 1 else Rect2(center.x - 7, GRID_Y - 2, 14, GRID_SIZE)
 			var glow := panel(sugar_layer, beam, Color("#aef8dc9c"), Color("#f7ffd0"), 9)
 			var fade := glow.create_tween()
 			fade.tween_property(glow, "modulate:a", .0, .36)
