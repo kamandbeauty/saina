@@ -169,6 +169,16 @@ func wrap_label(parent: Control, rect: Rect2, text: String, font_size: int, colo
 	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return node
 
+func button_face(fill: Color, rim: Color, lower_edge: Color, raised: bool) -> StyleBoxFlat:
+	var style := box(fill, rim, 10, raised)
+	style.set_content_margin_all(4)
+	style.border_width_bottom = 3
+	style.border_blend = true
+	style.shadow_color = lower_edge
+	style.shadow_size = 3 if raised else 0
+	style.shadow_offset = Vector2(0, 3) if raised else Vector2.ZERO
+	return style
+
 func button(parent: Control, rect: Rect2, text: String, action: Callable, accent: bool = false) -> Button:
 	var node := Button.new()
 	node.text = text
@@ -176,22 +186,32 @@ func button(parent: Control, rect: Rect2, text: String, action: Callable, accent
 	node.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	node.add_theme_font_size_override("font_size", 16)
 	if accent:
-		node.add_theme_stylebox_override("normal", box(Color("#f4cd7e"), Color("#fff0b4"), 12, true))
-		node.add_theme_stylebox_override("hover", box(Color("#ffdf9a"), Color("#fff8cf"), 12))
-		node.add_theme_stylebox_override("pressed", box(Color("#daa356"), Color("#f9e1a3"), 12))
+		node.add_theme_stylebox_override("normal", button_face(Color("#efba62"), Color("#fff1b5"), Color("#754424"), true))
+		node.add_theme_stylebox_override("hover", button_face(Color("#ffda89"), Color("#fff8cf"), Color("#88542b"), true))
+		node.add_theme_stylebox_override("pressed", button_face(Color("#cc934e"), Color("#f9e1a3"), Color.TRANSPARENT, false))
 		for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			node.add_theme_color_override(key, Color("#4b2c20"))
 	else:
-		node.add_theme_stylebox_override("normal", box(Color("#25574d"), Color("#a99d63"), 12, true))
-		node.add_theme_stylebox_override("hover", box(Color("#387b69"), Color("#edcd86"), 12))
-		node.add_theme_stylebox_override("pressed", box(Color("#163c37"), Color("#d0b170"), 12))
-	node.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, GOLD, 12))
+		node.add_theme_stylebox_override("normal", button_face(Color("#21534c"), Color("#91a97d"), Color("#0a2623"), true))
+		node.add_theme_stylebox_override("hover", button_face(Color("#346b5d"), Color("#efce8c"), Color("#153631"), true))
+		node.add_theme_stylebox_override("pressed", button_face(Color("#143c37"), Color("#d0b170"), Color.TRANSPARENT, false))
+	var focus := box(Color.TRANSPARENT, Color("#ffe4a0"), 10)
+	focus.set_border_width_all(2)
+	focus.set_expand_margin_all(1)
+	node.add_theme_stylebox_override("focus", focus)
 	node.add_theme_stylebox_override("disabled", box(Color("#273e3a"), Color("#63726b"), 12))
 	node.add_theme_color_override("font_disabled_color", Color("#b7c1ad"))
 	if action.is_valid():
 		node.pressed.connect(action)
 	place(node, parent, rect)
 	return node
+
+func menu_icon(node: Button, name: String) -> void:
+	node.icon = texture_asset("ui-" + name + ".png")
+	node.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	node.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	node.add_theme_constant_override("icon_max_width", 21)
+	node.add_theme_constant_override("h_separation", 6)
 
 func picture(parent: Control, rect: Rect2, file: String, crop: bool = false) -> TextureRect:
 	var node := TextureRect.new()
@@ -225,7 +245,9 @@ func update_wallet() -> void:
 		wallet.text = "◈  " + fa(int(progress.coins))
 
 func header() -> void:
-	panel(view, Rect2(0, 0, WIDTH, 56), Color("#183d36"), Color("#9e854f"), 0)
+	panel(view, Rect2(0, 0, WIDTH, 56), Color("#102f2d"), Color("#9e854f"), 0)
+	flat(view, Rect2(333, 27, 24, 1), Color("#cda664"))
+	flat(view, Rect2(543, 27, 24, 1), Color("#cda664"))
 	button(view, Rect2(15, 9, 40, 38), "؟", help)
 	label(view, Rect2(340, 3, 220, 48), "امارت ساینا", 28, GOLD)
 	panel(view, Rect2(788, 10, 98, 36), Color("#102b29"), Color("#a98f56"), 15)
@@ -367,11 +389,11 @@ func go_home(placed_item: int = -1) -> void:
 	var bubble := button(scene, Rect2(15, 346, 273, 34), chapter, story_task, true)
 	bubble.add_theme_font_size_override("font_size", 15)
 	panel(view, Rect2(0, 443, WIDTH, 57), Color("#183d36"), Color("#aa8f58"), 0)
-	button(view, Rect2(15, 450, 106, 42), "مراحل", level_map)
-	button(view, Rect2(128, 450, 114, 42), "فروشگاه", shop)
-	button(view, Rect2(250, 450, 125, 42), "دفتر کارها", quest_book)
+	menu_icon(button(view, Rect2(15, 450, 106, 42), "مراحل", level_map), "levels")
+	menu_icon(button(view, Rect2(128, 450, 114, 42), "فروشگاه", shop), "shop")
+	menu_icon(button(view, Rect2(250, 450, 125, 42), "دفتر کارها", quest_book), "tasks")
 	var start_text := "بازی  ·  مرحلهٔ " + fa(next_level() + 1) if int(progress.level) < content.levels.size() else "بازپخش آخرین مرحله"
-	button(view, Rect2(648, 449, 235, 43), start_text, func(): stage_brief(next_level()), true)
+	menu_icon(button(view, Rect2(648, 449, 235, 43), start_text, func(): stage_brief(next_level()), true), "play")
 	header()
 
 func bounded_map_pan(offset: Vector2, zoom: float) -> Vector2:
@@ -553,7 +575,9 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	place(overlay, self, Rect2(0, 0, WIDTH, HEIGHT))
 	flat(overlay, Rect2(0, 0, WIDTH, HEIGHT), Color("#0b181bd9"))
-	var card := panel(overlay, Rect2((WIDTH-372)*.5, (HEIGHT-height)*.5, 372, height), Color("#1e4540"), Color("#d8b576"), 19)
+	var card := panel(overlay, Rect2((WIDTH-372)*.5, (HEIGHT-height)*.5, 372, height), Color("#173a37"), Color("#d8b576"), 19)
+	card.add_theme_stylebox_override("panel", box(Color("#173a37"), Color("#e1bb76"), 19, true))
+	panel(card, Rect2(7, 7, 358, 47), Color("#24514a"), Color("#a28c5a"), 13)
 	label(card, Rect2(48, 11, 274, 42), title, 21, GOLD)
 	button(card, Rect2(11, 15, 34, 34), "×", close_dialog)
 	if not body.is_empty():
