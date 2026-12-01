@@ -61,3 +61,32 @@ for x in [-.8,.8]:
     for y in [-.23,.23]:box('Bench leg',(x,y,.23),(.16,.16,.46),stone)
 box('Bench seat',(0,0,.51),(2,.72,.15),stone)
 export('courtyard_bench')
+
+reset()
+# Independent carved walnut tea table.
+box('Inlaid tabletop',(0,0,.76),(1.2,.8,.09),wood)
+for x in [-.48,.48]:
+    for y in [-.28,.28]:
+        cyl('Turned leg',(x,y,.37),.055,.7,wood,.075)
+for i in range(-4,5):
+    for j in range(-2,3):
+        o=box('Khatam brass diamond',(i*.11,j*.11,.809),(.065,.065,.008),gold,.001)
+        o.rotation_euler.z=math.pi/4
+export('hall_tea_table')
+reset()
+# Ceramic vase: continuous lathed profile with glazed decorative bands.
+profile=[(.12,0),(.23,.04),(.33,.22),(.36,.43),(.29,.64),(.14,.81),(.13,.96),(.18,1.0),(.15,1.02),(.10,.96),(.10,.82),(.25,.62),(.31,.43),(.28,.22),(.10,.05)]
+verts=[];faces=[];segments=96
+for radius,z in profile:
+    for k in range(segments):
+        a=k*math.tau/segments
+        verts.append((radius*math.cos(a),radius*math.sin(a),z))
+for j in range(len(profile)-1):
+    for k in range(segments):
+        faces.append((j*segments+k,j*segments+(k+1)%segments,(j+1)*segments+(k+1)%segments,(j+1)*segments+k))
+mesh=bpy.data.meshes.new('Lathed ceramic');mesh.from_pydata(verts,[],faces);mesh.update()
+obj=bpy.data.objects.new('Persian vase',mesh);bpy.context.collection.objects.link(obj);mesh.materials.append(blue);mesh.materials.append(gold)
+for p in mesh.polygons:
+    p.use_smooth=True
+    if p.index//segments in [1,4,7]:p.material_index=1
+export('hall_vase')
