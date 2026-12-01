@@ -100,7 +100,8 @@ var test_mode := false
 var mansion_scene: Control
 var left_menu: Control
 var right_menu: Control
-const MAP_ART := Rect2(0, -22, WIDTH, 445)
+const Estate = preload("res://saina-estate.gd")
+const MAP_ART := Rect2(1560, 0, 3600, 1850)
 var map_world: Control
 var map_zoom := 1.0
 var map_pan := Vector2.ZERO
@@ -462,7 +463,8 @@ func room_items(room: int) -> Array:
 	return range(first, first + 5)
 
 func room_feet(room: int) -> Vector2:
-	return ROOM_FEET[room] if room < 3 else Vector2(448,328)
+	return Estate.feet(room)
+
 
 func next_item(room: int) -> int:
 	for index: int in room_items(room):
@@ -553,61 +555,42 @@ func go_home(placed_item: int = -1) -> void:
 	map_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(map_world, mansion_scene, MAP_ART)
 	map_world.position = Vector2.ZERO
-	picture(map_world, MAP_ART, room_texture(room) if room >= 3 else "mansion-map.jpg", true)
+	var architecture := Estate.new()
+	architecture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_world.add_child(architecture)
 	map_tags.clear()
 	map_tools.clear()
 	map_touches.clear()
 	map_mouse_down = false
 	old_layers.clear()
 	wear_layers.clear()
-	if room < 3:
-		for zone in 3:
-			if not progress.fixed.has(zone):
-				var wear := Control.new()
-				wear.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				map_world.add_child(wear)
-				wear_layers[zone] = wear
-				add_wear(wear, zone)
-			if not cleared(zone):
-				var old := Control.new()
-				old.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				map_world.add_child(old)
-				old_layers[zone] = old
-				for index: int in OLD_LAYOUT[zone]:
-					var item_size: Vector2 = OLD_SIZES[index]
-					var feet: Vector2 = OLD_FEET[index]
-					picture(old, Rect2(feet-Vector2(item_size.x*.5,item_size.y),item_size), "old-%d.webp" % index)
-		for i: int in DRAW_ORDER:
-			if not owns(i):
+	for zone in ROOMS.size():
+		var p := Estate.base(zone)
+		if not progress.fixed.has(zone):
+			var wear := panel(map_world, Rect2(Estate.feet(zone)-Vector2(45,12),Vector2(90,24)),Color("#70513b44"),Color.TRANSPARENT,5)
+			wear_layers[zone] = wear
+		if not cleared(zone):
+			old_layers[zone] = picture(map_world,Rect2(Estate.project(p+Vector2(50,45))-Vector2(30,50),Vector2(60,50)),"old-0.webp")
+		var spots := [Vector2(45,35),Vector2(120,35),Vector2(195,35),Vector2(45,145),Vector2(195,145)]
+		for slot in room_items(zone).size():
+			var index: int = room_items(zone)[slot]
+			if not owns(index):
 				continue
-			var project: Dictionary = content.projects[i]
-			var item_size: Vector2 = WORLD_SIZES[i]
-			var feet: Vector2 = WORLD_ITEMS[i]
-			if i!=3 and i!=13:
-				var ground_width: float = item_size.x*.47
-				panel(map_world,Rect2(feet-Vector2(ground_width*.5,5),Vector2(ground_width,9)),Color("#44302132"),Color.TRANSPARENT,8)
-			var prop := picture(map_world, Rect2(feet - Vector2(item_size.x*.5, item_size.y), item_size), prop_texture(i))
-			if int(progress.items[i]) == 1:
-				apply_hue(prop, float(project.hue))
-			if i == placed_item:
-				place_new_item(prop, feet)
-		for zone in range(1,3):
-			if not room_unlocked(zone):
-				shade_room(zone)
-		create_avatar(room)
-		for zone in 3:
-			var point: Vector2 = ROOM_TAGS[zone]
-			var tag := button(map_world, Rect2(point - Vector2(59, 16), Vector2(118, 32)),
-				ROOMS[zone] + ("" if room_unlocked(zone) else " ◇"), func(): pick_room(zone), zone == room)
-			tag.add_theme_font_size_override("font_size", 15)
-			map_tags.append(tag)
-	else:
-		decorate_annex(room, placed_item)
-		create_avatar(room)
+			var foot := Estate.project(p+spots[slot])
+			var prop := picture(map_world,Rect2(foot-Vector2(44,76),Vector2(88,76)),prop_texture(index))
+			if int(progress.items[index]) == 1:
+				apply_hue(prop,float(content.projects[index].hue))
+			if index == placed_item:
+				place_new_item(prop,foot)
+		var tag := button(map_world,Rect2(Estate.feet(zone)-Vector2(55,16),Vector2(110,32)),ROOMS[zone]+("" if room_unlocked(zone) else " ◇"),func(): pick_room(zone),zone==room)
+		tag.add_theme_font_size_override("font_size",12)
+		map_tags.append(tag)
+	create_avatar(room)
 	build_mansion_menus(room)
 	layout_screen()
-	if is_equal_approx(map_zoom, minimum_map_zoom()):
+	if map_zoom <= minimum_map_zoom()+.001:
 		restore_overview()
+
 
 func ornamented_rail(parent: Control, rect: Rect2) -> Panel:
 	var frame := panel(parent, rect, Color("#0c2829f6"), Color("#cfa467"), 17)
@@ -684,12 +667,12 @@ func avatar_center_in_map() -> Vector2:
 	return avatar.position + avatar_body.position + avatar_body.size * .5
 
 func minimum_map_zoom() -> float:
-	return maxf(mansion_scene.size.x / MAP_ART.size.x, mansion_scene.size.y / MAP_ART.size.y)
+	return minf(mansion_scene.size.x / MAP_ART.size.x, mansion_scene.size.y / MAP_ART.size.y)
 
 func bound_map_pan(offset: Vector2, zoom: float) -> Vector2:
 	var upper := -MAP_ART.position * zoom
 	var lower := mansion_scene.size - MAP_ART.end * zoom
-	return Vector2(clampf(offset.x, minf(lower.x, upper.x), upper.x), clampf(offset.y, minf(lower.y, upper.y), upper.y))
+	return Vector2(clampf(offset.x, lower.x, upper.x) if lower.x <= upper.x else (lower.x+upper.x)*.5, clampf(offset.y, lower.y, upper.y) if lower.y <= upper.y else (lower.y+upper.y)*.5)
 
 func apply_map_view() -> void:
 	if not is_instance_valid(map_world) or not is_instance_valid(avatar_body):
@@ -697,21 +680,17 @@ func apply_map_view() -> void:
 	map_world.scale = Vector2.ONE * map_zoom
 	map_world.position = map_pan
 	avatar_body.pivot_offset = avatar_body.size * .5
-	avatar_body.scale = Vector2.ONE * 1.28 / map_zoom
+	avatar_body.scale = Vector2.ONE * .65
 	if map_tools.size() == 3:
 		map_tools[0].disabled = travelling or map_zoom <= minimum_map_zoom() + .001
 		map_tools[1].disabled = travelling or map_zoom >= maxf(3.2, minimum_map_zoom()) - .001
 		map_tools[2].disabled = travelling
 
 func follow_avatar() -> void:
-	var center := mansion_scene.size * .5
-	var focus := avatar_center_in_map()
-	var fitted_zoom := maxf(center.x / maxf(1, focus.x), center.x / maxf(1, WIDTH - focus.x))
-	fitted_zoom = maxf(fitted_zoom, center.y / maxf(1, focus.y + 22.0))
-	fitted_zoom = maxf(fitted_zoom, center.y / maxf(1, 423.0 - focus.y))
-	map_zoom = fitted_zoom
-	map_pan = center - focus * map_zoom
+	map_zoom = maxf(map_zoom, 1.0)
+	map_pan = mansion_scene.size*.5-avatar_center_in_map()*map_zoom
 	apply_map_view()
+
 
 func zoom_map_at(zoom: float, previous_anchor: Vector2, next_anchor: Vector2) -> void:
 	if travelling or is_instance_valid(overlay):
@@ -818,17 +797,8 @@ func create_avatar(room: int) -> void:
 	avatar_body.face(avatar_yaw, true)
 
 func path_between(origin: int, destination: int) -> Array[Vector2]:
-	var route: Array[Vector2] = []
-	if origin < destination:
-		for zone in range(origin, destination):
-			route.append_array(ROOM_PATHS[zone])
-			route.append(ROOM_FEET[zone + 1])
-	else:
-		for zone in range(origin - 1, destination - 1, -1):
-			for point in range(ROOM_PATHS[zone].size()-1, -1, -1):
-				route.append(ROOM_PATHS[zone][point])
-			route.append(ROOM_FEET[zone])
-	return route
+	return Estate.route(origin,destination)
+
 
 func place_walking_avatar(point: Vector2) -> void:
 	avatar.position = point
@@ -886,34 +856,22 @@ func arrive(node: Control) -> void:
 	tween.tween_property(node, "modulate:a", 1.0, .28)
 
 func pick_room(room: int) -> void:
-	if travelling:
+	if travelling or room == current_room():
 		return
 	if not room_unlocked(room):
-		show_dialog(ROOMS[room] + " قفل است", "مرحلهٔ " + fa(ROOM_UNLOCK[room]) + " و چیدمان کامل " + ROOMS[room - 1] + " را تمام کن.", "فهمیدم", close_dialog)
+		show_dialog(ROOMS[room]+" قفل است","مرحلهٔ "+fa(ROOM_UNLOCK[room])+" و چیدمان بخش قبلی را تمام کن.","فهمیدم",close_dialog)
 		return
 	var origin := current_room()
-	if origin == room:
-		return
-	if not rapid and origin < 3 and room < 3:
+	if not rapid:
 		travelling = true
-		await walk_avatar(path_between(origin, room))
+		await walk_avatar(path_between(origin,room))
 		travelling = false
 	progress.room = room
 	save_progress()
-	if origin >= 3 or room >= 3:
-		map_zoom = 1.0
-		map_pan = Vector2.ZERO
 	go_home()
-	if not rapid and (origin >= 3 or room >= 3):
-		travelling = true
-		var destination := room_feet(room)
-		place_walking_avatar(destination - Vector2(42, -12))
-		var arrival: Array[Vector2] = [destination]
-		await walk_avatar(arrival)
-		travelling = false
-		apply_map_view()
 	if not progress.visited.has(room):
 		begin_intro()
+
 
 func begin_intro() -> void:
 	progress.visited[current_room()] = true
