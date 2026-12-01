@@ -69,15 +69,29 @@ func arch(a: Vector2,b: Vector2) -> void:
 	draw_polyline(points,Color("#f1d4ae"),7,true)
 func _draw() -> void:
 	floor_rect(Vector2(-100,-100),Vector2(1800,2100),Color("#b4a58c"))
+	# Continuous paved access lanes between every row and along the west edge.
+	floor_rect(Vector2(-80,-40),Vector2(60,2000),Color("#d3c4ad"))
+	for row in 6:
+		var y := row*STEP.y+DEPTH+20
+		floor_rect(Vector2(-80,y),Vector2(1760,60),Color("#d3c4ad"))
+		for x in range(-80,1680,40):
+			var a := project(Vector2(x,y))
+			draw_line(a,project(Vector2(x,y+60)),Color("#b6a58e"),1,true)
+		for edge in [0.0,60.0]:
+			draw_line(project(Vector2(-80,y+edge)),project(Vector2(1680,y+edge)),Color("#eee0c8"),3,true)
 	for room in CELLS.size():
 		var p := base(room)
 		var outdoor := room in OUTSIDE
 		for x in 12:
 			for y in 11:
-				var tint := Color("#c8b49a") if outdoor else Color("#e4c4a4")
+				var tint := Color("#bca88c") if outdoor else Color("#e4c4a4")
 				if (x+y)%2==1:
 					tint = tint.darkened(.055)
 				floor_rect(p+Vector2(x*20,y*20),Vector2(20,20),tint)
+				if not outdoor:
+					var tile := p+Vector2(x*20,y*20)
+					draw_line(project(tile),project(tile+Vector2(20,0)),Color("#c5a587"),.7,true)
+					draw_line(project(tile),project(tile+Vector2(0,20)),Color("#c5a587"),.7,true)
 		if not outdoor:
 			floor_rect(p+Vector2(12,12),Vector2(216,5),Color("#477d99"))
 			floor_rect(p+Vector2(12,12),Vector2(5,196),Color("#477d99"))
