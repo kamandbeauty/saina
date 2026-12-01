@@ -242,7 +242,8 @@ func fa(value: int) -> String:
 
 func texture_asset(file: String) -> Texture2D:
 	if not art.has(file):
-		art[file] = load("res://assets/" + file)
+		var path := "res://assets/" + file
+		art[file] = load(path) if ResourceLoader.exists(path) else null
 	return art[file]
 
 func box(color: Color, outline: Color, radius: int = 14, shadow: bool = false) -> StyleBoxFlat:
@@ -557,6 +558,9 @@ func go_home(placed_item: int = -1) -> void:
 	map_world.position = Vector2.ZERO
 	var architecture := Estate.new()
 	architecture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for zone in ROOMS.size():
+		if not room_unlocked(zone):
+			architecture.locked_rooms.append(zone)
 	map_world.add_child(architecture)
 	map_tags.clear()
 	map_tools.clear()
@@ -566,15 +570,15 @@ func go_home(placed_item: int = -1) -> void:
 	wear_layers.clear()
 	for zone in ROOMS.size():
 		var p := Estate.base(zone)
-		if not progress.fixed.has(zone):
+		if room_unlocked(zone) and not progress.fixed.has(zone):
 			var wear := panel(map_world, Rect2(Estate.feet(zone)-Vector2(45,12),Vector2(90,24)),Color("#70513b44"),Color.TRANSPARENT,5)
 			wear_layers[zone] = wear
-		if not cleared(zone):
+		if room_unlocked(zone) and not cleared(zone):
 			old_layers[zone] = picture(map_world,Rect2(Estate.project(p+Vector2(50,45))-Vector2(30,50),Vector2(60,50)),"old-0.webp")
 		var spots := Estate.prop_spots(zone)
 		for slot in room_items(zone).size():
 			var index: int = room_items(zone)[slot]
-			if not owns(index):
+			if not room_unlocked(zone) or not owns(index):
 				continue
 			var foot := Estate.project(p+spots[slot])
 			var extent := Estate.prop_extent(zone,slot)
