@@ -76,10 +76,13 @@ var hammer := 1
 var tools_left := {"row":1, "column":1, "swap":1}
 var tool_mode := ""
 var extra_used := false
+var extra_purchases := 0
+var extra_price := 90
 var life_charged := false
 var idle_time := 0.0
 var tool_button: Button
-const EXTRA_COST = 100
+const EXTRA_COST = 90
+const MOVE_REWARD = 10
 var hammer_active := false
 var selected := -1
 var hints: Array[int] = []
@@ -161,7 +164,7 @@ func save_progress() -> void:
 		push_warning("Could not save Saina progress: %s" % error_string(result))
 
 func save_checkpoint() -> void:
-	checkpoint = {"level":active_level, "moves":moves, "score":score, "hammer":hammer, "tools":tools_left.duplicate(), "extra_used":extra_used, "life_charged":life_charged, "goals":goals.duplicate(), "board":board.snapshot()}
+	checkpoint = {"level":active_level, "moves":moves, "score":score, "hammer":hammer, "tools":tools_left.duplicate(), "extra_used":extra_used, "extra_purchases":extra_purchases, "extra_price":extra_price, "life_charged":life_charged, "goals":goals.duplicate(), "board":board.snapshot()}
 	save_progress()
 
 func restore_checkpoint(index: int, level: Dictionary) -> bool:
@@ -170,7 +173,7 @@ func restore_checkpoint(index: int, level: Dictionary) -> bool:
 	for key in ["moves", "score", "hammer"]:
 		if not checkpoint.get(key) is int or checkpoint[key] < 0:
 			return false
-	if checkpoint.moves <= 0 or checkpoint.moves > int(level.moves) + (5 if checkpoint.get("extra_used", false) else 0) or checkpoint.hammer > 1:
+	if checkpoint.moves <= 0 or checkpoint.moves > maxi(int(level.moves), 5) or checkpoint.hammer > 1:
 		return false
 	var saved_goals = checkpoint.get("goals")
 	if not saved_goals is Dictionary or saved_goals.size() != level.goals.size():
@@ -185,6 +188,8 @@ func restore_checkpoint(index: int, level: Dictionary) -> bool:
 	score = checkpoint.score
 	hammer = checkpoint.hammer
 	extra_used = checkpoint.get("extra_used", false) == true
+	extra_purchases = maxi(0, int(checkpoint.get("extra_purchases", 1 if extra_used else 0)))
+	extra_price = maxi(EXTRA_COST, int(checkpoint.get("extra_price", 120 if extra_used else EXTRA_COST)))
 	life_charged = checkpoint.get("life_charged", false) == true
 	var saved_tools = checkpoint.get("tools", {})
 	if saved_tools is Dictionary:
@@ -449,7 +454,7 @@ func next_level() -> int:
 	return mini(int(progress.level), content.levels.size() - 1)
 
 func reward(index: int) -> int:
-	return 60 + index * 5
+	return 300
 
 func stage_chapter(index: int) -> int:
 	for room in range(ROOM_UNLOCK.size()-1, -1, -1):
@@ -1219,6 +1224,8 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	hammer = 1
 	tools_left = {"row":1, "column":1, "swap":1}
 	extra_used = false
+	extra_purchases = 0
+	extra_price = EXTRA_COST
 	life_charged = false
 	tool_mode = ""
 	idle_time = 0.0
@@ -1720,18 +1727,20 @@ func leave_failed(retry: bool) -> void:
 		go_home()
 
 func show_out_of_moves() -> void:
-	var can_buy := not extra_used and int(progress.coins) >= EXTRA_COST
+	var can_buy := int(progress.coins) >= extra_price
 	var card := show_dialog("حرکت‌ها تمام شد", "", "تلاش دوباره", func(): leave_failed(true), func(): leave_failed(false), 325)
 	label(card, Rect2(16, 58, 340, 36), "مرحلهٔ "+fa(active_level+1)+"  ·  امتیاز "+fa(score), 17)
 	label(card, Rect2(16, 94, 340, 36), "موجودی "+fa(int(progress.coins))+" سکه", 15)
-	var buy := button(card, Rect2(28, 140, 316, 51), "۵ حرکت اضافه · "+fa(EXTRA_COST)+" سکه", buy_extra_moves, true)
+	var buy := button(card, Rect2(28, 140, 316, 51), "۵ حرکت اضافه · "+fa(extra_price)+" سکه", buy_extra_moves, true)
 	buy.disabled = not can_buy
 	button(card, Rect2(28, 200, 316, 42), "بازگشت به عمارت", func(): leave_failed(false))
 
 func buy_extra_moves() -> void:
-	if not done or moves > 0 or extra_used or int(progress.coins) < EXTRA_COST:
+	if not done or moves > 0 or int(progress.coins) < extra_price:
 		return
-	progress.coins -= EXTRA_COST
+	progress.coins -= extra_price
+	extra_purchases += 1
+	extra_price = roundi(float(extra_price) * (4.0 / 3.0 if extra_purchases < 3 else 1.05))
 	extra_used = true
 	moves = 5
 	done = false
@@ -1775,7 +1784,7 @@ func complete_stage() -> void:
 	var first := active_level == int(progress.level)
 	if first:
 		progress.level += 1
-		progress.coins += reward(active_level) + maxi(0, moves)*2
+		progress.coins += reward(active_level) + maxi(0, moves)*MOVE_REWARD
 	var stars := 1 + int(moves >= 3) + int(moves >= 7)
 	progress.stars[active_level] = maxi(stars, int(progress.stars.get(active_level, 0)))
 	progress.scores[active_level] = maxi(score, int(progress.scores.get(active_level, 0)))
@@ -1787,7 +1796,7 @@ func complete_stage() -> void:
 	var star := label(medallion, Rect2(0, 0, 288, 79), "★".repeat(stars)+"☆".repeat(3-stars), 45, GOLD)
 	arrive(star)
 	label(card, Rect2(20, 148, 332, 35), "امتیاز "+fa(score)+"  ·  حرکت مانده "+fa(moves), 16)
-	var details := fa(stars)+" ستاره و "+fa(reward(active_level)+maxi(0,moves)*2)+" سکه گرفتی (شامل پاداش حرکت‌ها)." if first else "بهترین امتیازت در فهرست مراحل ثبت شد."
+	var details := fa(stars)+" ستاره و "+fa(reward(active_level)+maxi(0,moves)*MOVE_REWARD)+" سکه گرفتی (شامل پاداش حرکت‌ها)." if first else "بهترین امتیازت در فهرست مراحل ثبت شد."
 	wrap_label(card, Rect2(25, 190, 322, 58), details, 15)
 
 func tile_center(index: int) -> Vector2:
