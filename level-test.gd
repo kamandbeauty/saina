@@ -6,7 +6,7 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func value(board: Board, step: Dictionary, goals: Dictionary) -> float:
-	var result: float = float(step.removed.size()) * .15 + step.creations.size()*4.0
+	var result: float = float(step.removed.size()) * .15 + step.creations.size()*4.0 + step.hits.size()*18.0
 	for i: int in step.removed:
 		if board.bricks.has(i):
 			result += 9.0
@@ -14,6 +14,9 @@ func value(board: Board, step: Dictionary, goals: Dictionary) -> float:
 			result += 10.0
 		if goals.get(str(board.cells[i]), 0) > 0:
 			result += 2.0
+		for tray: int in board.trays:
+			if i % Board.SIDE == tray % Board.SIDE and i > tray:
+				result += 17.0
 	return result
 
 func best_move(board: Board, goals: Dictionary) -> Array:
@@ -33,7 +36,7 @@ func best_move(board: Board, goals: Dictionary) -> Array:
 				if board.specials[i] > 0:
 					forced.append(i)
 			var step := board.plan(forced,[b,a],goals)
-			if not step.removed.is_empty():
+			if board.has_effect(step):
 				var rating := value(board,step,goals)
 				if rating > best:
 					best = rating
@@ -43,12 +46,12 @@ func best_move(board: Board, goals: Dictionary) -> Array:
 
 func resolve(board: Board, step: Dictionary, goals: Dictionary) -> void:
 	var rounds := 0
-	while not step.removed.is_empty() and rounds < Board.MAX_CASCADE:
+	while board.has_effect(step) and rounds < Board.MAX_CASCADE:
 		board.apply_round(step,goals)
 		board.collapse(step.removed)
 		step = board.plan([],[],goals)
 		rounds += 1
-	if not step.removed.is_empty() or board.hint().is_empty():
+	if board.has_effect(step) or board.hint().is_empty():
 		board.shuffle()
 
 func play(level: Dictionary, seed_value: int) -> bool:
@@ -94,7 +97,12 @@ func run() -> void:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data.json"))
 	var unsolved: Array = []
 	var total := 0
+	var count := 0
+	var obstacles_only := "--obstacles-only" in OS.get_cmdline_user_args()
 	for index in data.levels.size():
+		if obstacles_only and not data.levels[index].has("obstacle"):
+			continue
+		count += 1
 		var wins := 0
 		for attempt in 8:
 			if play(data.levels[index], (index+1)*1000+attempt):
@@ -103,5 +111,5 @@ func run() -> void:
 		print("Level %02d: %d/8 wins" % [index+1,wins])
 		if wins == 0:
 			unsolved.append(index+1)
-	print("Total: %d/%d wins. Unsolved: %s" % [total,data.levels.size()*8,str(unsolved)])
+	print("Total: %d/%d wins. Unsolved: %s" % [total,count*8,str(unsolved)])
 	quit(0 if unsolved.is_empty() else 1)

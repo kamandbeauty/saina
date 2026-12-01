@@ -1,6 +1,7 @@
 extends Control
 
 const Board = preload("res://board.gd")
+const Obstacles = preload("res://obstacles.gd")
 const SainaAvatar = preload("res://saina-avatar.gd")
 const TINT = preload("res://assets/tint.gdshader")
 const FONT = preload("res://assets/Vazirmatn.ttf")
@@ -60,6 +61,8 @@ var back_button: Button
 var tiles: Array[Button] = []
 var gems: Array[TextureRect] = []
 var frosts: Array[Panel] = []
+var obstacle_marks: Array[TextureRect] = []
+var obstacle_hp: Array[Label] = []
 var direction_marks: Array[Label] = []
 var goals: Dictionary = {}
 var moves := 0
@@ -810,6 +813,11 @@ func stage_brief(index: int, starter: int = 0) -> void:
 		objectives.append({"art": "palace-piece-8.webp", "count": level.bricks.size(), "title": "بلوک کاخ"})
 	if not level.get("ice",[]).is_empty():
 		objectives.append({"art": "", "count": level.ice.size(), "title": "یخ"})
+	var challenge: Dictionary = level.get("obstacle", {})
+	var obstacle_kind: String = challenge.get("kind", "")
+	if not obstacle_kind.is_empty():
+		objectives.append({"art": Obstacles.art(obstacle_kind), "count":challenge.cells.size(), "title":Obstacles.NAMES[obstacle_kind]})
+		wrap_label(card, Rect2(18,245,336,27), Obstacles.HELP[obstacle_kind], 12, INK)
 	for i in objectives.size():
 		var objective := objectives[i]
 		var x := 186.0 + (i - (objectives.size()-1)*.5)*61.0
@@ -1073,6 +1081,8 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	tiles.clear()
 	gems.clear()
 	frosts.clear()
+	obstacle_marks.clear()
+	obstacle_hp.clear()
 	direction_marks.clear()
 	for i in Board.COUNT:
 		var x: float = GRID_X + (i % Board.SIDE) * STEP
@@ -1087,6 +1097,10 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 		gems.append(gem)
 		var frost := panel(tile, Rect2(1, 1, TILE_SIZE - 2, TILE_SIZE - 2), Color("#9fe4ff3c"), Color("#b1ecff"), 8)
 		frosts.append(frost)
+		obstacle_marks.append(picture(tile, Rect2(3, 3, 22, 22), ""))
+		obstacle_hp.append(label(tile, Rect2(34, 1, 17, 18), "", 11, GOLD))
+		obstacle_hp.back().add_theme_color_override("font_outline_color", Color("#20342b"))
+		obstacle_hp.back().add_theme_constant_override("outline_size", 4)
 		direction_marks.append(label(tile, Rect2(29, 28, 16, 16), "", 13, Color("#263b43")))
 	sugar_layer = Control.new()
 	sugar_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1104,6 +1118,9 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	notice = wrap_label(view, Rect2(714, 349, 104, 70), "", 11, CREAM)
 	render_board()
 	message("کنار بلوک‌های کاخ مهره‌ها را جور کن تا بشکنند." if board.bricks.size() else "برای جورکردن، یک مهره را به کنار بکش.")
+	var challenge_kind: String = level.get("obstacle", {}).get("kind", "")
+	if not challenge_kind.is_empty():
+		message(Obstacles.HELP[challenge_kind])
 	if index == 0 and int(progress.level) == 0:
 		show_hint()
 		message("دو مهرهٔ روشن را جابه‌جا کن تا مهره‌های هم‌شکل جور شوند.")
@@ -1144,7 +1161,13 @@ func show_power_guide() -> void:
 func render_board() -> void:
 	moves_label.text = fa(moves)
 	score_label.text = "امتیاز " + fa(score)
-	var signature: Array = [goals.duplicate(), board.ice_left(), board.bricks.size()]
+	var challenge_kind: String = content.levels[active_level].get("obstacle", {}).get("kind", "")
+	var remaining: int = board.obstacle_count(challenge_kind) if not challenge_kind.is_empty() else 0
+	var old_bricks: int = board.bricks.size()
+	for index in board.obstacles:
+		if board.bricks.has(index):
+			old_bricks -= 1
+	var signature: Array = [goals.duplicate(), board.ice_left(), old_bricks, remaining]
 	if signature != target_signature:
 		target_signature = signature
 		for node in target_strip.get_children():
@@ -1155,12 +1178,17 @@ func render_board() -> void:
 		if not content.levels[active_level].get("ice", []).is_empty():
 			add_target("", board.ice_left())
 		if not content.levels[active_level].get("bricks", []).is_empty():
-			add_target("palace-piece-8.webp", board.bricks.size())
+			add_target("palace-piece-8.webp", old_bricks)
+		if not challenge_kind.is_empty():
+			add_target(Obstacles.art(challenge_kind), remaining)
 	for i in Board.COUNT:
 		if board.blocked.has(i):
 			continue
 		var kind: int = board.specials[i]
 		var brick: bool = board.bricks.has(i)
+		var tray: bool = board.trays.has(i)
+		var obstacle: Dictionary = board.obstacles.get(i, {})
+		var obstacle_kind: String = obstacle.get("kind", "tray" if tray else "")
 		var selected_now := i == selected or hints.has(i)
 		var tint := Color("#fff2a1") if selected_now else (Color("#ffe2b7") if i % 2 == 0 else Color("#efbd87"))
 		var style_key := str(tint)
@@ -1171,10 +1199,15 @@ func render_board() -> void:
 			tiles[i].add_theme_stylebox_override("normal", styles[0])
 			tiles[i].add_theme_stylebox_override("hover", styles[1])
 			tiles[i].add_theme_stylebox_override("pressed", styles[2])
-		tiles[i].tooltip_text = "بلوک کاخ" if brick else (POWER_NAMES[kind] if kind else NAMES[candy_style(board.cells[i], active_level)])
-		var file := "palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else ("fan.webp" if kind <= 2 else ("bomb.webp" if kind == 3 else ("kite.webp" if kind == 4 else "color-bomb.svg"))))
+		tiles[i].tooltip_text = Obstacles.NAMES[obstacle_kind] if not obstacle_kind.is_empty() else ("بلوک کاخ" if brick else (POWER_NAMES[kind] if kind else NAMES[candy_style(board.cells[i], active_level)]))
+		var file := Obstacles.art(obstacle_kind) if tray or (brick and not obstacle_kind.is_empty()) else ("palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else ("fan.webp" if kind <= 2 else ("bomb.webp" if kind == 3 else ("kite.webp" if kind == 4 else "color-bomb.svg")))))
 		gems[i].texture = texture_asset(file)
 		style_piece(gems[i], file)
+		var mark_visible := not obstacle_kind.is_empty() and not brick and not tray
+		obstacle_marks[i].visible = mark_visible
+		if mark_visible:
+			obstacle_marks[i].texture = texture_asset(Obstacles.art(obstacle_kind))
+		obstacle_hp[i].text = fa(int(obstacle.get("hp", 0))) if int(obstacle.get("hp", 0)) > 1 else ""
 		gems[i].position = Vector2(2, 2)
 		gems[i].scale = Vector2.ONE
 		gems[i].rotation = 0.0
@@ -1229,6 +1262,9 @@ func choose(index: int) -> void:
 	if busy or done or index < 0 or index >= Board.COUNT or (board.cells[index] < 0 and not ((hammer_active or tool_mode in ["row","column"]) and board.bricks.has(index))):
 		return
 	idle_time = 0
+	if hammer_active and board.obstacles.get(index, {}).get("kind", "") == "lock":
+		message(Obstacles.HELP.lock)
+		return
 	if tool_mode in ["row", "column"] and tools_left[tool_mode] > 0:
 		var forced: Array = []
 		for i in Board.COUNT:
@@ -1278,14 +1314,14 @@ func exchange(a: int, b: int) -> void:
 	if free_swap:
 		tools_left.swap -= 1
 		tool_mode = ""
-		if plan.removed.is_empty():
+		if not board.has_effect(plan):
 			if board.hint().is_empty():
 				board.shuffle()
 			busy = false
 			save_checkpoint()
 			render_board()
 			return
-	if plan.removed.is_empty():
+	if not board.has_effect(plan):
 		if not rapid:
 			await animate_exchange(a,b,.16)
 		board.swap_cells(a, b)
@@ -1314,7 +1350,7 @@ func animate_exchange(a: int,b: int,time: float) -> void:
 func resolve(step: Dictionary) -> void:
 	var round := 0
 	var crafted := 0
-	while not step.removed.is_empty() and round < Board.MAX_CASCADE:
+	while board.has_effect(step) and round < Board.MAX_CASCADE:
 		var removed: Dictionary = step.removed
 		var goal_tokens := {}
 		for creation in step.creations:
@@ -1377,7 +1413,7 @@ func resolve(step: Dictionary) -> void:
 			if spawn_fx.is_running():
 				await spawn_fx.finished
 		step = board.plan([], [], goals)
-	if not step.removed.is_empty():
+	if board.has_effect(step):
 		board.shuffle()
 	busy = false
 	var won: bool = board.won(goals)

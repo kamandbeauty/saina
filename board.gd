@@ -3,6 +3,10 @@ extends RefCounted
 const SIDE = 7
 const COUNT = 49
 const TYPES = 5
+const Obstacles = preload("res://obstacles.gd")
+const TRAY = -3
+var obstacles: Dictionary = {}
+var trays: Dictionary = {}
 
 var cells: Array[int] = []
 var specials: Array[int] = []
@@ -17,6 +21,15 @@ func _init() -> void:
 func create(level: Dictionary) -> void:
 	blocked.clear()
 	bricks.clear()
+	obstacles = Obstacles.initial(level)
+	trays.clear()
+	for index in obstacles.keys():
+		var kind: String = obstacles[index].kind
+		if kind in Obstacles.BLOCKERS:
+			bricks[index] = true
+		elif kind == "tray":
+			trays[index] = true
+			obstacles.erase(index)
 	for index in level.get("holes", []):
 		blocked[int(index)] = true
 	for index in level.get("bricks", []):
@@ -42,6 +55,9 @@ func shuffle() -> void:
 				cells[index] = -2
 				continue
 			if blocked.has(index):
+				continue
+			if trays.has(index):
+				cells[index] = TRAY
 				continue
 			var allowed: Array[int] = [0, 1, 2, 3, 4]
 			if index % SIDE >= 2 and cells[index - 1] == cells[index - 2]:
@@ -121,7 +137,8 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 	var creations: Array[Dictionary] = []
 	var groups: Array[Dictionary] = []
 	for index: int in forced:
-		removed[index] = true
+		if not blocked.has(index) and not trays.has(index):
+			removed[index] = true
 	for run in runs():
 		var members := {}
 		for index: int in run.indices:
@@ -248,14 +265,42 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 			if (kind == 1 and dy == 0) or (kind == 2 and dx == 0) or (kind == 3 and dx <= 1 and dy <= 1):
 				removed[index] = true
 				queue.append(index)
+	var converted := {}
 	for creation in creations:
+		converted[creation.index] = true
 		removed.erase(creation.index)
 	for index: int in removed.keys():
 		for offset: int in [-SIDE, SIDE, -1, 1]:
 			var neighbor := index + offset
 			if cells[index] >= 0 and adjacent(index, neighbor) and bricks.has(neighbor):
 				removed[neighbor] = true
-	return {"removed":removed, "creations":creations, "creation":creations[0] if not creations.is_empty() else {}, "kite_destinations":kite_destinations}
+	for index in trays:
+		removed.erase(index)
+	var hits := {}
+	var keys_hit := false
+	for index in obstacles:
+		if not removed.has(index) and not converted.has(index):
+			continue
+		var obstacle: Dictionary = obstacles[index]
+		if obstacle.kind == "lock":
+			removed.erase(index)
+			continue
+		hits[index] = true
+		if obstacle.kind == "key":
+			keys_hit = true
+		if obstacle.kind in Obstacles.BLOCKERS and obstacle.hp > 1:
+			removed.erase(index)
+	if keys_hit:
+		var remaining_keys := 0
+		for index in obstacles:
+			if obstacles[index].kind == "key" and not hits.has(index):
+				remaining_keys += 1
+		if remaining_keys == 0:
+			for index in obstacles:
+				if obstacles[index].kind == "lock":
+					hits[index] = true
+					removed[index] = true
+	return {"hits":hits, "removed":removed, "creations":creations, "creation":creations[0] if not creations.is_empty() else {}, "kite_destinations":kite_destinations}
 
 func kite_target(removed: Dictionary, goals: Dictionary) -> int:
 	var best := -1
@@ -263,7 +308,7 @@ func kite_target(removed: Dictionary, goals: Dictionary) -> int:
 	for index in COUNT:
 		if cells[index] < 0 or removed.has(index):
 			continue
-		var rank := frost[index] * 100 + mini(99, int(goals.get(str(cells[index]), 0)))
+		var rank := (frost[index] + int(obstacles.has(index))) * 100 + mini(99, int(goals.get(str(cells[index]), 0)))
 		if rank > priority:
 			best = index
 			priority = rank
@@ -273,6 +318,9 @@ func collapse(removed: Dictionary) -> Dictionary:
 	var falls: Dictionary = {}
 	for index: int in removed:
 		bricks.erase(index)
+		if obstacles.has(index) and obstacles[index].hp <= 0:
+			obstacles.erase(index)
+	trays.clear()
 	for col in SIDE:
 		var positions: Array[int] = []
 		for row in range(SIDE - 1, -1, -1):
@@ -293,6 +341,10 @@ func settle_segment(positions: Array[int], removed: Dictionary, falls: Dictionar
 		if removed.has(origin):
 			continue
 		var target := positions[write]
+		if cells[origin] == TRAY:
+			if target / SIDE == SIDE-1:
+				continue
+			trays[target] = true
 		cells[target] = cells[origin]
 		specials[target] = specials[origin]
 		if target!=origin:
@@ -312,7 +364,7 @@ func ice_left() -> int:
 	return total
 
 func snapshot() -> Dictionary:
-	return {"cells":cells.duplicate(), "specials":specials.duplicate(), "frost":frost.duplicate(), "blocked":blocked.duplicate(), "bricks":bricks.duplicate(), "rng":rng.state}
+	return {"cells":cells.duplicate(), "specials":specials.duplicate(), "frost":frost.duplicate(), "blocked":blocked.duplicate(), "bricks":bricks.duplicate(), "obstacles":obstacles.duplicate(true), "trays":trays.duplicate(), "rng":rng.state}
 
 func restore(data: Dictionary, level: Dictionary) -> bool:
 	for key in ["cells", "specials", "frost"]:
@@ -320,6 +372,26 @@ func restore(data: Dictionary, level: Dictionary) -> bool:
 			return false
 	if not data.get("blocked") is Dictionary or not data.get("bricks") is Dictionary or not data.get("rng") is int:
 		return false
+	var initial := Obstacles.initial(level)
+	var saved_obstacles = data.get("obstacles", {})
+	var saved_trays = data.get("trays", {})
+	if not saved_obstacles is Dictionary or not saved_trays is Dictionary:
+		return false
+	if not initial.is_empty() and not data.has("obstacles"):
+		return false
+	var allowed_tray_columns := {}
+	for index in initial:
+		if initial[index].kind == "tray":
+			allowed_tray_columns[index % SIDE] = index
+	for index in saved_obstacles:
+		if not initial.has(index) or initial[index].kind == "tray":
+			return false
+		var entry = saved_obstacles[index]
+		if not entry is Dictionary or entry.get("kind") != initial[index].kind or not entry.get("hp") is int or entry.hp < 1 or entry.hp > initial[index].hp:
+			return false
+	for index in saved_trays:
+		if not index is int or index < 0 or index >= COUNT-SIDE or not allowed_tray_columns.has(index % SIDE) or index < allowed_tray_columns[index % SIDE]:
+			return false
 	var holes: Array[int] = []
 	var walls: Array[int] = []
 	var ice_cells: Array[int] = []
@@ -335,11 +407,13 @@ func restore(data: Dictionary, level: Dictionary) -> bool:
 		var c = data.cells[i]
 		var power = data.specials[i]
 		var ice = data.frost[i]
-		if not c is int or not power is int or not ice is int or c < -2 or c >= TYPES or power < 0 or power > 5 or ice < 0 or ice > 2:
+		if not c is int or not power is int or not ice is int or c < TRAY or c >= TYPES or power < 0 or power > 5 or ice < 0 or ice > 2:
 			return false
 		if data.blocked.has(i) != holes.has(i) or (c == -1) != data.blocked.has(i) or (c == -2) != data.bricks.has(i):
 			return false
-		if data.bricks.has(i) and not walls.has(i):
+		if (c == TRAY) != saved_trays.has(i) or (saved_obstacles.has(i) and saved_obstacles[i].kind in Obstacles.BLOCKERS and c != -2):
+			return false
+		if data.bricks.has(i) and not walls.has(i) and not saved_obstacles.has(i):
 			return false
 		if c < 0 and (power != 0 or ice != 0):
 			return false
@@ -350,10 +424,30 @@ func restore(data: Dictionary, level: Dictionary) -> bool:
 	frost.assign(data.frost)
 	blocked = data.blocked.duplicate()
 	bricks = data.bricks.duplicate()
+	obstacles = saved_obstacles.duplicate(true)
+	trays = saved_trays.duplicate()
 	rng.state = data.rng
 	return runs().is_empty() and not hint().is_empty()
 
+func has_effect(step: Dictionary) -> bool:
+	return not step.removed.is_empty() or not step.hits.is_empty()
+
+func obstacle_count(kind: String) -> int:
+	if kind == "tray":
+		return trays.size()
+	var count := 0
+	for obstacle in obstacles.values():
+		if obstacle.kind == kind and obstacle.hp > 0:
+			count += 1
+	return count
+
 func apply_round(step: Dictionary, goals: Dictionary) -> void:
+	for index in step.hits:
+		if not obstacles.has(index):
+			continue
+		obstacles[index].hp -= 1
+		if obstacles[index].hp <= 0 and not bricks.has(index):
+			obstacles.erase(index)
 	for creation in step.creations:
 		specials[creation.index] = creation.kind
 	for index: int in step.removed:
@@ -364,7 +458,7 @@ func apply_round(step: Dictionary, goals: Dictionary) -> void:
 			frost[index] -= 1
 
 func won(goals: Dictionary) -> bool:
-	if not bricks.is_empty() or ice_left() > 0:
+	if not bricks.is_empty() or ice_left() > 0 or not obstacles.is_empty() or not trays.is_empty():
 		return false
 	for left in goals.values():
 		if int(left) > 0:
