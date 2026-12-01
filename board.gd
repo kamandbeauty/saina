@@ -46,8 +46,11 @@ func create(level: Dictionary) -> void:
 	shuffle()
 
 func shuffle() -> void:
-	specials.fill(0)
+	# Preserve earned powers during reshuffles.
 	cells.resize(COUNT)
+	for index in COUNT:
+		if blocked.has(index) or bricks.has(index) or trays.has(index):
+			specials[index] = 0
 	for _attempt in 200:
 		cells.fill(-1)
 		for index in COUNT:
@@ -76,7 +79,8 @@ func shuffle() -> void:
 			continue
 		for b in [a + 1, a + SIDE]:
 			if adjacent(a, b) and cells[b] >= 0:
-				specials[a] = 1
+				if specials[a] == 0:
+					specials[a] = 1
 				return
 
 static func adjacent(a: int, b: int) -> bool:
