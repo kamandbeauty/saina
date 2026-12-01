@@ -301,3 +301,125 @@ for k in range(5):
     o=sphere('Flatbread',(.20*math.cos(a),.20*math.sin(a),.34+k*.018),(.25,.13,.055),dough)
     o.rotation_euler.z=a
 export('kitchen_bread_basket')
+
+# Remaining districts: distinct asset identifiers, reusable geometry families.
+def furniture(kind):
+    if kind in ('table','desk','workbench'):
+        box('Top',(0,0,.8),(1.6,.8,.12),wood)
+        for x in [-.65,.65]:
+            for y in [-.3,.3]:box('Leg',(x,y,.37),(.12,.12,.74),wood)
+        for k in range(3):box('Accessory',(-.4+k*.4,.15,.9),(.18,.22,.08),[cream,blue,red][k])
+    elif kind in ('shelf','cabinet','chest'):
+        h=1.65 if kind!='chest' else .65
+        box('Back',(0,.24,h/2),(1.5,.1,h),wood)
+        for x in [-.7,.7]:box('Side',(x,0,h/2),(.1,.5,h),wood)
+        for j in range(3 if kind=='shelf' else 2):
+            z=.1+j*(h-.2)/(2 if kind=='shelf' else 1)
+            box('Shelf',(0,0,z),(1.5,.5,.08),wood)
+            if kind=='shelf':
+                for k in range(5):box('Stored item',(-.55+k*.27,0,z+.15),(.20,.30,.22),[cream,blue,red][k%3])
+        if kind!='shelf':
+            box('Front',(0,-.25,h/2),(1.4,.08,h-.1),wood)
+            for x in [-.3,.3]:sphere('Handle',(x,-.31,h/2),(.045,.025,.025),gold)
+    elif kind in ('chair','bench','sofa','bed'):
+        w={'chair':.65,'bench':1.8,'sofa':1.9,'bed':1.6}[kind];d=2.1 if kind=='bed' else .72
+        for x in [-w*.4,w*.4]:
+            for y in [-d*.4,d*.4]:box('Leg',(x,y,.2),(.12,.12,.4),wood)
+        box('Frame',(0,0,.44),(w,d,.15),wood)
+        box('Cushion',(0,0,.58),(w*.92,d*.9,.16),red,.05)
+        box('Back',(0,d*.43,.85),(w,.14,.6),wood)
+        for x in [-w*.25,w*.25]:box('Pillow',(x,d*.25,.75),(w*.35,.25,.23),cream,.07)
+    elif kind in ('lamp','clock','sign','frame','mirror','tv','curtain','door'):
+        if kind=='lamp':
+            cyl('Base',(0,0,.06),.25,.12,gold);cyl('Stem',(0,0,.7),.035,1.3,gold);cyl('Shade',(0,0,1.4),.33,.35,cream,.18)
+        else:
+            w,h=(1.1,1.7) if kind in ('door','curtain') else (.9,.65)
+            box('Frame',(0,0,h/2),(w,.13,h),wood)
+            box('Inset',(0,-.08,h/2),(w*.85,.04,h*.85),navy if kind=='tv' else cream)
+            if kind=='clock':
+                cyl('Clock face',(0,-.12,h/2),.22,.05,gold).rotation_euler.x=math.pi/2
+                rod('Hand',(0,-.16,h/2),(0,-.16,h/2+.15),.012,wood)
+    elif kind in ('tree','plant'):
+        cyl('Pot',(0,0,.2),.25,.4,stone,.34)
+        rod('Trunk',(0,0,.4),(0,0,1.4),.055,wood)
+        for k in range(12):
+            a=k*2.399963;z=1.0+.06*k
+            tip=(.35*math.cos(a),.35*math.sin(a),z)
+            rod('Branch',(0,0,z-.2),tip,.018,wood)
+            sphere('Foliage',tip,(.23,.20,.18),leaf)
+            if kind=='tree':sphere('Fruit',(tip[0],tip[1],z-.14),(.065,.065,.065),red)
+    elif kind in ('rug','tile','cushion'):
+        box('Textile',(0,0,.035),(1.8,1.2,.07),blue if kind=='tile' else red)
+        for k in range(12):
+            a=k*math.tau/12
+            o=box('Motif',(.4*math.cos(a),.3*math.sin(a),.075),(.25,.07,.008),cream,.001);o.rotation_euler.z=a
+    elif kind in ('fountain','basin'):
+        cyl('Stone basin',(0,0,.15),.72,.3,stone)
+        cyl('Water',(0,0,.31),.62,.02,water)
+        cyl('Central pedestal',(0,0,.53),.14,.45,blue)
+        cyl('Upper bowl',(0,0,.78),.22,.1,blue,.35)
+    elif kind in ('canopy','dock','boat','loom','mill'):
+        if kind=='mill':
+            cyl('Mill base',(0,0,.2),.7,.4,stone);cyl('Millstone',(0,0,.48),.62,.16,stone);rod('Handle',(0,0,.6),(.6,0,.8),.05,wood)
+        elif kind=='boat':
+            sphere('Hull',(0,0,.25),(1.15,.42,.25),wood)
+            for x in [-.45,.45]:box('Seat',(x,0,.48),(.18,.68,.08),wood)
+        elif kind=='dock':
+            for k in range(10):box('Plank',(-.9+k*.2,0,.15),(.19,1.0,.12),wood)
+        else:
+            for x in [-.7,.7]:
+                for y in [-.4,.4]:box('Post',(x,y,.9),(.1,.1,1.8),wood)
+            box('Top',(0,0,1.85),(1.65,1.05,.12),red if kind=='canopy' else wood)
+            if kind=='loom':
+                for k in range(20):rod('Warp',(-.6+k*.06,0,.3),(-.6+k*.06,0,1.75),.008,cream)
+    elif kind in ('basket','box','tools','fruit','seed'):
+        box('Container',(0,0,.15),(.75,.55,.3),wood)
+        for k in range(8):
+            x=-.25+(k%4)*.16;y=-.13+(k//4)*.26
+            sphere('Contents',(x,y,.34),(.08,.08,.08),red if kind=='fruit' else cream)
+    else:
+        cyl('Base',(0,0,.06),.22,.12,copper)
+        sphere('Body',(0,0,.35),(.25,.25,.28),blue if kind=='vase' else copper)
+        cyl('Neck',(0,0,.65),.11,.22,gold)
+        if kind in ('samovar','kettle','watering_can'):
+            rod('Spout',(.18,0,.35),(.46,0,.52),.045,copper)
+            bpy.ops.mesh.primitive_torus_add(major_radius=.18,minor_radius=.025,location=(-.27,0,.4),rotation=(math.pi/2,0,0))
+            bpy.context.object.data.materials.append(copper)
+districts=[
+('grandmother',20,['chest','curtain','lamp','rug','frame']),
+('greenhouse',25,['plant','seed','shelf','watering_can','bench']),
+('poolhouse',30,['tile','fountain','plant','lamp','bench']),
+('guesthouse',35,['cushion','lamp','table','rug','frame']),
+('treasury',40,['chest','shelf','lamp','box','desk']),
+('persian_garden',45,['bench','lamp','plant','canopy','table']),
+('saina_bedroom',50,['bed','desk','mirror','cabinet','lamp']),
+('living_room',55,['sofa','table','tv','rug','shelf']),
+('storage',60,['shelf','chest','tools','basket','lamp']),
+('garage',65,['workbench','shelf','lamp','cabinet','door']),
+('oil_mill',70,['mill','vase','table','seed','lamp']),
+('craft_workshop',75,['workbench','loom','shelf','chair','lamp']),
+('orchard',80,['tree','tree','bench','fruit','fountain']),
+('teahouse',85,['samovar','table','chair','kettle','rug']),
+('music_room',90,['instrument','chair','shelf','table','lamp']),
+('pond',95,['boat','dock','bench','plant','lamp']),
+('bus_stop',100,['sign','bench','canopy','lamp','plant']),
+('tram_stop',105,['sign','bench','canopy','lamp','clock']),
+('celebration',110,['table','lamp','plant','chair','sign'])]
+outdoors={'persian_garden','orchard','pond','bus_stop','tram_stop','celebration'}
+for index,(name,start,kinds) in enumerate(districts):
+    reset()
+    box('Foundation',(0,0,-.12),(6,5.5,.24),stone)
+    for x in range(12):
+        for y in range(11):
+            box('Paving',(-2.75+x*.5,-2.5+y*.5,.02),(.485,.485,.04),[stone,cream,wood][(index+(x+y)%2)%3],.008)
+    if name not in outdoors:
+        for loc,size in [((0,2.68,1.45),(6,.24,2.9)),((-2.88,0,1.45),(.24,5.5,2.9))]:box('Rear wall',loc,size,stone)
+        for x in [-2.7,0,2.7]:pillar(x,2.5)
+        for z in [.2,2.65]:
+            box('Decorative frieze',(0,2.51,z),(6,.1,.12),blue)
+            box('Decorative frieze',(-2.71,0,z),(.1,5.5,.12),blue)
+    export(name+'_architecture')
+    for offset,kind in enumerate(kinds):
+        reset()
+        furniture(kind)
+        export('prop_%03d'%(start+offset))
