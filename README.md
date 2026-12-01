@@ -83,3 +83,15 @@ godot --headless --path . --script level-test.gd
 godot --headless --path . --script obstacle-test.gd -- --saina-test
 godot --headless --path . --script level-test.gd -- --obstacles-only
 ```
+
+## تکمیل عمارت و اندروید
+
+هفت اتاق تازه در فهرست «بخش‌ها» باز می‌شوند. هر اتاق بعد از تکمیل چیدمان بخش پیشین و رسیدن به مرحلهٔ لازم، داستان و خریدهای خود را دارد. موسیقی، افکت و لرزش در تنظیمات مستقل‌اند. جوایز و جان‌ها با ساعت محلی دستگاه ذخیره می‌شوند. یک جان هر ۳۰ دقیقه برمی‌گردد.
+
+```sh
+godot --headless --path . --script expansion-test.gd -- --saina-test
+godot --headless --path . --export-debug Android /absolute/path/Saina-18-test.apk
+godot --headless --path . --install-android-build-template --export-debug "Android Bundle" /absolute/path/Saina-18-test.aab
+```
+
+برای به‌روزرسانی مستقیم روی نسخه‌های قبلی، همراه با شناسهٔ بستهٔ فعلی از همان کلید امضای نسخهٔ نصب‌شده استفاده کنید.

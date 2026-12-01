@@ -10,8 +10,10 @@ const SaveStore = preload("res://save-store.gd")
 const CREAM = Color("#fff1d2")
 const GOLD = Color("#ebc97f")
 const INK = Color("#3d2935")
-const ROOMS = ["حیاط", "تالار", "کتابخانه"]
-const ROOM_UNLOCK = [0, 8, 19]
+const ROOMS = ["حیاط", "تالار", "کتابخانه", "آشپزخانهٔ سنتی", "اتاق مادربزرگ", "گلخانه", "حوضخانه", "مهمان‌خانه", "زیرزمین و گنجینه", "باغ ایرانی"]
+const ROOM_UNLOCK = [0, 8, 19, 34, 48, 62, 78, 94, 110, 128]
+const Rewards = preload("res://saina-rewards.gd")
+const GameAudio = preload("res://saina-audio.gd")
 const NAMES = ["شکلات خط‌دار", "شکلات قلبی", "کاپ‌کیک گیلاسی", "آب‌نبات صورتی", "آب‌نبات رنگین‌کمانی", "دونات پسته‌ای", "پیتزا", "برگر", "بلوک کاخ", "آب‌نبات بنفش", "آب‌نبات نعنایی", "ماکارون", "کیک توت‌فرنگی"]
 const CANDY_SETS = [[0, 1, 2, 3, 4], [0, 2, 3, 5, 6], [1, 5, 6, 7, 9], [0, 2, 4, 10, 11], [3, 6, 9, 10, 12]]
 const POWER_NAMES = ["", "پنکهٔ افقی", "پنکهٔ عمودی", "بمب", "کایت", "بمب رنگی"]
@@ -28,6 +30,7 @@ const ROOM_FEET = [Vector2(207,317), Vector2(478,274), Vector2(736,215)]
 const ROOM_TAGS = [Vector2(153,219), Vector2(413,98), Vector2(738,95)]
 const ROOM_PATHS = [[Vector2(240,292), Vector2(280,249), Vector2(324,247), Vector2(383,288)], [Vector2(533,257),Vector2(589,214),Vector2(639,166),Vector2(686,179)]]
 const ROOM_ITEMS = [[0,1,2,9,10],[3,4,5,11,12],[6,7,8,13,14]]
+const ANNEX_SPOTS = [Vector2(205,240),Vector2(680,263),Vector2(340,300),Vector2(580,310),Vector2(461,278)]
 const DRAW_ORDER = [3,13,0,1,2,4,5,6,7,8,9,10,11,12,14]
 const WORLD_ITEMS = [Vector2(78,301),Vector2(149,337),Vector2(162,226),Vector2(407,255),Vector2(394,185),Vector2(505,202),Vector2(726,122),Vector2(795,163),Vector2(812,203),
 	Vector2(100,365),Vector2(249,347),Vector2(404,232),Vector2(509,153),Vector2(778,226),Vector2(856,207)]
@@ -38,11 +41,12 @@ const OLD_FEET = [Vector2(102,313), Vector2(411,194), Vector2(738,134), Vector2(
 const OLD_SIZES = [Vector2(65,62), Vector2(120,83), Vector2(94,103), Vector2(162,100)]
 
 var art: Dictionary = {}
+var audio: GameAudio
 var checkpoint: Dictionary = {}
 var target_signature: Array = []
 var tile_styles: Dictionary = {}
 var content: Dictionary
-var progress := {"level":0, "coins":0, "items":{}, "scores":{}, "stars":{}, "fixed":{}, "cleared":{}, "visited":{}, "room":0}
+var progress := {"level":0, "coins":0, "items":{}, "scores":{}, "stars":{}, "fixed":{}, "cleared":{}, "visited":{}, "room":0, "events":{}, "options":{}}
 var board = Board.new()
 var view: Control
 var backdrop: TextureRect
@@ -72,6 +76,7 @@ var hammer := 1
 var tools_left := {"row":1, "column":1, "swap":1}
 var tool_mode := ""
 var extra_used := false
+var life_charged := false
 var idle_time := 0.0
 var tool_button: Button
 const EXTRA_COST = 100
@@ -115,6 +120,11 @@ func _ready() -> void:
 	pistachio_material = ShaderMaterial.new()
 	pistachio_material.shader = preload("res://assets/pistachio.gdshader")
 	resized.connect(layout_screen)
+	sync_rewards()
+	if not test_mode:
+		audio = GameAudio.new()
+		add_child(audio)
+		audio.settings(progress.options)
 	go_home()
 	if not test_mode and checkpoint.is_empty() and int(progress.level) == 0 and not progress.visited.has(0):
 		call_deferred("begin_intro")
@@ -126,7 +136,7 @@ func load_progress() -> void:
 	progress.level = clampi(int(file.get_value("game", "level", 0)), 0, content.levels.size())
 	progress.coins = maxi(0, int(file.get_value("game", "coins", 0)))
 	progress.room = clampi(int(file.get_value("game", "room", 0)), 0, ROOMS.size() - 1)
-	for key: String in ["items", "scores", "stars", "fixed", "cleared", "visited"]:
+	for key: String in ["items", "scores", "stars", "fixed", "cleared", "visited", "events", "options"]:
 		var stored: Variant = file.get_value("game", key, {})
 		if stored is Dictionary:
 			progress[key] = stored
@@ -146,7 +156,7 @@ func save_progress() -> void:
 		push_warning("Could not save Saina progress: %s" % error_string(result))
 
 func save_checkpoint() -> void:
-	checkpoint = {"level":active_level, "moves":moves, "score":score, "hammer":hammer, "tools":tools_left.duplicate(), "extra_used":extra_used, "goals":goals.duplicate(), "board":board.snapshot()}
+	checkpoint = {"level":active_level, "moves":moves, "score":score, "hammer":hammer, "tools":tools_left.duplicate(), "extra_used":extra_used, "life_charged":life_charged, "goals":goals.duplicate(), "board":board.snapshot()}
 	save_progress()
 
 func restore_checkpoint(index: int, level: Dictionary) -> bool:
@@ -170,10 +180,11 @@ func restore_checkpoint(index: int, level: Dictionary) -> bool:
 	score = checkpoint.score
 	hammer = checkpoint.hammer
 	extra_used = checkpoint.get("extra_used", false) == true
+	life_charged = checkpoint.get("life_charged", false) == true
 	var saved_tools = checkpoint.get("tools", {})
 	if saved_tools is Dictionary:
 		for key in tools_left:
-			tools_left[key] = clampi(int(saved_tools.get(key, 1)), 0, 1)
+			tools_left[key] = maxi(0, int(saved_tools.get(key, 1)))
 	goals = saved_goals.duplicate()
 	return true
 
@@ -379,6 +390,9 @@ func header() -> void:
 	flat(view, Rect2(333, 27, 24, 1), Color("#cda664"))
 	flat(view, Rect2(543, 27, 24, 1), Color("#cda664"))
 	button(view, Rect2(15, 9, 40, 38), "؟", help)
+	button(view, Rect2(64, 9, 93, 38), "بخش‌ها", room_directory)
+	button(view, Rect2(164, 9, 88, 38), "جوایز", reward_menu)
+	button(view, Rect2(259, 9, 71, 38), "تنظیمات", audio_menu)
 	wordmark(view, Vector2(365, 4))
 	panel(view, Rect2(788, 10, 98, 36), Color("#102b29"), Color("#a98f56"), 15)
 	wallet = label(view, Rect2(788, 10, 98, 36), "", 17, GOLD)
@@ -404,15 +418,24 @@ func owns(index: int) -> bool:
 func cleared(room: int) -> bool:
 	return progress.cleared.has(room) or progress.fixed.has(room)
 
+func room_items(room: int) -> Array:
+	if room < ROOM_ITEMS.size():
+		return ROOM_ITEMS[room]
+	var first := 15 + (room - 3) * 5
+	return range(first, first + 5)
+
+func room_feet(room: int) -> Vector2:
+	return ROOM_FEET[room] if room < 3 else Vector2(448,328)
+
 func next_item(room: int) -> int:
-	for index: int in ROOM_ITEMS[room]:
+	for index: int in room_items(room):
 		if not owns(index):
 			return index
 	return -1
 
 func item_room(index: int) -> int:
-	for room in ROOM_ITEMS.size():
-		if ROOM_ITEMS[room].has(index):
+	for room in ROOMS.size():
+		if room_items(room).has(index):
 			return room
 	return -1
 
@@ -431,15 +454,18 @@ func reward(index: int) -> int:
 	return 60 + index * 5
 
 func stage_chapter(index: int) -> int:
-	if index >= int(ROOM_UNLOCK[2]):
-		return 2
-	return 1 if index >= int(ROOM_UNLOCK[1]) else 0
+	for room in range(ROOM_UNLOCK.size()-1, -1, -1):
+		if index >= ROOM_UNLOCK[room]:
+			return room
+	return 0
 
 func room_texture(room: int) -> String:
+	if room >= 3:
+		return "annex-%d.webp" % room
 	return "courtyard.jpg" if room == 0 else "room-%d.webp" % room
 
 func prop_texture(index: int) -> String:
-	return "prop-%d.webp" % index
+	return "prop-%d.webp" % int(content.projects[index].get("art", index))
 
 func candy_style(index: int, level_index: int) -> int:
 	return CANDY_SETS[(level_index / 3) % CANDY_SETS.size()][index]
@@ -476,52 +502,56 @@ func go_home(placed_item: int = -1) -> void:
 	map_world = Control.new()
 	map_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(map_world, scene, Rect2(0, 0, WIDTH, 445))
-	picture(map_world, Rect2(0, -22, WIDTH, 445), "mansion-map.jpg", true)
+	picture(map_world, Rect2(0, -22, WIDTH, 445), room_texture(room) if room >= 3 else "mansion-map.jpg", true)
 	map_tags.clear()
 	map_tools.clear()
 	map_dragging = false
 	old_layers.clear()
 	wear_layers.clear()
-	for zone in 3:
-		if not progress.fixed.has(zone):
-			var wear := Control.new()
-			wear.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			map_world.add_child(wear)
-			wear_layers[zone] = wear
-			add_wear(wear, zone)
-		if not cleared(zone):
-			var old := Control.new()
-			old.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			map_world.add_child(old)
-			old_layers[zone] = old
-			for index: int in OLD_LAYOUT[zone]:
-				var item_size: Vector2 = OLD_SIZES[index]
-				var feet: Vector2 = OLD_FEET[index]
-				picture(old, Rect2(feet-Vector2(item_size.x*.5,item_size.y),item_size), "old-%d.webp" % index)
-	for i: int in DRAW_ORDER:
-		if not owns(i):
-			continue
-		var project: Dictionary = content.projects[i]
-		var item_size: Vector2 = WORLD_SIZES[i]
-		var feet: Vector2 = WORLD_ITEMS[i]
-		if i!=3 and i!=13:
-			var ground_width: float = item_size.x*.47
-			panel(map_world,Rect2(feet-Vector2(ground_width*.5,5),Vector2(ground_width,9)),Color("#44302132"),Color.TRANSPARENT,8)
-		var prop := picture(map_world, Rect2(feet - Vector2(item_size.x*.5, item_size.y), item_size), prop_texture(i))
-		if int(progress.items[i]) == 1:
-			apply_hue(prop, float(project.hue))
-		if i == placed_item:
-			place_new_item(prop, feet)
-	for zone in range(1,3):
-		if not room_unlocked(zone):
-			shade_room(zone)
-	create_avatar(room)
-	for zone in 3:
-		var point: Vector2 = ROOM_TAGS[zone]
-		var tag := button(map_world, Rect2(point - Vector2(59, 16), Vector2(118, 32)),
-			ROOMS[zone] + ("" if room_unlocked(zone) else " ◇"), func(): pick_room(zone), zone == room)
-		tag.add_theme_font_size_override("font_size", 15)
-		map_tags.append(tag)
+	if room < 3:
+		for zone in 3:
+			if not progress.fixed.has(zone):
+				var wear := Control.new()
+				wear.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				map_world.add_child(wear)
+				wear_layers[zone] = wear
+				add_wear(wear, zone)
+			if not cleared(zone):
+				var old := Control.new()
+				old.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				map_world.add_child(old)
+				old_layers[zone] = old
+				for index: int in OLD_LAYOUT[zone]:
+					var item_size: Vector2 = OLD_SIZES[index]
+					var feet: Vector2 = OLD_FEET[index]
+					picture(old, Rect2(feet-Vector2(item_size.x*.5,item_size.y),item_size), "old-%d.webp" % index)
+		for i: int in DRAW_ORDER:
+			if not owns(i):
+				continue
+			var project: Dictionary = content.projects[i]
+			var item_size: Vector2 = WORLD_SIZES[i]
+			var feet: Vector2 = WORLD_ITEMS[i]
+			if i!=3 and i!=13:
+				var ground_width: float = item_size.x*.47
+				panel(map_world,Rect2(feet-Vector2(ground_width*.5,5),Vector2(ground_width,9)),Color("#44302132"),Color.TRANSPARENT,8)
+			var prop := picture(map_world, Rect2(feet - Vector2(item_size.x*.5, item_size.y), item_size), prop_texture(i))
+			if int(progress.items[i]) == 1:
+				apply_hue(prop, float(project.hue))
+			if i == placed_item:
+				place_new_item(prop, feet)
+		for zone in range(1,3):
+			if not room_unlocked(zone):
+				shade_room(zone)
+		create_avatar(room)
+		for zone in 3:
+			var point: Vector2 = ROOM_TAGS[zone]
+			var tag := button(map_world, Rect2(point - Vector2(59, 16), Vector2(118, 32)),
+				ROOMS[zone] + ("" if room_unlocked(zone) else " ◇"), func(): pick_room(zone), zone == room)
+			tag.add_theme_font_size_override("font_size", 15)
+			map_tags.append(tag)
+	else:
+		decorate_annex(room, placed_item)
+		create_avatar(room)
 	var camera_anchor := Vector2(450,192)
 	var zoom_out := button(scene,Rect2(773,344,35,34),"−",func(): change_map_zoom(-.23,camera_anchor))
 	zoom_out.tooltip_text = "دور کردن نما"
@@ -532,7 +562,7 @@ func go_home(placed_item: int = -1) -> void:
 	map_tools.assign([zoom_out,zoom_in,overview])
 	apply_map_view()
 	var count := 0
-	for i: int in ROOM_ITEMS[room]:
+	for i: int in room_items(room):
 		if owns(i):
 			count += 1
 	var room_status := fa(count) + " از ۵ وسیله" if progress.fixed.has(room) else ("در انتظار تعمیر" if cleared(room) else "وسایل کهنه")
@@ -612,10 +642,40 @@ func add_wear(parent: Control, zone: int) -> void:
 		crack.points = PackedVector2Array([origin, origin + Vector2(10, -5), origin + Vector2(19, -3), origin + Vector2(33, -10)])
 		parent.add_child(crack)
 
+func decorate_annex(room: int, placed_item: int) -> void:
+	if not progress.fixed.has(room):
+		var wear := Control.new()
+		map_world.add_child(wear)
+		wear_layers[room] = wear
+		draw_cracks(wear)
+	if not cleared(room):
+		old_layers[room] = picture(map_world, Rect2(393, 183, 118, 100), "old-%d.webp" % ((room-3)%4))
+	for slot in 5:
+		var index: int = room_items(room)[slot]
+		if not owns(index):
+			continue
+		var point: Vector2 = ANNEX_SPOTS[slot]
+		var prop := picture(map_world, Rect2(point - Vector2(51, 91), Vector2(102, 91)), prop_texture(index))
+		if int(progress.items[index]) == 1:
+			apply_hue(prop, float(content.projects[index].hue))
+		if index == placed_item:
+			place_new_item(prop, point)
+
+func room_directory() -> void:
+	if travelling:
+		return
+	var card := show_dialog("بخش‌های عمارت", "", "", Callable(), Callable(), 403, 556)
+	for room in ROOMS.size():
+		var marker := "  ·  ✓" if next_item(room) < 0 else ("  ·  ◇" if not room_unlocked(room) else "")
+		var point := Vector2(20 + (1-room%2)*260, 62 + (room/2)*63)
+		button(card, Rect2(point, Vector2(250, 51)), ROOMS[room]+marker, func():
+			close_dialog(false)
+			pick_room(room), room == current_room())
+
 func create_avatar(room: int) -> void:
 	avatar = Control.new()
 	avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(avatar, map_world, Rect2(ROOM_FEET[room], Vector2(1,1)))
+	place(avatar, map_world, Rect2(room_feet(room), Vector2(1,1)))
 	var shade := panel(avatar, Rect2(-20, -5, 40, 10), Color("#241f1b66"), Color.TRANSPARENT, 8)
 	shade.z_index = 1
 	avatar_body = SainaAvatar.new()
@@ -666,8 +726,8 @@ func quest_book() -> void:
 	button(card, Rect2(19, 84, 334, 39), str(renovation.cleanup.name)+("  ·  ✓" if cleared(room) else ""), func(): cleanup_room(room), not cleared(room))
 	var repair := button(card, Rect2(19, 128, 334, 39), str(renovation.name)+("  ·  ✓" if progress.fixed.has(room) else ""), func(): repair_room(room), cleared(room) and not progress.fixed.has(room))
 	repair.disabled = not cleared(room)
-	for row: int in ROOM_ITEMS[room].size():
-		var index: int = ROOM_ITEMS[room][row]
+	for row: int in room_items(room).size():
+		var index: int = room_items(room)[row]
 		var item: Dictionary = content.projects[index]
 		var state := "✓" if owns(index) else fa(int(item.cost))+" سکه"
 		var item_button := button(card, Rect2(19, 172+row*44, 334, 38), str(item.name)+"  ·  "+state, func(): shop_item(index))
@@ -693,7 +753,7 @@ func pick_room(room: int) -> void:
 	var origin := current_room()
 	if origin == room:
 		return
-	if not rapid:
+	if not rapid and origin < 3 and room < 3:
 		restore_overview()
 		travelling = true
 		await walk_avatar(path_between(origin, room))
@@ -785,10 +845,12 @@ func story_page(page: int) -> void:
 		go_home()
 	var chapter: Dictionary = content.chapters[current_room()]
 	var last: bool = page == chapter.lines.size() - 1
+	var speakers: Array = chapter.get("speakers", [])
+	var speaker: String = speakers[page] if page < speakers.size() else "ساینا"
 	show_scene_line(str(chapter.title), str(chapter.lines[page]), "بازگشت به عمارت" if last else "ادامهٔ داستان",
-		func(): close_dialog() if last else story_page(page+1))
+		func(): close_dialog() if last else story_page(page+1), speaker)
 
-func show_scene_line(heading: String, body: String, action_text: String, action: Callable) -> void:
+func show_scene_line(heading: String, body: String, action_text: String, action: Callable, speaker: String = "ساینا") -> void:
 	close_dialog(false)
 	overlay = Control.new()
 	overlay.z_index = 10
@@ -797,15 +859,16 @@ func show_scene_line(heading: String, body: String, action_text: String, action:
 	layout_screen()
 	view.process_mode = Node.PROCESS_MODE_DISABLED
 	if is_instance_valid(map_world):
-		var focus: Vector2 = ROOM_FEET[current_room()]
+		var focus: Vector2 = room_feet(current_room())
 		var offset := bounded_map_pan((Vector2(450,215)-focus)*.16-focus*.09,1.09)
 		var camera := map_world.create_tween().set_parallel(true)
 		camera.tween_property(map_world, "scale", Vector2(1.09,1.09), .45)
 		camera.tween_property(map_world, "position", offset, .45)
 		after_close = reset_camera
-	picture(overlay, Rect2(682, 142, 186, 239), "saina.webp")
+	if speaker == "ساینا":
+		picture(overlay, Rect2(682, 142, 186, 239), "saina.webp")
 	var dialogue := panel(overlay, Rect2(30, 353, 840, 135), Color("#fff3dc"), Color("#ba9657"), 17)
-	var title := label(dialogue, Rect2(50, 8, 737, 28), "ساینا  ·  " + heading, 17, Color("#775017"))
+	var title := label(dialogue, Rect2(50, 8, 737, 28), speaker + "  ·  " + heading, 17, Color("#775017"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var line := wrap_label(dialogue, Rect2(50, 32, 737, 49), body, 17, Color("#20382f"))
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -874,8 +937,8 @@ func shop() -> void:
 	var repair_text: String = renovation.name + "  ·  " + ("انجام شد" if progress.fixed.has(room) else fa(int(renovation.cost)) + " سکه")
 	var task := func(): repair_room(room) if cleared(room) else cleanup_room(room)
 	button(card, Rect2(15, 95, 342, 49), repair_text if cleared(room) else str(renovation.cleanup.name), task, not progress.fixed.has(room))
-	for i: int in ROOM_ITEMS[room].size():
-		var index: int = ROOM_ITEMS[room][i]
+	for i: int in room_items(room).size():
+		var index: int = room_items(room)[i]
 		var project: Dictionary = content.projects[index]
 		var row := 151 + i * 58
 		var item_button := button(card, Rect2(15, row, 342, 52), "", func(): shop_item(index))
@@ -924,6 +987,7 @@ func perform_room_work(room: int, repair: bool) -> void:
 			return
 		progress.coins -= int(task.cost)
 		progress.fixed[room] = true
+		play_audio("work")
 	else:
 		if cleared(room):
 			return
@@ -934,7 +998,7 @@ func perform_room_work(room: int, repair: bool) -> void:
 	travelling = true
 	var layer: Control = wear_layers.get(room) if repair else old_layers.get(room)
 	if not rapid and DisplayServer.get_name() != "headless" and is_instance_valid(layer):
-		var spot: Vector2 = ROOM_FEET[room]
+		var spot := room_feet(room)
 		sparkles(map_world,spot-Vector2(12,18),15,52)
 		var motion := layer.create_tween().set_parallel(true)
 		motion.tween_property(layer,"modulate:a",.0,.48)
@@ -974,6 +1038,8 @@ func shop_item(index: int, style: int = -1, with_story: bool = true) -> void:
 		if not bought:
 			progress.coins -= price
 		progress.items[index] = choice
+		if not bought:
+			play_audio("work")
 		save_progress()
 		go_home(index)
 		if bought:
@@ -1036,6 +1102,10 @@ func level_map(page: int = -1) -> void:
 func enter_stage(index: int, starter: int = 0, resume: bool = true) -> void:
 	if loading:
 		return
+	sync_rewards()
+	if not test_mode and int(progress.events.lives) <= 0 and not (resume and checkpoint.get("level", -1) == index):
+		show_dialog("جان‌ها تمام شد", "زمان تا جان بعدی " + fa(minutes_to_life()) + " دقیقه", "بازگشت به عمارت", go_home)
+		return
 	if rapid:
 		start_level(index, starter, resume)
 		return
@@ -1066,6 +1136,7 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	hammer = 1
 	tools_left = {"row":1, "column":1, "swap":1}
 	extra_used = false
+	life_charged = false
 	tool_mode = ""
 	idle_time = 0.0
 	if resume and restore_checkpoint(index, level):
@@ -1165,15 +1236,93 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 		show_hint()
 		message("دو مهرهٔ روشن را جابه‌جا کن تا مهره‌های هم‌شکل جور شوند.")
 
+func sync_rewards() -> void:
+	Rewards.synchronize(progress.events, int(Time.get_unix_time_from_system()), Time.get_date_string_from_system())
+
+func minutes_to_life() -> int:
+	var elapsed := int(Time.get_unix_time_from_system()) - int(progress.events.life_clock)
+	return ceili(maxi(0, Rewards.REFILL_SECONDS - elapsed)/60.0)
+
+func reward_menu() -> void:
+	sync_rewards()
+	save_progress()
+	var state: Dictionary = progress.events
+	var card := show_dialog("جوایز و دستاوردها", "", "", Callable(), Callable(), 440)
+	label(card, Rect2(20, 54, 332, 33), "جان "+fa(state.lives)+" از ۵  ·  سکه "+fa(progress.coins), 15)
+	if state.lives < Rewards.MAX_LIVES:
+		label(card, Rect2(20, 85, 332, 26), "جان بعدی تا "+fa(minutes_to_life())+" دقیقه", 13)
+	var daily := button(card, Rect2(24, 117, 324, 44), "هدیهٔ امروز · ۵۰ سکه", func(): claim_reward("daily"))
+	daily.disabled = state.daily
+	var mission := button(card, Rect2(24, 170, 324, 44), "مأموریت · سه برد ("+fa(mini(state.wins,3))+" از ۳)", func(): claim_reward("mission"))
+	mission.disabled = state.mission or state.wins < Rewards.DAILY_WINS
+	var chest := button(card, Rect2(24, 223, 324, 44), "صندوق · ۱۲۰ سکه و یک ابزار", func(): claim_reward("chest"), true)
+	chest.disabled = not state.daily or not state.mission or state.chest
+	var stock := button(card, Rect2(24, 276, 324, 44), "خرید بستهٔ ابزار · ۷۵ سکه", buy_tool_pack)
+	stock.disabled = int(progress.coins) < Rewards.TOOL_PRICE
+	label(card, Rect2(24, 324, 324, 30), "بستهٔ ابزار در انبار "+fa(int(state.get("stock",0))), 14)
+	var achievements: Array[String] = []
+	if int(progress.level) >= 1:
+		achievements.append("اولین پیروزی")
+	if int(progress.level) >= 50:
+		achievements.append("پنجاه مرحله")
+	if next_item(9) < 0:
+		achievements.append("بازگشایی باغ")
+	wrap_label(card, Rect2(24, 360, 324, 56), "همهٔ افتخارات هنوز باز نشده‌اند" if achievements.is_empty() else "  ·  ".join(achievements), 14)
+
+func claim_reward(kind: String) -> void:
+	sync_rewards()
+	progress.coins += Rewards.claim(progress.events, kind)
+	save_progress()
+	update_wallet()
+	reward_menu()
+
+func buy_tool_pack() -> void:
+	if int(progress.coins) < Rewards.TOOL_PRICE:
+		return
+	progress.coins -= Rewards.TOOL_PRICE
+	progress.events.stock = int(progress.events.get("stock",0)) + 1
+	save_progress()
+	update_wallet()
+	reward_menu()
+
+func use_tool_pack() -> void:
+	var stock := int(progress.events.get("stock",0))
+	if screen != "board" or busy or done or stock <= 0:
+		return
+	progress.events.stock = stock - 1
+	for key in tools_left:
+		tools_left[key] += 1
+	save_checkpoint()
+	show_tools()
+
+func play_audio(kind: String) -> void:
+	if is_instance_valid(audio):
+		audio.cue(kind, progress.options)
+
+func audio_menu() -> void:
+	var card := show_dialog("تنظیمات صدا", "", "", Callable(), Callable(), 276)
+	for i in 3:
+		var key: String = ["music", "sound", "haptic"][i]
+		var caption: String = ["موسیقی", "افکت صوتی", "لرزش گوشی"][i]
+		var enabled: bool = progress.options.get(key, true)
+		button(card, Rect2(28, 64+i*59, 316, 48), caption+"  ·  "+("روشن" if enabled else "خاموش"), func():
+			progress.options[key] = not enabled
+			if is_instance_valid(audio):
+				audio.settings(progress.options)
+			save_progress()
+			audio_menu(), enabled)
+
 func show_tools() -> void:
 	if busy or done:
 		return
-	var card := show_dialog("ابزارهای کمکی", "", "راهنمای قدرتی‌ها", show_power_guide, Callable(), 340)
+	var card := show_dialog("ابزارهای کمکی", "", "راهنمای قدرتی‌ها", show_power_guide, Callable(), 405)
 	for i in 3:
 		var key: String = ["row","column","swap"][i]
 		var title: String = ["حذف یک سطر","حذف یک ستون","جابه‌جایی آزاد"][i]
 		var option := button(card, Rect2(35,65+i*58,302,47), title+"  ·  "+fa(tools_left[key]), func(): select_tool(key))
 		option.disabled = tools_left[key] <= 0
+	var pack := button(card, Rect2(35, 241, 302, 47), "استفاده از بستهٔ ابزار", use_tool_pack)
+	pack.disabled = int(progress.events.get("stock",0)) <= 0
 
 func select_tool(key: String) -> void:
 	close_dialog(false)
@@ -1404,6 +1553,7 @@ func resolve(step: Dictionary) -> void:
 		score += removed.size() * 10 * round
 		render_board()
 		if not rapid:
+			play_audio("power" if removed.keys().any(func(cell): return board.specials[cell] > 0) else "match")
 			var impact_delay := play_boosters(removed, step.kite_destinations)
 			if round > 1 and not removed.is_empty():
 				palace_flash("combo", tile_center(int(removed.keys()[0])), GOLD, 42.0 + minf(round, 5)*7.0, .38)
@@ -1425,6 +1575,7 @@ func resolve(step: Dictionary) -> void:
 		var falls: Dictionary = board.collapse(removed)
 		render_board()
 		if not rapid and not falls.is_empty():
+			play_audio("fall")
 			var fall := create_tween().set_parallel(true)
 			for index: int in falls:
 				var distance: int = falls[index].rows
@@ -1462,6 +1613,10 @@ func resolve(step: Dictionary) -> void:
 	if won:
 		complete_stage()
 	elif moves <= 0:
+		if not life_charged:
+			sync_rewards()
+			Rewards.lose_life(progress.events, int(Time.get_unix_time_from_system()))
+			life_charged = true
 		checkpoint.clear()
 		save_progress()
 		done = true
@@ -1478,14 +1633,20 @@ func resolve(step: Dictionary) -> void:
 		message("«" + POWER_NAMES[crafted] + "» ساختی. آن را جابه‌جا کن تا فعال شود." if crafted else
 			("ترکیب زنجیره‌ای × " + fa(round) if round > 1 else "روی هدف‌های باقی‌مانده تمرکز کن."))
 
+func leave_failed(retry: bool) -> void:
+	if retry:
+		enter_stage(active_level, 0, false)
+	else:
+		go_home()
+
 func show_out_of_moves() -> void:
 	var can_buy := not extra_used and int(progress.coins) >= EXTRA_COST
-	var card := show_dialog("حرکت‌ها تمام شد", "", "تلاش دوباره", func(): enter_stage(active_level, 0, false), go_home, 325)
+	var card := show_dialog("حرکت‌ها تمام شد", "", "تلاش دوباره", func(): leave_failed(true), func(): leave_failed(false), 325)
 	label(card, Rect2(16, 58, 340, 36), "مرحلهٔ "+fa(active_level+1)+"  ·  امتیاز "+fa(score), 17)
 	label(card, Rect2(16, 94, 340, 36), "موجودی "+fa(int(progress.coins))+" سکه", 15)
 	var buy := button(card, Rect2(28, 140, 316, 51), "۵ حرکت اضافه · "+fa(EXTRA_COST)+" سکه", buy_extra_moves, true)
 	buy.disabled = not can_buy
-	button(card, Rect2(28, 200, 316, 42), "بازگشت به عمارت", go_home)
+	button(card, Rect2(28, 200, 316, 42), "بازگشت به عمارت", func(): leave_failed(false))
 
 func buy_extra_moves() -> void:
 	if not done or moves > 0 or extra_used or int(progress.coins) < EXTRA_COST:
@@ -1528,6 +1689,9 @@ func toss_to_goal(kind: int,index: int, delay: float = 0.0) -> void:
 func complete_stage() -> void:
 	done = true
 	checkpoint.clear()
+	sync_rewards()
+	progress.events.wins = int(progress.events.wins) + 1
+	play_audio("win")
 	var first := active_level == int(progress.level)
 	if first:
 		progress.level += 1

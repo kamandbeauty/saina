@@ -1,0 +1,73 @@
+extends Node
+
+const RATE = 16000
+const NOTES = [0, 2, 3, 5, 7, 8, 11, 12]
+const MOTIF = [0, 2, 3, 4, 3, 2, 1, 0, 2, 4, 5, 4, 3, 2, 1, 0]
+const EFFECTS = {"match":[440.0,.10], "fall":[208.0,.07], "power":[92.0,.25], "work":[523.0,.23], "win":[659.0,.28]}
+
+var music := AudioStreamPlayer.new()
+var effects := AudioStreamPlayer.new()
+var bank := {}
+
+func _ready() -> void:
+	add_child(music)
+	add_child(effects)
+	music.volume_db = -20
+	effects.volume_db = -12
+	effects.max_polyphony = 4
+
+func settings(options: Dictionary) -> void:
+	if options.get("music", true):
+		if music.stream == null:
+			music.stream = compose()
+		if not music.playing:
+			music.play()
+	else:
+		music.stop()
+
+func cue(kind: String, options: Dictionary) -> void:
+	if options.get("sound", true) and EFFECTS.has(kind):
+		if not bank.has(kind):
+			var tone: Array = EFFECTS[kind]
+			bank[kind] = pluck(tone[0], tone[1], kind == "power")
+		effects.stream = bank[kind]
+		effects.play()
+	if kind in ["power","win"] and options.get("haptic", true) and OS.has_feature("mobile"):
+		Input.vibrate_handheld(35 if kind == "power" else 60)
+
+func pcm(data: PackedByteArray, loop: bool = false) -> AudioStreamWAV:
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = data
+	if loop:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_end = data.size() / 2
+	return stream
+
+func pluck(frequency: float, length: float, low: bool) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(int(length * RATE) * 2)
+	for i in data.size() / 2:
+		var t := float(i) / RATE
+		var decay := sin(PI * minf(1, t / .012) * .5) * pow(1.0 - t / length, 2)
+		var phase := TAU * frequency * t
+		var value := sin(phase) + .32 * sin(phase * (1.51 if low else 2.01))
+		data.encode_s16(i*2, int(value * decay * 16000))
+	return pcm(data)
+
+func compose() -> AudioStreamWAV:
+	var data := PackedByteArray()
+	var beat := RATE / 2
+	data.resize(MOTIF.size() * beat * 2)
+	for i in data.size() / 2:
+		var note := i / beat
+		var t := float(i % beat) / RATE
+		var semitone: int = NOTES[MOTIF[note]]
+		var pitch := 261.63 * pow(2.0, semitone / 12.0)
+		var phase := TAU * pitch * t
+		var envelope := minf(1.0, t * 90.0) * pow(1.0 - t * 2.0, 2)
+		var sample := sin(phase) + .30 * sin(phase * 2.003) + .18 * sin(phase * 3.01)
+		var drone := sin(TAU * 130.815 * float(i) / RATE) * sin(PI * float(i) / (data.size()/2.0))
+		data.encode_s16(i*2, int(sample * envelope * 8500 + drone * 1500))
+	return pcm(data, true)

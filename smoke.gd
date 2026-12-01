@@ -30,7 +30,7 @@ func run() -> void:
 	root.add_child(game)
 	await process_frame
 	require_that(game.content.levels.size() == 150, "150 stages")
-	require_that(game.content.projects.size()==15, "five props per room")
+	require_that(game.content.projects.size()==50, "five props per room")
 	require_that(is_instance_valid(game.avatar_body.animation) and game.avatar_body.animation.has_animation("Walk"), "native 3D walk animation")
 	require_that(game.old_layers.size()==3 and game.wear_layers.size()==3, "old props and light wear are present at start")
 	require_that(not game.room_unlocked(1) and not game.room_unlocked(2), "later rooms start locked")
