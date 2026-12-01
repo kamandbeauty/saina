@@ -1,6 +1,7 @@
 extends Control
 
 const MODEL = preload("res://assets/saina-3d.glb")
+const CAMERA_YAW = PI / 4.0
 const VIEW_SIZE = Vector2i(320, 320)
 var body: Node3D
 var animation: AnimationPlayer
@@ -46,7 +47,7 @@ func _ready() -> void:
 	stage.add_child(rim)
 	body = MODEL.instantiate()
 	stage.add_child(body)
-	body.rotation.y = heading
+	body.rotation.y = heading + CAMERA_YAW
 	animation = body.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if is_instance_valid(animation):
 		for name in [&"Walk",&"Idle"]:
@@ -57,8 +58,10 @@ func _ready() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 2.20
 	stage.add_child(camera)
-	camera.position = Vector3(0,2.52,3.8)
-	camera.look_at(Vector3(0,.87,0),Vector3.UP)
+	var focus := Vector3(0, .87, 0)
+	# Equal world-axis components give a 45° azimuth and 35.264° elevation.
+	camera.position = focus + Vector3(3.1, 3.1, 3.1)
+	camera.look_at(focus, Vector3.UP)
 	camera.current = true
 	var viewport_image := TextureRect.new()
 	viewport_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -72,7 +75,7 @@ func face(angle: float, snap: bool = false) -> void:
 	if snap:
 		heading = angle
 		if is_instance_valid(body):
-			body.rotation.y = angle
+			body.rotation.y = angle + CAMERA_YAW
 
 func travel(active: bool, velocity: Vector2 = Vector2.ZERO) -> void:
 	if velocity.length_squared() > .001:
@@ -88,7 +91,7 @@ func travel(active: bool, velocity: Vector2 = Vector2.ZERO) -> void:
 func _process(delta: float) -> void:
 	if is_instance_valid(body):
 		heading = lerp_angle(heading, target_heading, 1.0-exp(-delta*11.0))
-		body.rotation.y = heading
+		body.rotation.y = heading + CAMERA_YAW
 
 
 	if is_instance_valid(animation):

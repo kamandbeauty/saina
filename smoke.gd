@@ -34,16 +34,17 @@ func run() -> void:
 	require_that(is_instance_valid(game.avatar_body.animation) and game.avatar_body.animation.has_animation("Walk"), "native 3D walk animation")
 	require_that(game.old_layers.size()==3 and game.wear_layers.size()==3, "old props and light wear are present at start")
 	require_that(not game.room_unlocked(1) and not game.room_unlocked(2), "later rooms start locked")
-	game.change_map_zoom(.46,Vector2(450,192))
-	require_that(is_equal_approx(game.map_zoom,1.46) and not game.map_pan.is_zero_approx(), "zoom tracks its anchor")
-	game.handle_map_input(make_mouse_button(Vector2(35,75),true))
-	var move_camera := InputEventMouseMotion.new()
-	move_camera.relative = Vector2(-32,15)
-	game.handle_map_input(move_camera)
-	require_that(game.map_pan==game.bounded_map_pan(game.map_pan,game.map_zoom), "drag stays within mansion bounds")
-	game.handle_map_input(make_mouse_button(Vector2(35,75),false))
+	var center := Vector2(450,195)
+	require_that((game.map_world.position + game.avatar_center_in_map() * game.map_world.scale).is_equal_approx(center), "initial camera centers Saina")
+	game.change_map_zoom(.24)
+	require_that(is_equal_approx(game.map_zoom,1.24), "centered camera zoom")
+	var origin: Vector2 = game.avatar.position
+	for point in [Vector2(207,317), Vector2(300,241), Vector2(736,215)]:
+		game.place_walking_avatar(point)
+		require_that((game.map_world.position + game.avatar_center_in_map() * game.map_world.scale).is_equal_approx(center), "camera follows moving Saina")
+	game.place_walking_avatar(origin)
 	game.restore_overview()
-	require_that(game.map_zoom==1.0 and game.map_pan.is_zero_approx(), "overview resets camera")
+	require_that(is_equal_approx(game.map_zoom,1.0), "zoom reset keeps follow mode")
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(OS.get_cmdline_user_args()[1] + "/inherited-preview.png")

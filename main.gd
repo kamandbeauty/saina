@@ -97,7 +97,6 @@ var map_zoom := 1.0
 var map_pan := Vector2.ZERO
 var map_tags: Array[Button] = []
 var map_tools: Array[Button] = []
-var map_dragging := false
 var avatar: Control
 var avatar_body: SainaAvatar
 var avatar_yaw := .38
@@ -462,7 +461,7 @@ func stage_chapter(index: int) -> int:
 func room_texture(room: int) -> String:
 	if room >= 3:
 		return "annex-%d.webp" % room
-	return "courtyard.jpg" if room == 0 else "room-%d.webp" % room
+	return "iso-chapter-%d.webp" % room
 
 func prop_texture(index: int) -> String:
 	return "prop-%d.webp" % int(content.projects[index].get("art", index))
@@ -505,7 +504,6 @@ func go_home(placed_item: int = -1) -> void:
 	picture(map_world, Rect2(0, -22, WIDTH, 445), room_texture(room) if room >= 3 else "mansion-map.jpg", true)
 	map_tags.clear()
 	map_tools.clear()
-	map_dragging = false
 	old_layers.clear()
 	wear_layers.clear()
 	if room < 3:
@@ -552,13 +550,12 @@ func go_home(placed_item: int = -1) -> void:
 	else:
 		decorate_annex(room, placed_item)
 		create_avatar(room)
-	var camera_anchor := Vector2(450,192)
-	var zoom_out := button(scene,Rect2(773,344,35,34),"−",func(): change_map_zoom(-.23,camera_anchor))
+	var zoom_out := button(scene,Rect2(773,344,35,34),"−",func(): change_map_zoom(-.10))
 	zoom_out.tooltip_text = "دور کردن نما"
-	var zoom_in := button(scene,Rect2(812,344,35,34),"+",func(): change_map_zoom(.23,camera_anchor))
+	var zoom_in := button(scene,Rect2(812,344,35,34),"+",func(): change_map_zoom(.10))
 	zoom_in.tooltip_text = "نزدیک کردن نما"
 	var overview := button(scene,Rect2(851,344,35,34),"⌂",restore_overview)
-	overview.tooltip_text = "نمای کامل عمارت"
+	overview.tooltip_text = "بازنشانی بزرگ‌نمایی"
 	map_tools.assign([zoom_out,zoom_in,overview])
 	apply_map_view()
 	var count := 0
@@ -580,31 +577,36 @@ func go_home(placed_item: int = -1) -> void:
 	menu_icon(button(view, Rect2(648, 449, 235, 43), start_text, func(): stage_brief(resume_index if resume_index >= 0 and resume_index < content.levels.size() else next_level()), true), "play")
 	header()
 
-func bounded_map_pan(offset: Vector2, zoom: float) -> Vector2:
-	return Vector2(clampf(offset.x,WIDTH*(1.0-zoom),0.0),clampf(offset.y,390.0-423.0*zoom,22.0*zoom))
+func avatar_center_in_map() -> Vector2:
+	return avatar.position + avatar_body.position + avatar_body.size * .5
 
 func apply_map_view() -> void:
-	if not is_instance_valid(map_world):
+	if not is_instance_valid(map_world) or not is_instance_valid(avatar_body):
 		return
-	map_world.pivot_offset = Vector2.ZERO
-	map_world.scale = Vector2.ONE*map_zoom
+	var center := Vector2(WIDTH * .5, 195.0)
+	var focus := avatar_center_in_map()
+	# Keep the visible rectangle inside the background while preserving center lock.
+	var minimum := maxf(center.x / maxf(1, focus.x), center.x / maxf(1, WIDTH-focus.x))
+	minimum = maxf(minimum, center.y / maxf(1, focus.y+22.0))
+	minimum = maxf(minimum, center.y / maxf(1, 423.0-focus.y))
+	var zoom := minimum * map_zoom
+	map_pan = center - focus * zoom
+	map_world.scale = Vector2.ONE * zoom
 	map_world.position = map_pan
-	if map_tools.size()==3:
-		map_tools[0].disabled = map_zoom<=1.001
-		map_tools[1].disabled = map_zoom>=1.69
+	avatar_body.pivot_offset = avatar_body.size * .5
+	avatar_body.scale = Vector2.ONE * 1.28 / zoom
+	if map_tools.size() == 3:
+		map_tools[0].disabled = map_zoom <= 1.001
+		map_tools[1].disabled = map_zoom >= 1.349
 
-func change_map_zoom(amount: float,anchor: Vector2) -> void:
+func change_map_zoom(amount: float) -> void:
 	if travelling or is_instance_valid(overlay):
 		return
-	var zoom := clampf(map_zoom+amount,1.0,1.7)
-	var keep := anchor-(anchor-map_pan)*(zoom/map_zoom)
-	map_pan = bounded_map_pan(keep,zoom)
-	map_zoom = zoom
+	map_zoom = clampf(map_zoom + amount, 1.0, 1.35)
 	apply_map_view()
 
 func restore_overview() -> void:
 	map_zoom = 1.0
-	map_pan = Vector2.ZERO
 	apply_map_view()
 
 func shade_room(zone: int) -> void:
@@ -696,6 +698,10 @@ func path_between(origin: int, destination: int) -> Array[Vector2]:
 			route.append(ROOM_FEET[zone])
 	return route
 
+func place_walking_avatar(point: Vector2) -> void:
+	avatar.position = point
+	apply_map_view()
+
 func walk_avatar(route: Array[Vector2]) -> void:
 	for segment in route.size():
 		var point := route[segment]
@@ -708,7 +714,7 @@ func walk_avatar(route: Array[Vector2]) -> void:
 		var time := ground_distance/69.0
 		avatar_body.travel(true,delta/time)
 		var movement := avatar.create_tween()
-		var stride := movement.tween_property(avatar, "position", point, time)
+		var stride := movement.tween_method(place_walking_avatar, avatar.position, point, time)
 		if segment == 0 or segment == route.size()-1:
 			stride.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		await movement.finished
@@ -754,13 +760,19 @@ func pick_room(room: int) -> void:
 	if origin == room:
 		return
 	if not rapid and origin < 3 and room < 3:
-		restore_overview()
 		travelling = true
 		await walk_avatar(path_between(origin, room))
 		travelling = false
 	progress.room = room
 	save_progress()
 	go_home()
+	if not rapid and (origin >= 3 or room >= 3):
+		travelling = true
+		var destination := room_feet(room)
+		place_walking_avatar(destination - Vector2(42, -12))
+		var arrival: Array[Vector2] = [destination]
+		await walk_avatar(arrival)
+		travelling = false
 	if not progress.visited.has(room):
 		begin_intro()
 
@@ -858,13 +870,6 @@ func show_scene_line(heading: String, body: String, action_text: String, action:
 	place(overlay, self, Rect2(0, 0, WIDTH, HEIGHT))
 	layout_screen()
 	view.process_mode = Node.PROCESS_MODE_DISABLED
-	if is_instance_valid(map_world):
-		var focus: Vector2 = room_feet(current_room())
-		var offset := bounded_map_pan((Vector2(450,215)-focus)*.16-focus*.09,1.09)
-		var camera := map_world.create_tween().set_parallel(true)
-		camera.tween_property(map_world, "scale", Vector2(1.09,1.09), .45)
-		camera.tween_property(map_world, "position", offset, .45)
-		after_close = reset_camera
 	if speaker == "ساینا":
 		picture(overlay, Rect2(682, 142, 186, 239), "saina.webp")
 	var dialogue := panel(overlay, Rect2(30, 353, 840, 135), Color("#fff3dc"), Color("#ba9657"), 17)
@@ -874,12 +879,6 @@ func show_scene_line(heading: String, body: String, action_text: String, action:
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	button(dialogue, Rect2(14, 86, 109, 35), "رد کردن", close_dialog)
 	button(dialogue, Rect2(650, 83, 171, 41), action_text, action, true)
-
-func reset_camera() -> void:
-	if is_instance_valid(map_world):
-		var camera := map_world.create_tween().set_parallel(true)
-		camera.tween_property(map_world, "scale", Vector2.ONE*map_zoom, .24)
-		camera.tween_property(map_world, "position", map_pan, .24)
 
 func stage_brief(index: int, starter: int = 0) -> void:
 	if travelling:
@@ -1829,26 +1828,11 @@ func _input(event: InputEvent) -> void:
 				exchange(from, target)
 
 func handle_map_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
+	if event is InputEventMouseButton and event.pressed:
 		var point: Vector2 = event.position - view.position
-		var inside := Rect2(0,55,WIDTH,390).has_point(point)
-		if inside and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-			change_map_zoom(.19 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -.19,point-Vector2(0,55))
+		if Rect2(0,55,WIDTH,390).has_point(point) and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			change_map_zoom(.10 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -.10)
 			get_viewport().set_input_as_handled()
-		elif event.button_index==MOUSE_BUTTON_LEFT:
-			if not event.pressed and map_dragging:
-				map_dragging = false
-				get_viewport().set_input_as_handled()
-			elif inside and event.pressed and map_zoom>1.0 and point.y<397:
-				for tag in map_tags:
-					if tag.get_global_rect().has_point(event.position):
-						return
-				map_dragging = true
-				get_viewport().set_input_as_handled()
-	elif event is InputEventMouseMotion and map_dragging:
-		map_pan = bounded_map_pan(map_pan+event.relative,map_zoom)
-		apply_map_view()
-		get_viewport().set_input_as_handled()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
