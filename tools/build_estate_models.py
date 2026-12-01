@@ -167,3 +167,62 @@ for k in range(16):
     rod('Shade rib',(.38*math.cos(a),.38*math.sin(a),1.28),(.21*math.cos(a),.21*math.sin(a),1.68),.009,gold)
 sphere('Top finial',(0,0,1.71),(.045,.045,.045),gold)
 export('hall_floor_lamp')
+
+# District 3: library, independent architecture and five purchasable assets.
+reset()
+box('Library foundation',(0,0,-.12),(6,5.5,.24),stone)
+for x in range(12):
+    for y in range(11):
+        box('Walnut parquet',(-2.75+x*.5,-2.5+y*.5,.02),(.485,.485,.04),wood,.008)
+for loc,size in [((0,2.68,1.45),(6,.24,2.9)),((-2.88,0,1.45),(.24,5.5,2.9))]:
+    box('Library cutaway wall',loc,size,stone)
+for x in [-2.7,0,2.7]:pillar(x,2.5)
+for z in [.18,.85,2.65]:
+    box('Walnut wall molding',(0,2.51,z),(6,.12,.12),wood)
+    box('Walnut wall molding',(-2.71,0,z),(.12,5.5,.12),wood)
+export('library_architecture')
+reset()
+for x in [-.92,.92]:box('Bookcase side',(x,0,1.1),(.12,.48,2.2),wood)
+box('Bookcase back',(0,.21,1.1),(1.85,.08,2.2),wood)
+for j in range(5):
+    z=.12+j*.49
+    box('Shelf',(0,0,z),(1.85,.48,.08),wood)
+    if j<4:
+        for k in range(13):
+            h=.23+.025*((k*7+j)%7)
+            box('Bound volume',(-.81+k*.13,-.04,z+.04+h/2),(.105,.29,h),[red,navy,cream,wood][(k+j)%4],.008)
+box('Carved crown',(0,0,2.22),(2.02,.58,.13),wood)
+export('library_bookcase')
+reset()
+box('Writing desk top',(0,0,.79),(1.65,.85,.10),wood)
+for x in [-.69,.69]:
+    for y in [-.32,.32]:cyl('Turned desk leg',(x,y,.37),.055,.74,wood,.075)
+for x in [-.51,0,.51]:
+    box('Drawer',(x,-.35,.67),(.46,.20,.17),wood)
+    sphere('Brass drawer pull',(x,-.47,.67),(.045,.025,.025),gold)
+box('Leather writing pad',(0,0,.85),(.65,.42,.015),red)
+export('library_desk')
+reset()
+for x in [-.28,.28]:
+    for y in [-.25,.25]:cyl('Chair leg',(x,y,.23),.045,.46,wood,.06)
+box('Seat',(0,0,.49),(.68,.65,.13),wood)
+box('Upholstery',(0,0,.57),(.60,.57,.10),red,.045)
+for x in [-.28,.28]:rod('Back upright',(x,.27,.5),(x,.32,1.16),.045,wood)
+box('Padded back',(0,.31,.94),(.58,.13,.43),red,.045)
+export('library_chair')
+reset()
+cyl('Round woven rug',(0,0,.018),.93,.036,navy)
+cyl('Ivory center',(0,0,.038),.70,.008,cream)
+for k in range(24):
+    a=k*math.tau/24
+    o=box('Radial woven motif',(.79*math.cos(a),.79*math.sin(a),.042),(.18,.075,.006),red,.001);o.rotation_euler.z=a
+cyl('Central medallion',(0,0,.045),.23,.009,red)
+export('library_round_rug')
+reset()
+cyl('Side table foot',(0,0,.06),.32,.12,wood)
+cyl('Turned pedestal',(0,0,.32),.085,.52,wood,.12)
+cyl('Round tabletop',(0,0,.62),.38,.09,wood)
+cyl('Lamp base',(0,0,.70),.13,.07,gold)
+cyl('Lamp stem',(0,0,.87),.025,.30,gold)
+cyl('Lamp shade',(0,0,1.10),.22,.25,cream,.12)
+export('library_side_table_lamp')
