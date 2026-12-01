@@ -81,6 +81,27 @@ func plinth(p: Vector2) -> void:
 	quad(b,e,e+drop,b+drop,Color("#b69a7c"))
 	draw_line(d,e,Color("#f2d9b6"),2,true)
 	draw_line(b,e,Color("#e2c29c"),2,true)
+# Permanent architectural finishes only; furniture and landscaping remain purchasable.
+const FINISHES := ["#c2a88b","#e6c8a4","#bba18a","#c8a17e","#e1bda7","#c4c9ad","#b5c9c4","#e0c3a0","#a99b8c","#c3ad91","#e3c4b8","#d9c8b3","#b6a48d","#a9aaa5","#bda58c","#cbb394","#bba88b","#d8b28e","#c7b5a0","#b6b9b2","#a7a5a0","#a6aaa9","#d9bd98"]
+func room_finish(room: int, p: Vector2) -> void:
+	if room in [20,21]:
+		for x in range(20,220,40):
+			floor_rect(p+Vector2(x,106),Vector2(20,3),Color("#e9d8b4"))
+		if room==21:
+			for y in [70.0,150.0]:
+				floor_rect(p+Vector2(0,y),Vector2(BAY,3),Color("#696966"))
+	elif room in [0,9,16,19,22]:
+		for edge in [0.0,210.0]:
+			floor_rect(p+Vector2(0,edge),Vector2(BAY,10),Color("#aa9275"))
+	elif room in [3,6,14]:
+		for x in range(25,220,35):
+			rosette(p+Vector2(x,25),7,Color("#498c94"),Color("#e4c28b"))
+	elif room in [8,12,13,15]:
+		for x in range(20,220,40):
+			draw_line(project(p+Vector2(x,15)),project(p+Vector2(x,205)),Color("#988675"),1,true)
+	else:
+		for corner in [Vector2(25,25),Vector2(215,25),Vector2(25,195),Vector2(215,195)]:
+			rosette(p+corner,9,Color("#527f89"),Color("#d6aa73"))
 func window_panel(a: Vector2,b: Vector2) -> void:
 	var p := project(a)
 	var q := project(b)
@@ -133,7 +154,7 @@ func _draw() -> void:
 		plinth(p)
 		for x in 12:
 			for y in 11:
-				var tint := Color("#bca88c") if outdoor else Color("#e4c4a4")
+				var tint := Color(FINISHES[room])
 				var variation := float((x*13+y*7+room*3)%11)/180.0
 				tint = tint.lightened(variation)
 				if (x+y)%2==1:
@@ -143,6 +164,7 @@ func _draw() -> void:
 					var tile := p+Vector2(x*20,y*20)
 					draw_line(project(tile),project(tile+Vector2(20,0)),Color("#c5a587"),.7,true)
 					draw_line(project(tile),project(tile+Vector2(0,20)),Color("#c5a587"),.7,true)
+		room_finish(room,p)
 		if not outdoor:
 			floor_border(p)
 			if room in [1,6,7,18]:
