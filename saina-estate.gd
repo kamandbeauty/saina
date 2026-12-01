@@ -19,6 +19,8 @@ static func route(a: int,b: int) -> Array[Vector2]:
 	var x := doorway(a)
 	var y := doorway(b)
 	var lane := -50.0
+	if a == b:
+		return [feet(b)]
 	return [project(x),project(x+Vector2(0,50)),project(Vector2(lane,x.y+50)),project(Vector2(lane,y.y+50)),project(y+Vector2(0,50)),project(y),feet(b)]
 func quad(a: Vector2,b: Vector2,c: Vector2,d: Vector2,color: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([a,b,c,d]),color)
@@ -67,6 +69,7 @@ func arch(a: Vector2,b: Vector2) -> void:
 	points.append(q)
 	draw_polyline(points,Color("#b78c66"),12,true)
 	draw_polyline(points,Color("#f1d4ae"),7,true)
+var locked_rooms: Array[int] = []
 func _draw() -> void:
 	floor_rect(Vector2(-100,-100),Vector2(1800,2100),Color("#b4a58c"))
 	# Continuous paved access lanes between every row and along the west edge.
@@ -81,7 +84,7 @@ func _draw() -> void:
 			draw_line(project(Vector2(-80,y+edge)),project(Vector2(1680,y+edge)),Color("#eee0c8"),3,true)
 	for room in CELLS.size():
 		var p := base(room)
-		var outdoor := room in OUTSIDE
+		var outdoor: bool = room in OUTSIDE
 		for x in 12:
 			for y in 11:
 				var tint := Color("#bca88c") if outdoor else Color("#e4c4a4")
@@ -96,7 +99,7 @@ func _draw() -> void:
 			floor_rect(p+Vector2(12,12),Vector2(216,5),Color("#477d99"))
 			floor_rect(p+Vector2(12,12),Vector2(5,196),Color("#477d99"))
 	# Back-to-front wall ordering; front walls are cut away.
-	var order := range(CELLS.size())
+	var order: Array = range(CELLS.size())
 	order.sort_custom(func(a,b): return base(a).x+base(a).y < base(b).x+base(b).y)
 	for room in order:
 		if room in OUTSIDE:
@@ -113,6 +116,16 @@ func _draw() -> void:
 		wall(p+Vector2(0,DEPTH),p+Vector2(85,DEPTH),18)
 		wall(p+Vector2(155,DEPTH),p+Vector2(BAY,DEPTH),18)
 		arch(p+Vector2(85,DEPTH),p+Vector2(155,DEPTH))
+		if room in locked_rooms:
+			var lift := Vector2(0,-85)
+			var a := project(p)+lift
+			var b := project(p+Vector2(BAY,0))+lift
+			var d := project(p+Vector2(0,DEPTH))+lift
+			var e := project(p+Vector2(BAY,DEPTH))+lift
+			quad(a,b,e,d,Color("#a88e75"))
+			for k in range(1,12):
+				var t := float(k)/12.0
+				draw_line(a.lerp(b,t),d.lerp(e,t),Color("#c5aa8b"),2,true)
 
 static func prop_spots(room: int) -> Array[Vector2]:
 	var layouts := [
