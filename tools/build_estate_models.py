@@ -90,3 +90,80 @@ for p in mesh.polygons:
     p.use_smooth=True
     if p.index//segments in [1,4,7]:p.material_index=1
 export('hall_vase')
+
+# Remaining six independent purchasable props for the first two districts.
+def sphere(n,loc,scale,m):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24,ring_count=12,location=loc)
+    o=bpy.context.object;o.name=n;o.scale=scale;o.data.materials.append(m)
+    for p in o.data.polygons:p.use_smooth=True
+    return o
+def rod(n,a,b,r,m):
+    a,b=Vector(a),Vector(b)
+    o=cyl(n,(a+b)/2,r,(b-a).length,m)
+    o.rotation_euler=(b-a).to_track_quat('Z','Y').to_euler()
+    return o
+leaf=mat('Olive foliage',(.16,.29,.075));petal=mat('Bougainvillea',(.76,.075,.29));soil=mat('Soil',(.13,.07,.035));glass=mat('Amber glass',(.95,.65,.22),.23);red=mat('Crimson wool',(.36,.035,.055));cream=mat('Ivory wool',(.85,.69,.43));navy=mat('Indigo wool',(.025,.12,.19))
+reset()
+cyl('Terracotta planter',(0,0,.24),.26,.48,stone,.39)
+cyl('Soil',(0,0,.48),.35,.025,soil)
+for k in range(24):
+    a=k*2.399963;rad=.24+.035*(k%5);z=.72+.08*(k%7)
+    tip=(rad*math.cos(a),rad*math.sin(a),z)
+    rod('Branch',(0,0,.45),tip,.012,wood)
+    sphere('Leaf',tip,(.11,.055,.025),leaf)
+    for j in range(3):
+        t=a+j*math.tau/3
+        sphere('Flower bract',(tip[0]+.045*math.cos(t),tip[1]+.045*math.sin(t),z+.035),(.06,.035,.018),petal)
+export('courtyard_planter')
+reset()
+cyl('Lantern foot',(0,0,.055),.22,.11,gold)
+cyl('Post',(0,0,.48),.035,.85,gold)
+cyl('Lantern base',(0,0,.95),.18,.09,gold)
+cyl('Amber chamber',(0,0,1.13),.145,.32,glass)
+for k in range(6):
+    a=k*math.tau/6;x=.16*math.cos(a);y=.16*math.sin(a)
+    rod('Metal frame',(x,y,.98),(x,y,1.30),.014,gold)
+cyl('Lantern roof',(0,0,1.37),.22,.16,gold,.045)
+sphere('Finial',(0,0,1.48),(.045,.045,.06),gold)
+export('courtyard_lantern')
+reset()
+cyl('Foot',(0,0,.08),.29,.16,stone)
+cyl('Carved pedestal',(0,0,.43),.12,.62,stone,.09)
+cyl('Bowl',(0,0,.79),.23,.16,stone,.48)
+cyl('Water',(0,0,.88),.40,.025,water)
+bpy.ops.mesh.primitive_torus_add(major_radius=.44,minor_radius=.035,location=(0,0,.89))
+bpy.context.object.data.materials.append(stone)
+export('courtyard_birdbath')
+reset()
+box('Woven carpet',(0,0,.018),(2.3,1.55,.036),red,.012)
+for x in [-1.04,1.04]:box('Border',(x,0,.039),(.12,1.48,.006),navy,.001)
+for y in [-.67,.67]:box('Border',(0,y,.039),(2.1,.12,.006),navy,.001)
+for k in range(16):
+    a=k*math.tau/16
+    o=box('Medallion petal',(.35*math.cos(a),.35*math.sin(a),.042),(.35,.10,.005),cream,.001);o.rotation_euler.z=a
+for k in range(32):
+    x=-1.05+k*.067
+    for y in [-.80,.80]:box('Fringe',(x,y,.014),(.018,.12,.018),cream,.003)
+export('hall_carpet')
+reset()
+for x in [-.85,.85]:
+    for y in [-.26,.26]:cyl('Turned leg',(x,y,.23),.065,.46,wood,.09)
+box('Carved seat',(0,0,.49),(2,.72,.15),wood)
+box('Velvet cushion',(0,0,.60),(1.85,.65,.13),red,.055)
+box('Back rail',(0,.30,.99),(2,.12,.14),wood)
+for k in range(9):
+    x=-.8+k*.2
+    cyl('Back spindle',(x,.30,.80),.035,.40,wood)
+    sphere('Carved rosette',(x,.225,1.0),(.07,.025,.07),gold)
+for x in [-.94,.94]:
+    box('Armrest',(x,0,.83),(.12,.65,.10),wood)
+export('hall_bench')
+reset()
+cyl('Weighted brass base',(0,0,.055),.27,.11,gold)
+cyl('Stem',(0,0,.76),.035,1.4,gold)
+cyl('Fabric shade',(0,0,1.48),.38,.40,cream,.21)
+for k in range(16):
+    a=k*math.tau/16
+    rod('Shade rib',(.38*math.cos(a),.38*math.sin(a),1.28),(.21*math.cos(a),.21*math.sin(a),1.68),.009,gold)
+sphere('Top finial',(0,0,1.71),(.045,.045,.045),gold)
+export('hall_floor_lamp')
