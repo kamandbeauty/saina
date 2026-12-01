@@ -455,7 +455,8 @@ func owns(index: int) -> bool:
 	return progress.items.has(index)
 
 func cleared(room: int) -> bool:
-	return progress.cleared.has(room) or progress.fixed.has(room)
+	return progress.cleared.has(room)
+
 
 func room_items(room: int) -> Array:
 	if room < ROOM_ITEMS.size():
@@ -574,7 +575,12 @@ func go_home(placed_item: int = -1) -> void:
 			var wear := panel(map_world, Rect2(Estate.feet(zone)-Vector2(45,12),Vector2(90,24)),Color("#70513b44"),Color.TRANSPARENT,5)
 			wear_layers[zone] = wear
 		if room_unlocked(zone) and not cleared(zone):
-			old_layers[zone] = picture(map_world,Rect2(Estate.project(p+Vector2(50,45))-Vector2(30,50),Vector2(60,50)),"old-0.webp")
+			var debris := Control.new()
+			debris.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			map_world.add_child(debris)
+			old_layers[zone] = debris
+			for k in (1 if zone%3==0 else 2):
+				picture(debris,Rect2(Estate.project(p+Vector2(50+k*120,45))-Vector2(30,50),Vector2(60,50)),"old-%d.webp" % ((zone+k)%4))
 		var spots := Estate.prop_spots(zone)
 		for slot in room_items(zone).size():
 			var index: int = room_items(zone)[slot]
@@ -842,14 +848,14 @@ func quest_book() -> void:
 	var heading := "%s  ·  %s" % [ROOMS[room], "چیدن وسایل" if progress.fixed.has(room) else "آماده‌سازی فضا"]
 	label(card, Rect2(17, 51, 338, 30), heading, 15, GOLD)
 	button(card, Rect2(19, 84, 334, 39), str(renovation.cleanup.name)+("  ·  ✓" if cleared(room) else ""), func(): cleanup_room(room), not cleared(room))
-	var repair := button(card, Rect2(19, 128, 334, 39), str(renovation.name)+("  ·  ✓" if progress.fixed.has(room) else ""), func(): repair_room(room), cleared(room) and not progress.fixed.has(room))
-	repair.disabled = not cleared(room)
+	var repair := button(card, Rect2(19, 128, 334, 39), str(renovation.name)+("  ·  ✓" if progress.fixed.has(room) else ""), func(): repair_room(room), not progress.fixed.has(room))
+	repair.disabled = progress.fixed.has(room)
 	for row: int in room_items(room).size():
 		var index: int = room_items(room)[row]
 		var item: Dictionary = content.projects[index]
 		var state := "✓" if owns(index) else fa(int(item.cost))+" سکه"
 		var item_button := button(card, Rect2(19, 172+row*44, 334, 38), str(item.name)+"  ·  "+state, func(): shop_item(index))
-		item_button.disabled = not owns(index) and (not progress.fixed.has(room) or next_item(room)!=index)
+		item_button.disabled = not owns(index) and (not progress.fixed.has(room) or not cleared(room) or next_item(room)!=index)
 	button(card, Rect2(100, 400, 172, 39), "داستان ساینا", func(): story_page(0))
 
 func arrive(node: Control) -> void:
@@ -877,6 +883,16 @@ func pick_room(room: int) -> void:
 	save_progress()
 	go_home()
 	if not progress.visited.has(room):
+		var estate = map_world.get_child(0)
+		estate.set_room_light(.20,room)
+		if not rapid:
+			travelling = true
+			var light := estate.create_tween()
+			light.tween_method(func(v): estate.set_room_light(v,room),.20,0.0,.9)
+			await light.finished
+			travelling = false
+		else:
+			estate.set_room_light(0.0,room)
 		begin_intro()
 
 
@@ -889,16 +905,17 @@ func story_task() -> void:
 	if travelling:
 		return
 	var room := current_room()
-	if not cleared(room):
-		cleanup_room(room)
-	elif not progress.fixed.has(room):
+	if not progress.fixed.has(room):
 		repair_room(room)
+	elif not cleared(room):
+		cleanup_room(room)
 	else:
 		var index := next_item(room)
 		if index >= 0:
 			shop_item(index)
 		else:
 			story_page(0)
+
 
 func show_dialog(title: String, body: String, action_text: String = "", action: Callable = Callable(), on_close: Callable = Callable(),
 	height: float = 265.0, width: float = 372.0, closable: bool = true) -> Panel:
@@ -1041,15 +1058,15 @@ func shop() -> void:
 	var card := show_dialog("فروشگاه " + ROOMS[room], "", "", Callable(), Callable(), 453)
 	label(card, Rect2(10, 56, 352, 32), "◈  " + fa(int(progress.coins)) + " سکه", 18, GOLD)
 	var renovation: Dictionary = content.renovations[room]
-	var repair_text: String = renovation.name + "  ·  " + ("انجام شد" if progress.fixed.has(room) else fa(int(renovation.cost)) + " سکه")
-	var task := func(): repair_room(room) if cleared(room) else cleanup_room(room)
-	button(card, Rect2(15, 95, 342, 49), repair_text if cleared(room) else str(renovation.cleanup.name), task, not progress.fixed.has(room))
+	var repair_text: String = renovation.name + "  ·  " + ("انجام شد" if progress.fixed.has(room) else fa(60) + " سکه")
+	var task := func(): story_task()
+	button(card, Rect2(15, 95, 342, 49), repair_text if not progress.fixed.has(room) else ("جمع‌آوری وسایل · ۳۰ سکه" if not cleared(room) else "چیدمان وسایل"), task, true)
 	for i: int in room_items(room).size():
 		var index: int = room_items(room)[i]
 		var project: Dictionary = content.projects[index]
 		var row := 151 + i * 58
 		var item_button := button(card, Rect2(15, row, 342, 52), "", func(): shop_item(index))
-		item_button.disabled = not owns(index) and (not progress.fixed.has(room) or next_item(room)!=index)
+		item_button.disabled = not owns(index) and (not progress.fixed.has(room) or not cleared(room) or next_item(room)!=index)
 		picture(card, Rect2(21, row + 2, 68, 47), prop_texture(index))
 		var name := label(card, Rect2(99, row + 3, 241, 24), project.name, 16)
 		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1060,23 +1077,29 @@ func shop() -> void:
 func cleanup_room(room: int) -> void:
 	if travelling or room != current_room():
 		return
-	var cleanup: Dictionary = content.renovations[room].cleanup
-	if cleared(room):
-		show_scene_line(cleanup.name, cleanup.line, "ادامه", close_dialog)
+	if not progress.fixed.has(room):
+		repair_room(room)
 		return
-	show_scene_line(cleanup.name, cleanup.discover, "بیرون بردن وسایل کهنه", func(): perform_room_work(room, false))
+	if cleared(room):
+		story_task()
+		return
+	var price := 30
+	var affordable := int(progress.coins) >= price
+	show_scene_line("خروج وسایل کهنه","هزینهٔ جمع‌آوری "+fa(price)+" سکه است.","پرداخت و جمع‌آوری" if affordable else "بازی برای کسب سکه",func():
+		if affordable:
+			await perform_room_work(room,false)
+		else:
+			stage_brief(next_level()))
+
 
 func repair_room(room: int) -> void:
 	if travelling or room != current_room():
-		return
-	if not cleared(room):
-		cleanup_room(room)
 		return
 	var project: Dictionary = content.renovations[room]
 	if progress.fixed.has(room):
 		show_dialog(project.name, project.line, "فروشگاه", shop)
 		return
-	var price := int(project.cost)
+	var price := 60
 	var affordable := int(progress.coins) >= price
 	var body := str(project.discover) + (" مصالح " +fa(price)+" سکه می‌شود." if affordable else " برای مصالح "+fa(price-int(progress.coins))+" سکهٔ دیگر لازم دارم.")
 	show_scene_line(project.name, body, "شروع تعمیر" if affordable else "بازی برای کسب سکه", func():
@@ -1088,33 +1111,39 @@ func repair_room(room: int) -> void:
 func perform_room_work(room: int, repair: bool) -> void:
 	if travelling or room != current_room():
 		return
-	var task: Dictionary = content.renovations[room]
+	var price := 60 if repair else 30
+	if int(progress.coins) < price:
+		return
+	if repair and progress.fixed.has(room):
+		return
+	if not repair and (not progress.fixed.has(room) or cleared(room)):
+		return
+	progress.coins -= price
 	if repair:
-		if not cleared(room) or progress.fixed.has(room) or int(progress.coins)<int(task.cost):
-			return
-		progress.coins -= int(task.cost)
 		progress.fixed[room] = true
-		play_audio("work")
 	else:
-		if cleared(room):
-			return
 		progress.cleared[room] = true
-		task = task.cleanup
 	save_progress()
 	close_dialog(false)
 	travelling = true
+	play_audio("work")
 	var layer: Control = wear_layers.get(room) if repair else old_layers.get(room)
 	if not rapid and DisplayServer.get_name() != "headless" and is_instance_valid(layer):
-		var spot := room_feet(room)
-		sparkles(map_world,spot-Vector2(12,18),15,52)
-		var motion := layer.create_tween().set_parallel(true)
-		motion.tween_property(layer,"modulate:a",.0,.48)
-		if not repair:
-			motion.tween_property(layer,"position",Vector2(-19,-24),.48)
-		await motion.finished
+		if repair:
+			sparkles(map_world,room_feet(room),20,65)
+			var motion := layer.create_tween()
+			motion.tween_property(layer,"modulate:a",0.0,.8)
+			await motion.finished
+		else:
+			for prop in layer.get_children():
+				var motion := prop.create_tween().set_parallel(true)
+				motion.tween_property(prop,"position",prop.position+Vector2(-65,35),.55)
+				motion.tween_property(prop,"modulate:a",0.0,.55)
+				await motion.finished
 	go_home()
 	travelling = false
-	show_scene_line("تعمیر انجام شد" if repair else "اتاق خالی شد",task.line,"ادامهٔ داستان",story_task)
+	show_scene_line("تعمیر انجام شد" if repair else "اتاق خالی شد","حالا وسایل کهنه را بیرون می‌بریم." if repair else "وقت چیدن وسایل تازه است.","ادامهٔ داستان",story_task)
+
 
 func shop_item(index: int, style: int = -1, with_story: bool = true) -> void:
 	var project: Dictionary = content.projects[index]
@@ -1122,7 +1151,7 @@ func shop_item(index: int, style: int = -1, with_story: bool = true) -> void:
 	var bought := owns(index)
 	if travelling or room != current_room():
 		return
-	if not bought and not progress.fixed.has(room):
+	if not bought and (not progress.fixed.has(room) or not cleared(room)):
 		story_task()
 		return
 	if not bought and index!=next_item(room):
