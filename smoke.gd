@@ -35,16 +35,54 @@ func run() -> void:
 	require_that(game.old_layers.size()==3 and game.wear_layers.size()==3, "old props and light wear are present at start")
 	require_that(not game.room_unlocked(1) and not game.room_unlocked(2), "later rooms start locked")
 	var center := Vector2(450,195)
-	require_that((game.map_world.position + game.avatar_center_in_map() * game.map_world.scale).is_equal_approx(center), "initial camera centers Saina")
+	require_that(game.map_zoom == 1.0 and game.map_pan == Vector2.ZERO, "initial free overview")
 	game.change_map_zoom(.24)
-	require_that(is_equal_approx(game.map_zoom,1.24), "centered camera zoom")
+	require_that(is_equal_approx(game.map_zoom,1.24), "free camera zoom")
+	var old_pan: Vector2 = game.map_pan
+	game.pan_map(Vector2(22,0))
+	require_that(game.map_pan.x > old_pan.x, "idle drag moves camera")
 	var origin: Vector2 = game.avatar.position
 	for point in [Vector2(207,317), Vector2(300,241), Vector2(736,215)]:
 		game.place_walking_avatar(point)
 		require_that((game.map_world.position + game.avatar_center_in_map() * game.map_world.scale).is_equal_approx(center), "camera follows moving Saina")
 	game.place_walking_avatar(origin)
 	game.restore_overview()
-	require_that(is_equal_approx(game.map_zoom,1.0), "zoom reset keeps follow mode")
+	var first := InputEventScreenTouch.new()
+	first.pressed = true
+	first.index = 0
+	first.position = game.view.position + Vector2(350,218)
+	game.handle_map_input(first)
+	var second := InputEventScreenTouch.new()
+	second.pressed = true
+	second.index = 1
+	second.position = game.view.position + Vector2(550,218)
+	game.handle_map_input(second)
+	var pinch := InputEventScreenDrag.new()
+	pinch.index = 1
+	pinch.position = second.position + Vector2(50,0)
+	game.handle_map_input(pinch)
+	require_that(is_equal_approx(game.map_zoom,1.25), "two fingers pinch out")
+	pinch.position = second.position
+	game.handle_map_input(pinch)
+	require_that(is_equal_approx(game.map_zoom,1.0), "two fingers pinch in")
+	second.pressed = false
+	game.handle_map_input(second)
+	game.change_map_zoom(.5)
+	var pan_before_touch: Vector2 = game.map_pan
+	var touch_drag := InputEventScreenDrag.new()
+	touch_drag.index = 0
+	touch_drag.position = first.position + Vector2(32,0)
+	game.handle_map_input(touch_drag)
+	require_that(is_equal_approx(game.map_pan.x, pan_before_touch.x+32), "single finger pans at zoom")
+	first.pressed = false
+	game.handle_map_input(first)
+	var locked_pan: Vector2 = game.map_pan
+	game.travelling = true
+	game.pan_map(Vector2(50,0))
+	game.change_map_zoom(.2)
+	require_that(game.map_pan == locked_pan and is_equal_approx(game.map_zoom,1.5), "manual camera blocked during walking")
+	game.travelling = false
+	game.restore_overview()
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(OS.get_cmdline_user_args()[1] + "/inherited-preview.png")

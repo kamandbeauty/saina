@@ -95,6 +95,8 @@ var test_mode := false
 var map_world: Control
 var map_zoom := 1.0
 var map_pan := Vector2.ZERO
+var map_touches: Dictionary = {}
+var map_mouse_down := false
 var map_tags: Array[Button] = []
 var map_tools: Array[Button] = []
 var avatar: Control
@@ -504,6 +506,8 @@ func go_home(placed_item: int = -1) -> void:
 	picture(map_world, Rect2(0, -22, WIDTH, 445), room_texture(room) if room >= 3 else "mansion-map.jpg", true)
 	map_tags.clear()
 	map_tools.clear()
+	map_touches.clear()
+	map_mouse_down = false
 	old_layers.clear()
 	wear_layers.clear()
 	if room < 3:
@@ -555,7 +559,7 @@ func go_home(placed_item: int = -1) -> void:
 	var zoom_in := button(scene,Rect2(812,344,35,34),"+",func(): change_map_zoom(.10))
 	zoom_in.tooltip_text = "نزدیک کردن نما"
 	var overview := button(scene,Rect2(851,344,35,34),"⌂",restore_overview)
-	overview.tooltip_text = "بازنشانی بزرگ‌نمایی"
+	overview.tooltip_text = "نمای کامل عمارت"
 	map_tools.assign([zoom_out,zoom_in,overview])
 	apply_map_view()
 	var count := 0
@@ -580,33 +584,51 @@ func go_home(placed_item: int = -1) -> void:
 func avatar_center_in_map() -> Vector2:
 	return avatar.position + avatar_body.position + avatar_body.size * .5
 
+func bound_map_pan(offset: Vector2, zoom: float) -> Vector2:
+	return Vector2(
+		clampf(offset.x, WIDTH * (1.0 - zoom), 0.0),
+		clampf(offset.y, 390.0 - 423.0 * zoom, 22.0 * zoom)
+	)
+
 func apply_map_view() -> void:
 	if not is_instance_valid(map_world) or not is_instance_valid(avatar_body):
 		return
-	var center := Vector2(WIDTH * .5, 195.0)
-	var focus := avatar_center_in_map()
-	# Keep the visible rectangle inside the background while preserving center lock.
-	var minimum := maxf(center.x / maxf(1, focus.x), center.x / maxf(1, WIDTH-focus.x))
-	minimum = maxf(minimum, center.y / maxf(1, focus.y+22.0))
-	minimum = maxf(minimum, center.y / maxf(1, 423.0-focus.y))
-	var zoom := minimum * map_zoom
-	map_pan = center - focus * zoom
-	map_world.scale = Vector2.ONE * zoom
+	map_world.scale = Vector2.ONE * map_zoom
 	map_world.position = map_pan
 	avatar_body.pivot_offset = avatar_body.size * .5
-	avatar_body.scale = Vector2.ONE * 1.28 / zoom
+	avatar_body.scale = Vector2.ONE * 1.28 / map_zoom
 	if map_tools.size() == 3:
-		map_tools[0].disabled = map_zoom <= 1.001
-		map_tools[1].disabled = map_zoom >= 1.349
+		map_tools[0].disabled = travelling or map_zoom <= 1.001
+		map_tools[1].disabled = travelling or map_zoom >= 3.199
+		map_tools[2].disabled = travelling
 
-func change_map_zoom(amount: float) -> void:
-	if travelling or is_instance_valid(overlay):
-		return
-	map_zoom = clampf(map_zoom + amount, 1.0, 1.35)
+func follow_avatar() -> void:
+	var center := Vector2(WIDTH * .5, 195.0)
+	var focus := avatar_center_in_map()
+	var fitted_zoom := maxf(center.x / maxf(1, focus.x), center.x / maxf(1, WIDTH - focus.x))
+	fitted_zoom = maxf(fitted_zoom, center.y / maxf(1, focus.y + 22.0))
+	fitted_zoom = maxf(fitted_zoom, center.y / maxf(1, 423.0 - focus.y))
+	map_zoom = fitted_zoom
+	map_pan = center - focus * map_zoom
 	apply_map_view()
 
+func zoom_map_at(zoom: float, previous_anchor: Vector2, next_anchor: Vector2) -> void:
+	if travelling or is_instance_valid(overlay):
+		return
+	var next_zoom := clampf(zoom, 1.0, 3.2)
+	map_pan = bound_map_pan(next_anchor - (previous_anchor - map_pan) * (next_zoom / map_zoom), next_zoom)
+	map_zoom = next_zoom
+	apply_map_view()
+
+func change_map_zoom(amount: float) -> void:
+	var center := Vector2(WIDTH * .5, 195.0)
+	zoom_map_at(map_zoom + amount, center, center)
+
 func restore_overview() -> void:
+	if travelling or is_instance_valid(overlay):
+		return
 	map_zoom = 1.0
+	map_pan = Vector2.ZERO
 	apply_map_view()
 
 func shade_room(zone: int) -> void:
@@ -700,9 +722,12 @@ func path_between(origin: int, destination: int) -> Array[Vector2]:
 
 func place_walking_avatar(point: Vector2) -> void:
 	avatar.position = point
-	apply_map_view()
+	follow_avatar()
 
 func walk_avatar(route: Array[Vector2]) -> void:
+	map_touches.clear()
+	map_mouse_down = false
+	follow_avatar()
 	for segment in route.size():
 		var point := route[segment]
 		if not is_instance_valid(avatar):
@@ -765,6 +790,9 @@ func pick_room(room: int) -> void:
 		travelling = false
 	progress.room = room
 	save_progress()
+	if origin >= 3 or room >= 3:
+		map_zoom = 1.0
+		map_pan = Vector2.ZERO
 	go_home()
 	if not rapid and (origin >= 3 or room >= 3):
 		travelling = true
@@ -773,6 +801,7 @@ func pick_room(room: int) -> void:
 		var arrival: Array[Vector2] = [destination]
 		await walk_avatar(arrival)
 		travelling = false
+		apply_map_view()
 	if not progress.visited.has(room):
 		begin_intro()
 
@@ -799,6 +828,8 @@ func story_task() -> void:
 func show_dialog(title: String, body: String, action_text: String = "", action: Callable = Callable(), on_close: Callable = Callable(),
 	height: float = 265.0, width: float = 372.0, closable: bool = true) -> Panel:
 	close_dialog(false)
+	map_touches.clear()
+	map_mouse_down = false
 	if is_instance_valid(avatar):
 		avatar.hide()
 	after_close = on_close
@@ -864,6 +895,8 @@ func story_page(page: int) -> void:
 
 func show_scene_line(heading: String, body: String, action_text: String, action: Callable, speaker: String = "ساینا") -> void:
 	close_dialog(false)
+	map_touches.clear()
+	map_mouse_down = false
 	overlay = Control.new()
 	overlay.z_index = 10
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1827,12 +1860,58 @@ func _input(event: InputEvent) -> void:
 				var target := from + (signi(int(delta.x)) if absf(delta.x) > absf(delta.y) else signi(int(delta.y)) * Board.SIDE)
 				exchange(from, target)
 
+func map_gesture_area(point: Vector2) -> bool:
+	var local := point - view.position
+	if not Rect2(0, 55, WIDTH, 390).has_point(local):
+		return false
+	if Rect2(15, 400, 273, 35).has_point(local):
+		return false
+	for control in map_tags + map_tools:
+		if control.get_global_rect().has_point(point):
+			return false
+	return true
+
+func pan_map(relative: Vector2) -> void:
+	if travelling or is_instance_valid(overlay):
+		return
+	map_pan = bound_map_pan(map_pan + relative, map_zoom)
+	apply_map_view()
+
 func handle_map_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		var point: Vector2 = event.position - view.position
-		if Rect2(0,55,WIDTH,390).has_point(point) and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			change_map_zoom(.10 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -.10)
+	if event is InputEventScreenTouch:
+		if event.pressed and map_gesture_area(event.position):
+			map_touches[event.index] = event.position - view.position - Vector2(0, 55)
+		else:
+			map_touches.erase(event.index)
+	elif event is InputEventScreenDrag and map_touches.has(event.index):
+		var previous: Vector2 = map_touches[event.index]
+		var point: Vector2 = event.position - view.position - Vector2(0, 55)
+		map_touches[event.index] = point
+		if map_touches.size() == 1:
+			pan_map(point - previous)
+		elif map_touches.size() == 2:
+			for id in map_touches:
+				if id == event.index:
+					continue
+				var other: Vector2 = map_touches[id]
+				var distance := previous.distance_to(other)
+				if distance > 1.0:
+					zoom_map_at(map_zoom * point.distance_to(other) / distance, (previous + other) * .5, (point + other) * .5)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			map_mouse_down = event.pressed and map_gesture_area(event.position)
+		elif event.pressed and map_gesture_area(event.position) and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var anchor: Vector2 = event.position - view.position - Vector2(0, 55)
+			var amount := .12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -.12
+			zoom_map_at(map_zoom + amount, anchor, anchor)
 			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and map_mouse_down:
+		if (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			pan_map(event.relative)
+			get_viewport().set_input_as_handled()
+		else:
+			map_mouse_down = false
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
