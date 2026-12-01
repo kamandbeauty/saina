@@ -156,7 +156,10 @@ func label(parent: Control, rect: Rect2, text: String, font_size: int = 16, colo
 	var node := Label.new()
 	node.text = text
 	node.add_theme_font_size_override("font_size", font_size)
-	node.add_theme_color_override("font_color", color)
+	if parent.has_meta("paper_menu"):
+		node.add_theme_color_override("font_color", Color("#7d304a") if color == GOLD else Color("#4d2d3a"))
+	else:
+		node.add_theme_color_override("font_color", color)
 	node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	node.text_direction = Control.TEXT_DIRECTION_AUTO
@@ -169,14 +172,13 @@ func wrap_label(parent: Control, rect: Rect2, text: String, font_size: int, colo
 	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return node
 
-func button_face(fill: Color, rim: Color, lower_edge: Color, raised: bool) -> StyleBoxFlat:
-	var style := box(fill, rim, 10, raised)
-	style.set_content_margin_all(4)
-	style.border_width_bottom = 3
-	style.border_blend = true
-	style.shadow_color = lower_edge
-	style.shadow_size = 3 if raised else 0
-	style.shadow_offset = Vector2(0, 3) if raised else Vector2.ZERO
+func button_face(palette: String, tint: Color = Color.WHITE) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = texture_asset("ui-glaze-" + palette + ".png")
+	style.modulate_color = tint
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		style.set_texture_margin(side, 13)
+		style.set_content_margin(side, 5)
 	return style
 
 func button(parent: Control, rect: Rect2, text: String, action: Callable, accent: bool = false) -> Button:
@@ -186,21 +188,23 @@ func button(parent: Control, rect: Rect2, text: String, action: Callable, accent
 	node.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	node.add_theme_font_size_override("font_size", 16)
 	if accent:
-		node.add_theme_stylebox_override("normal", button_face(Color("#efba62"), Color("#fff1b5"), Color("#754424"), true))
-		node.add_theme_stylebox_override("hover", button_face(Color("#ffda89"), Color("#fff8cf"), Color("#88542b"), true))
-		node.add_theme_stylebox_override("pressed", button_face(Color("#cc934e"), Color("#f9e1a3"), Color.TRANSPARENT, false))
+		node.add_theme_stylebox_override("normal", button_face("amber"))
+		node.add_theme_stylebox_override("hover", button_face("amber", Color(1.13, 1.10, 1.08)))
+		node.add_theme_stylebox_override("pressed", button_face("amber", Color("#dcae84")))
 		for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			node.add_theme_color_override(key, Color("#4b2c20"))
 	else:
-		node.add_theme_stylebox_override("normal", button_face(Color("#21534c"), Color("#91a97d"), Color("#0a2623"), true))
-		node.add_theme_stylebox_override("hover", button_face(Color("#346b5d"), Color("#efce8c"), Color("#153631"), true))
-		node.add_theme_stylebox_override("pressed", button_face(Color("#143c37"), Color("#d0b170"), Color.TRANSPARENT, false))
+		node.add_theme_stylebox_override("normal", button_face("teal"))
+		node.add_theme_stylebox_override("hover", button_face("teal", Color(1.12, 1.12, 1.08)))
+		node.add_theme_stylebox_override("pressed", button_face("teal", Color("#9fc7ca")))
+		node.add_theme_color_override("font_outline_color", Color("#17404a"))
+		node.add_theme_constant_override("outline_size", 2)
 	var focus := box(Color.TRANSPARENT, Color("#ffe4a0"), 10)
 	focus.set_border_width_all(2)
 	focus.set_expand_margin_all(1)
 	node.add_theme_stylebox_override("focus", focus)
-	node.add_theme_stylebox_override("disabled", box(Color("#273e3a"), Color("#63726b"), 12))
-	node.add_theme_color_override("font_disabled_color", Color("#b7c1ad"))
+	node.add_theme_stylebox_override("disabled", box(Color("#e8d6bd"), Color("#b49a89"), 12))
+	node.add_theme_color_override("font_disabled_color", Color("#5d4a49"))
 	if action.is_valid():
 		node.pressed.connect(action)
 	place(node, parent, rect)
@@ -575,10 +579,14 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	place(overlay, self, Rect2(0, 0, WIDTH, HEIGHT))
 	flat(overlay, Rect2(0, 0, WIDTH, HEIGHT), Color("#0b181bd9"))
-	var card := panel(overlay, Rect2((WIDTH-372)*.5, (HEIGHT-height)*.5, 372, height), Color("#173a37"), Color("#d8b576"), 19)
-	card.add_theme_stylebox_override("panel", box(Color("#173a37"), Color("#e1bb76"), 19, true))
-	panel(card, Rect2(7, 7, 358, 47), Color("#24514a"), Color("#a28c5a"), 13)
-	label(card, Rect2(48, 11, 274, 42), title, 21, GOLD)
+	var card := panel(overlay, Rect2((WIDTH-372)*.5, (HEIGHT-height)*.5, 372, height), Color("#fff3d9"), Color("#e5a152"), 19)
+	card.set_meta("paper_menu", true)
+	var frame := box(Color("#fff3d9"), Color("#e5a152"), 19, true)
+	frame.set_border_width_all(4)
+	card.add_theme_stylebox_override("panel", frame)
+	var ribbon := panel(card, Rect2(48, 8, 276, 45), Color("#b83d67"), Color("#ffd1dc"), 13)
+	ribbon.add_theme_stylebox_override("panel", button_face("berry"))
+	label(ribbon, Rect2(7, 0, 262, 42), title, 21, CREAM)
 	button(card, Rect2(11, 15, 34, 34), "×", close_dialog)
 	if not body.is_empty():
 		wrap_label(card, Rect2(24, 66, 324, 76), body, 16)
@@ -652,14 +660,24 @@ func stage_brief(index: int, starter: int = 0) -> void:
 	var card := show_dialog("مرحلهٔ "+fa(index+1)+"  ·  "+str(level.title), "", "شروع مرحله",
 		func(): start_level(index, starter), Callable(), 333)
 	label(card, Rect2(18, 54, 336, 30), "هدف‌های مرحله", 16, GOLD)
-	var objective_text: Array[String] = []
+	var objectives: Array[Dictionary] = []
 	for key: String in level.goals:
-		objective_text.append(fa(int(level.goals[key]))+" "+NAMES[int(key)])
+		objectives.append({"art": candy_texture(int(key)), "count": int(level.goals[key]), "title": NAMES[int(key)]})
 	if not level.get("bricks",[]).is_empty():
-		objective_text.append(fa(level.bricks.size())+" آجر")
+		objectives.append({"art": "brick.webp", "count": level.bricks.size(), "title": "آجر"})
 	if not level.get("ice",[]).is_empty():
-		objective_text.append(fa(level.ice.size())+" یخ")
-	wrap_label(card, Rect2(30, 86, 312, 59), "  ·  ".join(objective_text), 15)
+		objectives.append({"art": "", "count": level.ice.size(), "title": "یخ"})
+	for i in objectives.size():
+		var objective := objectives[i]
+		var x := 186.0 + (i - (objectives.size()-1)*.5)*61.0
+		var token := panel(card, Rect2(x-28, 86, 56, 58), Color("#f4dfc6"), Color("#e8b88b"), 12)
+		token.mouse_filter = Control.MOUSE_FILTER_PASS
+		token.tooltip_text = objective.title
+		if objective.art.is_empty():
+			label(token, Rect2(6, 1, 44, 34), "❄", 25, Color("#167b9c"))
+		else:
+			picture(token, Rect2(11, 3, 34, 34), objective.art)
+		label(token, Rect2(3, 35, 50, 20), fa(objective.count), 16, Color("#64303b"))
 	var available := int(progress.level) >= 3
 	label(card, Rect2(18, 152, 336, 26), "قدرتی آغاز مرحله" if available else "قدرتی آغاز مرحله پس از مرحلهٔ ۳ باز می‌شود", 14)
 	var power_files := ["fan.webp","bomb.webp","kite.webp"]
@@ -850,9 +868,9 @@ func start_level(index: int, starter: int = 0) -> void:
 	done = false
 	down_cell = -1
 	new_view()
-	var backdrop := picture(view, Rect2(0, 55, WIDTH, 445), "mansion-map.jpg", true)
-	backdrop.modulate = Color("#a3a384")
-	flat(view, Rect2(0, 55, WIDTH, 445), Color("#13283055"))
+	var backdrop := picture(view, Rect2(0, 55, WIDTH, 445), "courtyard.jpg", true)
+	backdrop.modulate = Color("#e4d1aa")
+	flat(view, Rect2(0, 55, WIDTH, 445), Color("#40243930"))
 	header()
 	back_button = button(view, Rect2(24, 76, 42, 39), "×", go_home)
 	panel(view, Rect2(31, 123, 194, 320), Color("#193c36"), Color("#ddbd78"), 20)
@@ -921,7 +939,7 @@ func render_board() -> void:
 		var kind: int = board.specials[i]
 		var brick: bool = board.bricks.has(i)
 		var selected_now := i == selected or hints.has(i)
-		var tint := Color("#fff0b1") if selected_now else (Color("#d6c6d6") if i % 2 == 0 else Color("#bcadc5"))
+		var tint := Color("#fff0a5") if selected_now else (Color("#ead6bc") if i % 2 == 0 else Color("#dbc1a7"))
 		tiles[i].add_theme_stylebox_override("normal", box(tint, Color("#edce7f") if selected_now else Color("#ecdfeb"), 8))
 		tiles[i].add_theme_stylebox_override("hover", box(tint.lightened(.12), GOLD, 8))
 		tiles[i].add_theme_stylebox_override("pressed", box(tint, GOLD, 8))
