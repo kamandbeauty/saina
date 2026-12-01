@@ -5,6 +5,7 @@ on:
     branches: [fix/saina-post-work-stability]
     paths:
       - tools/fetch_estate_materials.py
+      - tools/build_estate_models.py
       - saina-estate.gd
       - .github/workflows/estate-materials.yml
 permissions:
@@ -18,6 +19,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: python tools/fetch_estate_materials.py
+      - name: Install Blender
+        run: sudo apt-get update && sudo apt-get install -y blender
+      - name: Generate independent GLB assets
+        run: blender --background --factory-startup --python-exit-code 1 --python tools/build_estate_models.py
       - name: Install Godot
         run: |
           curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o /tmp/godot.zip
@@ -31,4 +36,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: estate-materials
-          path: assets/materials/
+          path: |
+            assets/materials/
+            assets/models/
