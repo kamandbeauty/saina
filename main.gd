@@ -10,8 +10,8 @@ const SaveStore = preload("res://save-store.gd")
 const CREAM = Color("#fff1d2")
 const GOLD = Color("#ebc97f")
 const INK = Color("#3d2935")
-const ROOMS = ["حیاط", "تالار", "کتابخانه", "آشپزخانهٔ سنتی", "اتاق مادربزرگ", "گلخانه", "حوضخانه", "مهمان‌خانه", "زیرزمین و گنجینه", "باغ ایرانی"]
-const ROOM_UNLOCK = [0, 8, 19, 34, 48, 62, 78, 94, 110, 128]
+const ROOMS = ["حیاط", "تالار", "کتابخانه", "آشپزخانهٔ سنتی", "اتاق مادربزرگ", "گلخانه", "حوضخانه", "مهمان‌خانه", "زیرزمین و گنجینه", "باغ ایرانی", "اتاق ساینا", "نشیمن و تلویزیون", "انباری", "گاراژ", "عصارخانه", "کارگاه صنایع دستی", "باغ میوه", "چایخانه", "اتاق موسیقی", "برکه و قایق", "خیابان و ایستگاه اتوبوس", "ایستگاه تراموا", "جشن بازگشایی"]
+const ROOM_UNLOCK = [0, 15, 45, 75, 105, 135, 165, 195, 225, 255, 285, 315, 345, 375, 405, 435, 465, 495, 525, 555, 585, 615, 665]
 const Rewards = preload("res://saina-rewards.gd")
 const GameAudio = preload("res://saina-audio.gd")
 const NAMES = ["شکلات خط‌دار", "شکلات قلبی", "کاپ‌کیک گیلاسی", "آب‌نبات صورتی", "آب‌نبات رنگین‌کمانی", "دونات پسته‌ای", "پیتزا", "برگر", "بلوک کاخ", "آب‌نبات بنفش", "آب‌نبات نعنایی", "ماکارون", "کیک توت‌فرنگی"]
@@ -491,7 +491,7 @@ func stage_chapter(index: int) -> int:
 
 func room_texture(room: int) -> String:
 	if room >= 3:
-		return "annex-%d.webp" % room
+		return "annex-%d.webp" % (room if room < 10 else 3 + (room - 10) % 7)
 	return "iso-chapter-%d.webp" % room
 
 func prop_texture(index: int) -> String:
@@ -767,16 +767,24 @@ func decorate_annex(room: int, placed_item: int) -> void:
 		if index == placed_item:
 			place_new_item(prop, point)
 
-func room_directory() -> void:
+func room_directory(page: int = 0) -> void:
 	if travelling:
 		return
+	var last := int((ROOMS.size() - 1) / 8)
+	page = clampi(page, 0, last)
 	var card := show_dialog("بخش‌های عمارت", "", "", Callable(), Callable(), 403, 556)
-	for room in ROOMS.size():
+	for room in range(page * 8, mini((page + 1) * 8, ROOMS.size())):
+		var slot := room % 8
 		var marker := "  ·  ✓" if next_item(room) < 0 else ("  ·  ◇" if not room_unlocked(room) else "")
-		var point := Vector2(20 + (1-room%2)*260, 62 + (room/2)*63)
+		var point := Vector2(20 + (1-slot%2)*260, 62 + (slot/2)*63)
 		button(card, Rect2(point, Vector2(250, 51)), ROOMS[room]+marker, func():
 			close_dialog(false)
 			pick_room(room), room == current_room())
+	var previous := button(card, Rect2(20, 330, 120, 44), "قبلی", func(): room_directory(page-1))
+	previous.disabled = page == 0
+	var next := button(card, Rect2(416, 330, 120, 44), "بعدی", func(): room_directory(page+1))
+	next.disabled = page == last
+	label(card, Rect2(190, 330, 176, 44), fa(page+1)+" / "+fa(last+1), 15)
 
 func create_avatar(room: int) -> void:
 	avatar = Control.new()
