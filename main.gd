@@ -164,6 +164,15 @@ func save_progress() -> void:
 	var result := SaveStore.write(SAVE_PATH, file)
 	if result != OK:
 		push_warning("Could not save Saina progress: %s" % error_string(result))
+		if not test_mode and is_instance_valid(view):
+			show_save_warning.call_deferred()
+
+func show_save_warning() -> void:
+	if is_instance_valid(view):
+		var warning := label(view, Rect2(230, 4, 440, 32), "ذخیره ناموفق؛ فضای دستگاه را بررسی کن.", 14, Color("#ff8888"))
+		warning.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		warning.z_index = 20
+		get_tree().create_timer(5.0).timeout.connect(warning.queue_free)
 
 func save_checkpoint() -> void:
 	checkpoint = {"level":active_level, "moves":moves, "score":score, "hammer":hammer, "tools":tools_left.duplicate(), "extra_used":extra_used, "extra_purchases":extra_purchases, "extra_price":extra_price, "life_charged":life_charged, "goals":goals.duplicate(), "board":board.snapshot()}
@@ -190,8 +199,13 @@ func restore_checkpoint(index: int, level: Dictionary) -> bool:
 	score = checkpoint.score
 	hammer = checkpoint.hammer
 	extra_used = checkpoint.get("extra_used", false) == true
-	extra_purchases = maxi(0, int(checkpoint.get("extra_purchases", 1 if extra_used else 0)))
-	extra_price = maxi(EXTRA_COST, int(checkpoint.get("extra_price", 120 if extra_used else EXTRA_COST)))
+	var purchases = checkpoint.get("extra_purchases", 1 if extra_used else 0)
+	if not purchases is int or purchases < 0 or purchases > 1000:
+		return false
+	extra_purchases = purchases
+	extra_price = EXTRA_COST
+	for purchase in extra_purchases:
+		extra_price = mini(1000000000, roundi(float(extra_price) * (4.0 / 3.0 if purchase < 2 else 1.05)))
 	life_charged = checkpoint.get("life_charged", false) == true
 	var saved_tools = checkpoint.get("tools", {})
 	if saved_tools is Dictionary:
@@ -1730,7 +1744,7 @@ func buy_extra_moves() -> void:
 		return
 	progress.coins -= extra_price
 	extra_purchases += 1
-	extra_price = roundi(float(extra_price) * (4.0 / 3.0 if extra_purchases < 3 else 1.05))
+	extra_price = mini(1000000000, roundi(float(extra_price) * (4.0 / 3.0 if extra_purchases < 3 else 1.05)))
 	extra_used = true
 	moves = 5
 	done = false
@@ -1989,5 +2003,5 @@ func handle_back() -> void:
 	if is_instance_valid(overlay):
 		close_dialog()
 	elif screen == "board" and not busy:
-		go_home()
+		confirm_leave_stage()
 
