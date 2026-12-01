@@ -40,6 +40,47 @@ func wall(a: Vector2,b: Vector2,h: float) -> void:
 		var t := float(i)/9.0
 		var m := p.lerp(q,t)+Vector2(0,-9)
 		draw_colored_polygon(PackedVector2Array([m+Vector2(-4,0),m+Vector2(0,-3),m+Vector2(4,0),m+Vector2(0,3)]),Color("#e9c27e"))
+func rosette(p: Vector2, radius: float, ink: Color, gold: Color) -> void:
+	var points := PackedVector2Array()
+	for k in 16:
+		var angle := TAU*k/16.0
+		var r := radius if k%2==0 else radius*.48
+		points.append(project(p+Vector2(cos(angle),sin(angle))*r))
+	draw_colored_polygon(points,ink)
+	var inner := PackedVector2Array()
+	for k in 8:
+		var angle := TAU*k/8.0
+		inner.append(project(p+Vector2(cos(angle),sin(angle))*radius*.32))
+	draw_colored_polygon(inner,gold)
+func floor_border(p: Vector2) -> void:
+	var blue := Color("#315e79")
+	var gold := Color("#d7ad72")
+	for edge in [10.0,202.0]:
+		floor_rect(p+Vector2(10,edge),Vector2(220,8),blue)
+		for x in range(20,225,16):
+			rosette(p+Vector2(x,edge+4),3.0,gold,Color("#91c8c0"))
+	for edge in [10.0,222.0]:
+		floor_rect(p+Vector2(edge,18),Vector2(8,184),blue)
+		for y in range(25,202,16):
+			rosette(p+Vector2(edge+4,y),3.0,gold,Color("#91c8c0"))
+func lantern(p: Vector2) -> void:
+	var v := project(p)+Vector2(0,-48)
+	draw_circle(v,12,Color(1.0,.73,.32,.07))
+	draw_circle(v,8,Color(1.0,.73,.32,.12))
+	draw_line(v+Vector2(0,-15),v+Vector2(0,-6),Color("#79583c"),2,true)
+	draw_colored_polygon(PackedVector2Array([v+Vector2(-5,-5),v+Vector2(5,-5),v+Vector2(4,6),v+Vector2(-4,6)]),Color("#a77a3f"))
+	draw_rect(Rect2(v+Vector2(-2,-3),Vector2(4,7)),Color("#ffe3a2"))
+	draw_line(v+Vector2(-5,-5),v+Vector2(5,-5),Color("#f0c77c"),2,true)
+func plinth(p: Vector2) -> void:
+	var a := project(p)
+	var b := project(p+Vector2(BAY,0))
+	var d := project(p+Vector2(0,DEPTH))
+	var e := project(p+Vector2(BAY,DEPTH))
+	var drop := Vector2(0,8)
+	quad(d,e,e+drop,d+drop,Color("#9c8068"))
+	quad(b,e,e+drop,b+drop,Color("#b69a7c"))
+	draw_line(d,e,Color("#f2d9b6"),2,true)
+	draw_line(b,e,Color("#e2c29c"),2,true)
 func window_panel(a: Vector2,b: Vector2) -> void:
 	var p := project(a)
 	var q := project(b)
@@ -89,9 +130,12 @@ func _draw() -> void:
 	for room in CELLS.size():
 		var p := base(room)
 		var outdoor: bool = room in OUTSIDE
+		plinth(p)
 		for x in 12:
 			for y in 11:
 				var tint := Color("#bca88c") if outdoor else Color("#e4c4a4")
+				var variation := float((x*13+y*7+room*3)%11)/180.0
+				tint = tint.lightened(variation)
 				if (x+y)%2==1:
 					tint = tint.darkened(.055)
 				floor_rect(p+Vector2(x*20,y*20),Vector2(20,20),tint)
@@ -100,8 +144,9 @@ func _draw() -> void:
 					draw_line(project(tile),project(tile+Vector2(20,0)),Color("#c5a587"),.7,true)
 					draw_line(project(tile),project(tile+Vector2(0,20)),Color("#c5a587"),.7,true)
 		if not outdoor:
-			floor_rect(p+Vector2(12,12),Vector2(216,5),Color("#477d99"))
-			floor_rect(p+Vector2(12,12),Vector2(5,196),Color("#477d99"))
+			floor_border(p)
+			if room in [1,6,7,18]:
+				rosette(p+Vector2(120,110),28,Color("#557e8c"),Color("#e2bc82"))
 	# Back-to-front wall ordering; front walls are cut away.
 	var order: Array = range(CELLS.size())
 	order.sort_custom(func(a,b): return base(a).x+base(a).y < base(b).x+base(b).y)
@@ -116,6 +161,8 @@ func _draw() -> void:
 			window_panel(p+Vector2(0,offset),p+Vector2(0,offset+60))
 		column(p)
 		column(p+Vector2(120,0))
+		lantern(p+Vector2(120,0))
+		lantern(p+Vector2(0,110))
 		wall(p+Vector2(BAY,0),p+Vector2(BAY,DEPTH),18)
 		wall(p+Vector2(0,DEPTH),p+Vector2(85,DEPTH),18)
 		wall(p+Vector2(155,DEPTH),p+Vector2(BAY,DEPTH),18)
