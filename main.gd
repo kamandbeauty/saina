@@ -143,7 +143,7 @@ func load_progress() -> void:
 	var file := SaveStore.read(SAVE_PATH)
 	if not file.has_section("game"):
 		return
-	progress.level = clampi(int(file.get_value("game", "level", 0)), 0, content.levels.size())
+	progress.level = maxi(0, int(file.get_value("game", "level", 0)))
 	progress.coins = maxi(0, int(file.get_value("game", "coins", 0)))
 	progress.room = clampi(int(file.get_value("game", "room", 0)), 0, ROOMS.size() - 1)
 	for key: String in ["items", "scores", "stars", "fixed", "cleared", "visited", "events", "options"]:
@@ -467,10 +467,21 @@ func current_room() -> int:
 	return int(progress.room) if room_unlocked(int(progress.room)) else 0
 
 func next_level() -> int:
-	return mini(int(progress.level), content.levels.size() - 1)
+	return int(progress.level)
 
 func reward(index: int) -> int:
 	return 300
+
+func level_data(index: int) -> Dictionary:
+	if index < content.levels.size():
+		return content.levels[index]
+	# Reuse validated board layouts with deterministic variation; no unbounded array growth.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = index * 7919 + 2026
+	var template_index := rng.randi_range(30, content.levels.size() - 1)
+	var level: Dictionary = content.levels[template_index].duplicate(true)
+	level.title = "جورچین " + fa(index + 1)
+	return level
 
 func stage_chapter(index: int) -> int:
 	for room in range(ROOM_UNLOCK.size()-1, -1, -1):
@@ -643,13 +654,10 @@ func build_mansion_menus(room: int) -> void:
 	life_label = label(right_menu, Rect2(8, 209, 126, 49), "", 13, GOLD)
 	refresh_life_display()
 	var resume_index := int(checkpoint.get("level", -1))
-	var has_resume: bool = resume_index == int(progress.level) and resume_index < content.levels.size()
+	var has_resume: bool = resume_index == int(progress.level)
 	var index := resume_index if has_resume else next_level()
 	var caption := ("ادامهٔ مرحلهٔ " if has_resume else "بازی  ·  مرحلهٔ ")+fa(index+1)
-	if not has_resume and int(progress.level) >= content.levels.size():
-		caption = "مراحل فعلی کامل شد"
 	var play := button(right_menu, Rect2(10, 262, 122, 50), caption, func(): enter_stage(index), true)
-	play.disabled = int(progress.level) >= content.levels.size()
 	play.add_theme_font_size_override("font_size", 14)
 
 func avatar_center_in_map() -> Vector2:
@@ -988,9 +996,9 @@ func show_scene_line(heading: String, body: String, action_text: String, action:
 	button(dialogue, Rect2(650, 83, 171, 41), action_text, action, true)
 
 func stage_brief(index: int, starter: int = 0) -> void:
-	if travelling or index != int(progress.level) or index >= content.levels.size():
+	if travelling or index != int(progress.level) or index < 0:
 		return
-	var level: Dictionary = content.levels[index]
+	var level: Dictionary = level_data(index)
 	var card := show_dialog("مرحلهٔ "+fa(index+1)+"  ·  "+str(level.title), "", "شروع مرحله",
 		func(): enter_stage(index, starter), Callable(), 333)
 	label(card, Rect2(18, 54, 336, 30), "هدف‌ها  ·  "+difficulty_name(index), 16, GOLD)
@@ -1178,10 +1186,10 @@ func placement_story(room: int, line: String) -> void:
 		show_scene_line("عمارت آماده شد",line,"دیدن عمارت",close_dialog)
 
 func difficulty_name(index: int) -> String:
-	return {"normal":"معمولی", "hard":"سخت", "expert":"فوق‌سخت"}.get(content.levels[index].get("difficulty", "normal"), "معمولی")
+	return {"normal":"معمولی", "hard":"سخت", "expert":"فوق‌سخت"}.get(level_data(index).get("difficulty", "normal"), "معمولی")
 
 func enter_stage(index: int, starter: int = 0, resume: bool = true) -> void:
-	if loading or (not test_mode and (index != int(progress.level) or index >= content.levels.size() or index < 0)):
+	if loading or (not test_mode and (index != int(progress.level) or index < 0)):
 		return
 	sync_rewards()
 	if not test_mode and int(progress.events.lives) <= 0 and not (resume and checkpoint.get("level", -1) == index):
@@ -1206,7 +1214,7 @@ func enter_stage(index: int, starter: int = 0, resume: bool = true) -> void:
 	start_level(index, starter, resume)
 
 func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
-	var level: Dictionary = content.levels[index]
+	var level: Dictionary = level_data(index)
 	screen = "board"
 	active_level = index
 	goals = level.goals.duplicate()
@@ -1434,7 +1442,7 @@ func show_power_guide() -> void:
 func render_board() -> void:
 	moves_label.text = fa(moves)
 	score_label.text = "امتیاز " + fa(score)
-	var challenge_kind: String = content.levels[active_level].get("obstacle", {}).get("kind", "")
+	var challenge_kind: String = level_data(active_level).get("obstacle", {}).get("kind", "")
 	var remaining: int = board.obstacle_count(challenge_kind) if not challenge_kind.is_empty() else 0
 	var old_bricks: int = board.bricks.size()
 	for index in board.obstacles:
@@ -1448,9 +1456,9 @@ func render_board() -> void:
 			node.queue_free()
 		for key: String in goals:
 			add_target(candy_texture(int(key)), int(goals[key]))
-		if not content.levels[active_level].get("ice", []).is_empty():
+		if not level_data(active_level).get("ice", []).is_empty():
 			add_target("", board.ice_left())
-		if not content.levels[active_level].get("bricks", []).is_empty():
+		if not level_data(active_level).get("bricks", []).is_empty():
 			add_target("palace-piece-8.webp", old_bricks)
 		if not challenge_kind.is_empty():
 			add_target(Obstacles.art(challenge_kind), remaining)
