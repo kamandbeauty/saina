@@ -18,9 +18,11 @@ func run() -> void:
 			"The campaign retains 23 chapters/rooms, 115 objects and 150 authored puzzles"):
 		return
 	if not check(content.epilogue.lines.size() == 4 and first.lines.size() == 4
-			and first.lines[2].contains("چراغ هفتم") and content.projects[114].line.contains("چراغ هفتم")
-			and not content.epilogue.lines[0].contains("مادربزرگ"),
-			"The opening plants a real clue, the last placement pays it off and a newcomer gets the ending's first line"):
+			and first.lines[0].contains("شهر دیگه") and first.lines[0].contains("دانشگاه") and first.lines[0].contains("خوابگاه")
+			and first.speakers[1].begins_with("مامان") and first.lines[1].contains("مامان‌بزرگ عمارت رو برای تو گذاشته")
+			and first.lines[2].contains("بابابزرگ") and first.lines[3].contains("می‌مونم")
+			and content.epilogue.lines[0].contains("عکس") and content.epilogue.lines[3].contains("بابابزرگ"),
+			"The opening shows the actual move for university, inheritance, mom’s advice and the family reason to restore"):
 		return
 
 	var starts: Dictionary = {}
@@ -45,13 +47,12 @@ func run() -> void:
 			and button_named(game.overlay, "صفحهٔ قبل") == null, "Actual opening scene and no previous button on page one"):
 		return
 	click(game.overlay, "ادامهٔ داستان")
-	click(game.overlay, "ادامهٔ داستان")
-	if not check(line_label(game.overlay, first.lines[2]) != null
-			and line_label(game.overlay, str(first.speakers[2]) + "  ·  " + str(first.title)) != null,
-			"Pages reveal the grandmother's note on the correct speaker tag"):
+	if not check(line_label(game.overlay, first.lines[1]) != null
+			and line_label(game.overlay, str(first.speakers[1]) + "  ·  " + str(first.title)) != null,
+			"Mom’s phone call is shown under the correct speaker tag"):
 		return
 	click(game.overlay, "صفحهٔ قبل")
-	if not check(line_label(game.overlay, first.lines[1]) != null, "Previous page returns to the right paragraph"):
+	if not check(line_label(game.overlay, first.lines[0]) != null, "Previous page returns to the right paragraph"):
 		return
 	click(game.overlay, "رد کردن")
 	if not check(not is_instance_valid(game.overlay), "Skipping closes the scene without damage to progress"):
@@ -61,7 +62,8 @@ func run() -> void:
 	game.story_page(3)
 	click(game.overlay, "ادامهٔ کار در حیاط")
 	var repair: Dictionary = content.renovations[0]
-	if not check(label_containing(game.overlay, repair.discover) != null, "End of chapter opens the authored repair setup"):
+	if not check(line_label(game.overlay, repair.discover) != null and line_label(game.overlay, "هزینه: ۶۰ سکه") != null,
+		"End of chapter shows the authored line with a separate price notice"):
 		return
 	click(game.overlay, "شروع تعمیر")
 	await process_frame
@@ -69,7 +71,8 @@ func run() -> void:
 			and line_label(game.overlay, repair.line) != null, "Repair still costs 60 and reveals the clue only on completion"):
 		return
 	click(game.overlay, "ادامهٔ داستان")
-	if not check(label_containing(game.overlay, repair.cleanup.discover) != null, "Cleanup uses the authored room-specific setup"):
+	if not check(line_label(game.overlay, repair.cleanup.discover) != null and line_label(game.overlay, "هزینه: ۳۰ سکه") != null,
+		"Cleanup shows the conversational setup separately from the price"):
 		return
 	click(game.overlay, "پرداخت و جمع‌آوری")
 	await process_frame
@@ -112,7 +115,7 @@ func run() -> void:
 		game.progress.items[item] = 0
 	game.placement_story(last, content.projects[114].line)
 	if not check(line_label(game.overlay, content.projects[114].line) != null and click(game.overlay, "خواندن پایان داستان"),
-			"Final placement gives the earned lantern payoff and the epilogue button"):
+			"Final placement opens the family’s epilogue"):
 		return
 	for page in content.epilogue.lines.size():
 		await process_frame
@@ -155,17 +158,6 @@ func line_label(node: Node, text: String) -> Label:
 		return node
 	for child in node.get_children():
 		var found := line_label(child, text)
-		if found != null:
-			return found
-	return null
-
-func label_containing(node: Node, text: String) -> Label:
-	if not is_instance_valid(node):
-		return null
-	if node is Label and node.text.contains(text):
-		return node
-	for child in node.get_children():
-		var found := label_containing(child, text)
 		if found != null:
 			return found
 	return null

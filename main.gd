@@ -1153,7 +1153,7 @@ func _show_chapter_page(chapter: Dictionary, page: int, open_page: Callable, cap
 		after if last else open_page.bind(page + 1), speaker, previous, fraction)
 
 func show_scene_line(heading: String, body: String, action_text: String, action: Callable, speaker: String = "ساینا",
-		previous: Callable = Callable(), page_number: String = "") -> void:
+		previous: Callable = Callable(), page_number: String = "", notice: String = "") -> void:
 	close_dialog(false)
 	map_touches.clear()
 	map_mouse_down = false
@@ -1175,6 +1175,8 @@ func show_scene_line(heading: String, body: String, action_text: String, action:
 		button(dialogue, Rect2(115, 111, 87, 34), "صفحهٔ قبل", previous)
 	if not page_number.is_empty():
 		label(dialogue, Rect2(364, 111, 112, 34), page_number, 13, Color("#775017"))
+	elif not notice.is_empty():
+		label(dialogue, Rect2(128, 111, 425, 34), notice, 13, Color("#775017"))
 	button(dialogue, Rect2(570, 106, 252, 43), action_text, action, true)
 
 func stage_brief(index: int, starter: int = 0) -> void:
@@ -1258,13 +1260,9 @@ func cleanup_room(room: int) -> void:
 	var price := 30
 	var affordable := int(progress.coins) >= price
 	var cleanup: Dictionary = content.renovations[room].get("cleanup", {})
-	var cost_line := "هزینهٔ جمع‌آوری " + fa(price) + " سکه است."
-	show_scene_line("خروج وسایل کهنه", str(cleanup.get("discover", "")) + " " + cost_line,
-		"پرداخت و جمع‌آوری" if affordable else "بازی برای کسب سکه", func():
-		if affordable:
-			await perform_room_work(room,false)
-		else:
-			stage_brief(next_level()))
+	show_scene_line("خروج وسایل کهنه", str(cleanup.get("discover", "")),
+		"پرداخت و جمع‌آوری" if affordable else "بازی برای کسب سکه", try_room_work.bind(room, false),
+		"ساینا", Callable(), "", room_work_notice(price))
 
 
 func repair_room(room: int) -> void:
@@ -1276,12 +1274,19 @@ func repair_room(room: int) -> void:
 		return
 	var price := 60
 	var affordable := int(progress.coins) >= price
-	var body := str(project.discover) + (" مصالح " +fa(price)+" سکه می‌شود." if affordable else " برای مصالح "+fa(price-int(progress.coins))+" سکهٔ دیگر لازم دارم.")
-	show_scene_line(project.name, body, "شروع تعمیر" if affordable else "بازی برای کسب سکه", func():
-		if affordable:
-			await perform_room_work(room,true)
-		else:
-			stage_brief(next_level()))
+	show_scene_line(project.name, str(project.discover), "شروع تعمیر" if affordable else "بازی برای کسب سکه",
+		try_room_work.bind(room, true), "ساینا", Callable(), "", room_work_notice(price))
+
+func room_work_notice(price: int) -> String:
+	var shortfall := price - int(progress.coins)
+	return "هزینه: " + fa(price) + " سکه" if shortfall <= 0 else fa(shortfall) + " سکه کم داری"
+
+func try_room_work(room: int, repair: bool) -> void:
+	var price := 60 if repair else 30
+	if int(progress.coins) >= price:
+		await perform_room_work(room, repair)
+	else:
+		stage_brief(next_level())
 
 func perform_room_work(room: int, repair: bool) -> void:
 	if travelling or room != current_room():
@@ -1399,7 +1404,9 @@ func placement_story(room: int, line: String) -> void:
 			pick_room(room+1))
 	elif room+1<ROOMS.size():
 		var unlock: int = ROOM_UNLOCK[room+1]
-		show_scene_line(ROOMS[room]+" آماده شد",line+" برای بازکردن "+ROOMS[room+1]+" باید به پایان مرحلهٔ "+fa(unlock)+" برسم.","رفتن به جورچین",func(): stage_brief(next_level()))
+		var notice: String = "باز شدن " + ROOMS[room+1] + ": تکمیل مرحلهٔ " + fa(unlock)
+		show_scene_line(ROOMS[room]+" آماده شد", line, "رفتن به جورچین", func(): stage_brief(next_level()),
+			"ساینا", Callable(), "", notice)
 	else:
 		var has_ending: bool = content.has("epilogue")
 		show_scene_line("عمارت آماده شد", line, "خواندن پایان داستان" if has_ending else "دیدن عمارت",
