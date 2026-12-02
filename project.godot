@@ -14,6 +14,12 @@ window/size/window_height_override=500
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=0
+window/size/borderless=true
+# Boot straight into full screen: the game is drawn on a virtual 900x500 canvas
+# that scales up, so a bigger window costs nothing and the estate reads better.
+# F11/Escape toggles it back at runtime (settings dialog + handle_back).
+window/size/mode=3
+window/size/resizable=true
 
 [input_devices]
 pointing/emulate_mouse_from_touch=true

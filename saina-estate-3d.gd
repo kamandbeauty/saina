@@ -1,0 +1,738 @@
+extends Control
+# Three-dimensional home screen for the estate.
+#
+# The project runs on the GL Compatibility renderer, which cannot draw 3D over
+# 2D. saina-avatar.gd already solves that by rendering into a SubViewport and
+# showing it through a TextureRect; this controller follows the same pattern for
+# the whole mansion: ground, 23 districts, purchased props, lanterns and the
+# walking Saina. This script is therefore a Control that owns its own 3D world;
+# all UI stays plain Control nodes stacked on top, so menus and dialogue code
+# keep working untouched.
+#
+# Coordinates: the estate generator lays districts on a 4.6 unit grid in the
+# X/Z plane, floor at y = 0. `district_cell()` converts the old 2D CELLS table
+# into that grid so save data, routes and room ids keep their meaning.
+
+const GROUND := preload("res://assets/3d/estate-ground.glb")
+const DISTRICTS := preload("res://assets/3d/estate-districts.glb")
+const PROPS := preload("res://assets/3d/estate-props.glb")
+const PROP_INFO := preload("res://assets/3d/estate-props.json")
+const AVATAR_MODEL := preload("res://assets/saina-3d.glb")
+
+const CELL := 4.6            # world distance between district origins
+const ROOM_SIZE := 4.0       # district floor is 4x4
+const WALL_HEIGHT := 2.4
+const ORTHO_SIZE := 33.0     # fallback vertical span before the estate is measured
+const FRAME_MARGIN := 1.06   # breathing room around the whole estate
+const ESTATE_HALF := Vector2(5 * 4.6 * .5 + 1.0, 6 * 4.6 * .5 + 1.0)
+const ESTATE_TOP := 5.2      # highest finial on a domed district
+const FOCUS_HEIGHT := 0.72
+const WALK_SPEED := 2.6
+
+# Same layout as saina-estate.gd CELLS (Vector2i list, 23 districts).
+const CELLS := [Vector2i(2,4),Vector2i(2,2),Vector2i(1,1),Vector2i(3,1),Vector2i(0,1),Vector2i(4,3),Vector2i(3,2),Vector2i(1,2),Vector2i(0,0),Vector2i(4,4),Vector2i(1,0),Vector2i(3,0),Vector2i(4,0),Vector2i(0,3),Vector2i(4,1),Vector2i(0,2),Vector2i(0,4),Vector2i(1,3),Vector2i(2,0),Vector2i(3,4),Vector2i(2,5),Vector2i(4,5),Vector2i(2,3)]
+
+const ROOFED := [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18]
+
+var surface: SubViewport
+var viewport_image: TextureRect
+var camera: Camera3D
+var stage: Node3D
+var sun: DirectionalLight3D
+var fill: DirectionalLight3D
+var rim: DirectionalLight3D
+var ground: Node3D
+var districts: Node3D
+var prop_layer: Node3D
+var lanterns: Node3D
+var avatar: Node3D
+var avatar_animation: AnimationPlayer
+var avatar_heading := .38
+var walk_speed := 0.0
+var walking := false
+var route_points: Array[Vector3] = []
+var route_index := 0
+var route_done: Callable
+# 30 degrees of yaw keeps both wings readable; a 45 degree elevation lets the eye
+# look into the rooms instead of bouncing off the 2.4 m back walls, and it needs
+# less vertical room on a 900x500 window than a steeper view.
+var view_yaw := .52
+var view_pitch := .78
+var distance := 30.0
+var overview_zoom := 1.0
+var base_ortho := ORTHO_SIZE  # vertical world size that frames the estate at 1x
+var frame_bias := 1.3         # screen-up shift of the estate centre, in world units
+var _wake_time := 0.0
+var _wake_timer := false
+var focus := Vector3(0, FOCUS_HEIGHT, 0)
+var room_nodes: Array[Node3D] = []
+var world_ready := false
+var selected_room := -1
+var time_of_day := .5
+var preview_mode := false
+var preview_pivot: Node3D
+var preview_spin := 0.0
+var preview_library: Node3D
+var preview_aim := Vector3.ZERO
+var preview_extent := 1.0
+
+func _ready() -> void:
+	# main.gd positions this node with place(); anchoring the root to full rect
+	# would override that and stretch the estate over the menus.
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip_contents = true
+	if preview_mode:
+		_build_preview()
+		return
+	surface = SubViewport.new()
+	surface.size = Vector2i(1280, 760)
+	surface.transparent_bg = true
+	surface.own_world_3d = true
+	surface.msaa_3d = Viewport.MSAA_2X
+	surface.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	# Render on demand: the estate is static most of the time, and a 1280x760 MSAA
+	# viewport at 60 fps is exactly the kind of cost that drains a phone battery.
+	surface.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if DisplayServer.get_name() == "headless":
+		surface.size = Vector2i(640, 380)
+	add_child(surface)
+	viewport_image = TextureRect.new()
+	viewport_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	viewport_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	viewport_image.stretch_mode = TextureRect.STRETCH_SCALE
+	viewport_image.texture = surface.get_texture()
+	add_child(viewport_image)
+	viewport_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	stage = Node3D.new()
+	stage.name = "EstateStage"
+	surface.add_child(stage)
+	_build_environment()
+	_build_camera()
+
+	ground = GROUND.instantiate()
+	stage.add_child(ground)
+	districts = DISTRICTS.instantiate()
+	stage.add_child(districts)
+	prop_layer = Node3D.new()
+	prop_layer.name = "Props"
+	stage.add_child(prop_layer)
+	lanterns = Node3D.new()
+	lanterns.name = "Lanterns"
+	stage.add_child(lanterns)
+	_build_lanterns()
+
+	# One shared copy of the prop library; every purchase clones a node from it.
+	# Parked off the estate (not just hidden) because its meshes would still cost
+	# draw-call setup on every frame at the origin.
+	var library := PROPS.instantiate()
+	library.visible = false
+	library.position = Vector3(0, -80, 0)
+	stage.add_child(library)
+	set_meta("prop_library", library)
+
+	_place_districts()
+	_build_avatar()
+	world_ready = true
+	base_ortho = framing_size()
+	apply_camera()
+
+# ------------------------------------------------------------------ preview
+func _build_preview() -> void:
+	preview_aim = Vector3.ZERO
+	surface = SubViewport.new()
+	surface.size = Vector2i(maxi(96, int(size.x)), maxi(96, int(size.y)))
+	surface.transparent_bg = true
+	surface.own_world_3d = true
+	surface.msaa_3d = Viewport.MSAA_2X
+	surface.render_target_update_mode = SubViewport.UPDATE_ALWAYS  # live turntable
+	add_child(surface)
+	viewport_image = TextureRect.new()
+	viewport_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	viewport_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	viewport_image.stretch_mode = TextureRect.STRETCH_SCALE
+	viewport_image.texture = surface.get_texture()
+	add_child(viewport_image)
+	viewport_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage = Node3D.new()
+	surface.add_child(stage)
+	# A flat studio tone, not a sky: the preview sits inside a cream dialogue
+	# card, and a sky dome behind a 1 m vase reads as a bug.
+	var world := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#f3e6cd")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#fff0d4")
+	env.ambient_light_energy = 1.05
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.glow_enabled = true
+	env.glow_intensity = .5
+	world.environment = env
+	stage.add_child(world)
+	var key := DirectionalLight3D.new()
+	key.light_color = Color("#fff0d2")
+	key.light_energy = 1.5
+	key.rotation_degrees = Vector3(-48, -40, 0)
+	key.shadow_enabled = true
+	stage.add_child(key)
+	var bounce := DirectionalLight3D.new()
+	bounce.light_color = Color("#a8d8ff")
+	bounce.light_energy = .5
+	bounce.rotation_degrees = Vector3(-20, 145, 0)
+	stage.add_child(bounce)
+	preview_pivot = Node3D.new()
+	stage.add_child(preview_pivot)
+	preview_library = PROPS.instantiate()
+	preview_library.visible = false
+	preview_library.position = Vector3(0, -80, 0)
+	stage.add_child(preview_library)
+	camera = Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 1.9
+	camera.current = true
+	stage.add_child(camera)
+	_apply_preview_camera()
+
+func show_prop(index: int, tint: Color = Color.WHITE) -> void:
+	if preview_pivot == null:
+		return
+	for child in preview_pivot.get_children():
+		child.queue_free()
+	if index < 0 or preview_library == null:
+		return
+	var source := _find_prop(preview_library, index)
+	if source == null:
+		return
+	var node := source.duplicate()
+	preview_pivot.add_child(node)
+	if tint != Color.WHITE:
+		var material := StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		material.albedo_color = tint
+		for mesh in _all_meshes(node):
+			mesh.material_override = material
+	_fit_preview(node)
+
+func _fit_preview(node: Node3D) -> void:
+	# A rug is 3 cm tall and a canopy is 2.5 m: one fixed camera size would show
+	# either a postage stamp or a slice. Centre the prop on the pivot and frame its
+	# real bounds, so the turntable always fills the little card window.
+	var bounds := _prop_bounds(node)
+	preview_extent = maxf(maxf(bounds.size.x, bounds.size.y), bounds.size.z)
+	node.position = -bounds.get_center()
+	_apply_preview_camera()
+
+func _apply_preview_camera() -> void:
+	if camera == null:
+		return
+	var extent := maxf(preview_extent, .3)
+	var aspect := 1.0
+	if surface != null:
+		aspect = float(surface.size.x) / maxf(float(surface.size.y), 1.0)
+	# size is the vertical span, so a narrow window needs a bigger one for width
+	camera.size = maxf(extent * 1.3, extent * 1.3 / maxf(aspect, .2))
+	camera.position = preview_aim + Vector3(2.5, 2.2, 3.3).normalized() * (extent * 2.0 + 3.0)
+	camera.look_at(preview_aim, Vector3.UP)
+
+func _prop_bounds(node: Node) -> AABB:
+	var bounds := AABB()
+	var found := false
+	for mesh in _all_meshes(node):
+		var box: AABB = mesh.get_aabb()
+		bounds = box if not found else bounds.merge(box)
+		found = true
+	return bounds
+
+func _find_prop(root: Node, index: int) -> Node3D:
+	for child in root.get_children():
+		if child is Node3D and child.name.begins_with("prop_%03d" % index):
+			return child
+		var nested := _find_prop(child, index)
+		if nested != null:
+			return nested
+	return null
+
+func _process_preview(delta: float) -> void:
+	preview_spin += delta * .55
+	if preview_pivot != null:
+		preview_pivot.rotation.y = preview_spin
+
+# ------------------------------------------------------------------ setup
+func _build_environment() -> void:
+	var world := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var pan := ProceduralSkyMaterial.new()
+	pan.sky_top_color = Color("#3f7fb4")
+	pan.sky_horizon_color = Color("#f6d9a8")
+	pan.ground_horizon_color = Color("#e9c690")
+	pan.ground_bottom_color = Color("#8b7a5f")
+	pan.sun_angle_max = 22.0
+	pan.sun_curve = .12
+	sky.sky_material = pan
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_color = Color("#ffe6bd")
+	env.ambient_light_energy = .78
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# SSAO is desktop-only and unsupported on Compatibility; keep it off and let
+	# the directional shadow do the grounding work.
+	env.ssao_enabled = false
+	env.glow_enabled = true
+	env.glow_intensity = .42
+	env.glow_bloom = .06
+	env.glow_hdr_threshold = 1.0
+	env.fog_enabled = true
+	env.fog_light_color = Color("#f3dcb2")
+	env.fog_density = .006
+	env.fog_sky_affect = .25
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.04
+	world.environment = env
+	stage.add_child(world)
+
+	sun = DirectionalLight3D.new()
+	sun.light_color = Color("#ffe1b0")
+	sun.light_energy = 1.42
+	sun.rotation_degrees = Vector3(-52, -38, 0)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 60.0
+	sun.directional_shadow_blend_splits = true
+	stage.add_child(sun)
+	fill = DirectionalLight3D.new()
+	fill.light_color = Color("#bcd8ff")
+	fill.light_energy = .55
+	fill.rotation_degrees = Vector3(-18, 132, 0)
+	stage.add_child(fill)
+	rim = DirectionalLight3D.new()
+	rim.light_color = Color("#ffc98a")
+	rim.light_energy = .75
+	rim.rotation_degrees = Vector3(-30, 155, 0)
+	stage.add_child(rim)
+
+func _build_camera() -> void:
+	camera = Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = ORTHO_SIZE
+	camera.near = .1
+	camera.far = 220.0
+	camera.current = true
+	stage.add_child(camera)
+
+func _build_avatar() -> void:
+	avatar = Node3D.new()
+	avatar.name = "Saina"
+	stage.add_child(avatar)
+	var model := AVATAR_MODEL.instantiate()
+	model.rotation.y = avatar_heading
+	avatar.add_child(model)
+	avatar_animation = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if is_instance_valid(avatar_animation):
+		for name in [&"Walk", &"Idle"]:
+			if avatar_animation.has_animation(name):
+				avatar_animation.get_animation(name).loop_mode = Animation.LOOP_LINEAR
+		avatar_animation.play(&"Idle")
+	avatar.position = district_center(0) + Vector3(0, AVATAR_FOOT - FOCUS_HEIGHT, 1.0)
+
+# ------------------------------------------------------------------ districts
+func _place_districts() -> void:
+	room_nodes.clear()
+	for index in CELLS.size():
+		var source: Node3D = districts.get_node_or_null("district_%02d" % index)
+		if source == null:
+			room_nodes.append(null)
+			continue
+		# The GLB holds one node per district; clone so each can be lit separately.
+		var holder := Node3D.new()
+		holder.name = "Room%02d" % index
+		var copy := source.duplicate()
+		holder.add_child(copy)
+		holder.position = district_origin(index)
+		stage.add_child(holder)
+		room_nodes.append(holder)
+	districts.visible = false
+
+func district_origin(index: int) -> Vector3:
+	var cell: Vector2i = CELLS[index]
+	# Generator grid: x = col * CELL, z = (row - .5) * CELL, centred on the estate.
+	return Vector3((cell.x - 2) * CELL, 0.0, (cell.y - 2.5) * CELL)
+
+func district_center(index: int) -> Vector3:
+	return district_origin(index) + Vector3(0, FOCUS_HEIGHT, 0)
+
+func screen_point(world: Vector3) -> Vector2:
+	# unproject_position returns pixels inside the SubViewport, and the viewport is
+	# as large as this Control, so the value maps 1:1 into the overlay. Points
+	# behind an orthographic camera would mirror to the opposite side, so park
+	# them far off-screen instead of drawing a hotspot there.
+	if camera == null or surface == null:
+		return Vector2(-9999, -9999)
+	if camera.is_position_behind(world):
+		return Vector2(-9999, -9999)
+	return camera.unproject_position(world)
+
+# ------------------------------------------------------------------ props
+func prop_source(index: int) -> Node3D:
+	var library: Node3D = get_meta("prop_library")
+	if library == null or index < 0:
+		return null
+	for child in library.get_children():
+		if child.name.begins_with("prop_%03d" % index):
+			return child
+	return null
+
+func add_prop(room: int, slot: int, prop_index: int, tint := 0.0) -> Node3D:
+	var source := prop_source(prop_index)
+	if source == null:
+		return null
+	var node := Node3D.new()
+	node.name = "Prop%d_%d" % [room, slot]
+	var mesh := source.duplicate()
+	node.add_child(mesh)
+	var spot := prop_spot(room, slot)
+	node.position = district_origin(room) + spot + Vector3(0, 0, 0)
+	node.scale = Vector3.ONE * prop_scale(prop_index)
+	prop_layer.add_child(node)
+	if not is_zero_approx(tint):
+		_tint_mesh(node, tint)
+	refresh_render()
+	return node
+
+func prop_spot(room: int, slot: int) -> Vector3:
+	# Mirrors saina-estate.gd prop_spots() but in world units (4x4 room).
+	var layouts := [
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+		[Vector2(65,65),Vector2(185,45),Vector2(35,145),Vector2(200,95),Vector2(105,45)],
+		[Vector2(55,65),Vector2(95,105),Vector2(190,35),Vector2(120,85),Vector2(205,125)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
+	]
+	var list: Array = layouts[clampi(room, 0, layouts.size() - 1)]
+	var pick: Vector2 = list[clampi(slot, 0, list.size() - 1)]
+	# 220-unit room depth maps to the 4 unit district floor.
+	return Vector3(pick.x / 220.0 * ROOM_SIZE - ROOM_SIZE * .5, 0.0,
+			pick.y / 220.0 * ROOM_SIZE - ROOM_SIZE * .5)
+
+func prop_scale(prop_index: int) -> float:
+	# Every prop was authored close to life size on a 4 unit room. Floor pieces stay
+	# flat; furniture taller than the room wall gets pulled down a little.
+	var props: Dictionary = PROP_INFO.data
+	var info: Dictionary = props.get(str(prop_index), {})
+	var height := float(info.get("height", 1.0))
+	if height < .1:
+		return 1.6      # rugs and tiles read better slightly oversized
+	if height > 2.0:
+		return .82      # canopies and doors stop poking through the roof
+	return 1.0
+
+func clear_props() -> void:
+	for child in prop_layer.get_children():
+		child.queue_free()
+	refresh_render()
+
+func _tint_mesh(node: Node3D, hue: float) -> void:
+	# Vertex colours carry the palette, so the second style just shifts hue.
+	# A per-instance material keeps the shared imported one untouched.
+	var shift := Color.from_hsv(fposmod(hue / 360.0, 1.0), 1.0, 1.0).lerp(Color.WHITE, .45)
+	for mesh in _all_meshes(node):
+		var material := StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		material.albedo_color = shift
+		material.roughness = .82
+		mesh.material_override = material
+
+func _all_meshes(node: Node) -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	if node is MeshInstance3D:
+		out.append(node)
+	for child in node.get_children():
+		out.append_array(_all_meshes(child))
+	return out
+
+# ------------------------------------------------------------------ lanterns
+func _build_lanterns() -> void:
+	# Warm point lights per district. Godot's GL Compatibility renderer allows a
+	# handful of omni lights, so only roofed rooms get one and the rest share the
+	# directional sun.
+	for index in CELLS.size():
+		if not index in ROOFED:
+			continue
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color("#ffc479")
+		lamp.light_energy = 1.5
+		lamp.omni_range = 3.6
+		lamp.position = district_origin(index) + Vector3(0, 1.85, 0)
+		lanterns.add_child(lamp)
+	var pool := OmniLight3D.new()
+	pool.light_color = Color("#8fd6e8")
+	pool.light_energy = 1.1
+	pool.omni_range = 5.0
+	pool.position = Vector3(0, 1.0, 0)
+	lanterns.add_child(pool)
+
+func set_room_light(amount: float, room: int) -> void:
+	refresh_render()
+	if room < 0 or room >= room_nodes.size():
+		return
+	var holder := room_nodes[room]
+	if holder == null:
+		return
+	for child in holder.get_children():
+		_set_darkness(child, amount)
+
+func _set_darkness(node: Node, amount: float) -> void:
+	# Every surface needs its own override material because the imported GLB
+	# materials are shared between districts. Those overrides are created once and
+	# then only recoloured: the lantern tween runs this every frame.
+	if node is MeshInstance3D:
+		var mesh_instance := node as MeshInstance3D
+		var tint := Color(1.0 - amount * .62, 1.0 - amount * .58, 1.0 - amount * .48)
+		var count := mesh_instance.mesh.get_surface_count() if mesh_instance.mesh else 0
+		for surface in count:
+			var material := mesh_instance.get_surface_override_material(surface)
+			if material == null or not material is StandardMaterial3D:
+				if is_zero_approx(amount):
+					continue   # fully lit and untouched: leave the imported material alone
+				material = StandardMaterial3D.new()
+				material.vertex_color_use_as_albedo = true
+				material.roughness = .85
+				mesh_instance.set_surface_override_material(surface, material)
+			(material as StandardMaterial3D).albedo_color = tint
+	for child in node.get_children():
+		_set_darkness(child, amount)
+
+# ------------------------------------------------------------------ camera
+func framing_size() -> float:
+	# Orthographic size is the *vertical* world span. On a 900x500 window that
+	# leaves only 1.8x as much horizontally, and the projected footprint of an
+	# isometric estate is wider than it is tall, so the fit has to be solved from
+	# the real corners instead of a constant: project the eight box corners of the
+	# plot into camera space and take the larger of the two required spans.
+	var viewport_px := surface.size if surface != null else Vector2i(900, 500)
+	var aspect := float(viewport_px.x) / maxf(float(viewport_px.y), 1.0)
+	var yaw := view_yaw
+	var pitch := view_pitch
+	var direction := Vector3(cos(pitch) * sin(yaw), sin(pitch), cos(pitch) * cos(yaw))
+	var forward := -direction
+	var right := forward.cross(Vector3.UP).normalized()
+	var up := right.cross(forward).normalized()
+	var min_x := INF
+	var max_x := -INF
+	var min_y := INF
+	var max_y := -INF
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			for y in [0.0, ESTATE_TOP]:
+				var point := Vector3(sx * ESTATE_HALF.x, y, sz * ESTATE_HALF.y)
+				var px := point.dot(right)
+				var py := point.dot(up)
+				min_x = minf(min_x, px)
+				max_x = maxf(max_x, px)
+				min_y = minf(min_y, py)
+				max_y = maxf(max_y, py)
+	var needed_vertical := (max_y - min_y) * FRAME_MARGIN
+	var needed_horizontal := (max_x - min_x) * FRAME_MARGIN / maxf(aspect, .2)
+	# The estate is taller above the floor than below the focus point, so its
+	# projected centre sits above the look-at point; remember the offset and aim
+	# there instead, otherwise the domes clip at the top of the window.
+	frame_bias = (max_y + min_y) * .5
+	return maxf(maxf(needed_vertical, needed_horizontal), 6.0)
+
+func refresh_render() -> void:
+	# Any static visual change must ask the on-demand viewport for one more frame.
+	if surface != null and not preview_mode:
+		surface.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func animate_for(seconds: float) -> void:
+	# Tweens that move 3D nodes (a freshly placed prop, a lantern dimming) need
+	# continuous frames while they run; static changes only need refresh_render().
+	if surface == null or preview_mode or not is_inside_tree():
+		return
+	_wake_time = maxf(_wake_time, seconds)
+	surface.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	if not _wake_timer:
+		_wake_timer = true
+		_run_wake_timer()
+
+func _run_wake_timer() -> void:
+	while _wake_time > 0.0:
+		await get_tree().process_frame
+		_wake_time -= get_process_delta_time()
+	_wake_time = 0.0
+	_wake_timer = false
+	if walking:
+		_wake_time = 2.0      # a long route outlived the first window; keep it alive
+		_wake_timer = true
+		_run_wake_timer()
+		return
+	refresh_render()
+
+func apply_camera() -> void:
+	if camera == null:
+		return
+	refresh_render()
+	var direction := Vector3(cos(view_pitch) * sin(view_yaw), sin(view_pitch), cos(view_pitch) * cos(view_yaw))
+	var forward := -direction
+	var right := forward.cross(Vector3.UP).normalized()
+	var up := right.cross(forward).normalized()
+	var aim := focus + up * frame_bias
+	camera.position = aim + direction * distance
+	camera.look_at(aim, Vector3.UP)
+	camera.size = base_ortho / maxf(overview_zoom, .05)
+
+func set_zoom(value: float) -> void:
+	overview_zoom = clampf(value, .55, 3.4)
+	apply_camera()
+
+func zoom_by(amount: float) -> void:
+	set_zoom(overview_zoom + amount)
+
+func restore_overview() -> void:
+	overview_zoom = 1.0
+	view_yaw = .52
+	view_pitch = .78
+	focus = Vector3(0, FOCUS_HEIGHT, 0)
+	base_ortho = framing_size()
+	apply_camera()
+
+func pan(offset: Vector2) -> void:
+	var right := Vector3(cos(view_yaw), 0, -sin(view_yaw))
+	var forward := Vector3(-sin(view_yaw), 0, -cos(view_yaw))
+	focus += (right * offset.x + forward * offset.y) / 260.0 / maxf(overview_zoom, .05)
+	focus.y = FOCUS_HEIGHT
+	apply_camera()
+
+func orbit(delta_yaw: float, delta_pitch: float) -> void:
+	view_yaw += delta_yaw
+	view_pitch = clampf(view_pitch + delta_pitch, .38, 1.32)
+	base_ortho = framing_size()
+	apply_camera()
+
+func follow(point: Vector3) -> void:
+	focus = Vector3(point.x, FOCUS_HEIGHT, point.z)
+	apply_camera()
+
+func set_viewport_size(new_size: Vector2) -> void:
+	if surface == null:
+		return
+	refresh_render()
+	if new_size.x < 2.0 or new_size.y < 2.0:
+		return
+	var floor_size := 96 if preview_mode else 320
+	var px := Vector2i(maxi(floor_size, int(new_size.x)), maxi(96 if preview_mode else 200, int(new_size.y)))
+	if surface.size != px:
+		surface.size = px
+		if world_ready:
+			base_ortho = framing_size()
+			apply_camera()
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_RESIZED or surface == null:
+		return
+	if preview_mode:
+		set_viewport_size(size)
+		_apply_preview_camera()
+		return
+	set_viewport_size(size)
+
+func walking_position() -> Vector3:
+	return avatar.position if is_instance_valid(avatar) else Vector3.ZERO
+
+func set_selection(room: int) -> void:
+	selected_room = room
+
+# ------------------------------------------------------------------ walking
+func walk(origin: int, destination: int, done: Callable = Callable()) -> void:
+	if not world_ready:
+		return
+	route_points = build_route(origin, destination)
+	route_index = 0
+	route_done = done
+	walking = route_points.size() > 1
+	if not walking:
+		if route_done.is_valid():
+			route_done.call()
+		return
+	avatar.position = route_points[0] + Vector3(0, AVATAR_FOOT, 0)
+
+const AVATAR_FOOT := 0.02
+
+func build_route(origin: int, destination: int) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var start := district_origin(origin)
+	var target := district_origin(destination)
+	if origin == destination:
+		return [target + Vector3(0, 0, 1.1)]
+	# Leave the room through the open front edge, then walk the paved lanes.
+	var lane := CELL * .5
+	out.append(start + Vector3(0, 0, ROOM_SIZE * .5 + .3))
+	out.append(start + Vector3(0, 0, ROOM_SIZE * .5 + lane))
+	out.append(Vector3(start.x, 0, start.z + ROOM_SIZE * .5 + lane))
+	out.append(Vector3(target.x, 0, start.z + ROOM_SIZE * .5 + lane))
+	out.append(target + Vector3(0, 0, ROOM_SIZE * .5 + lane))
+	out.append(target + Vector3(0, 0, ROOM_SIZE * .5 + .3))
+	out.append(target + Vector3(0, 0, 1.0))
+	# Collapse duplicates so the tween does not stand still.
+	var clean: Array[Vector3] = []
+	for point in out:
+		if clean.is_empty() or clean[clean.size() - 1].distance_to(point) > .05:
+			clean.append(point)
+	return clean
+
+func is_walking() -> bool:
+	return walking
+
+func _process(delta: float) -> void:
+	if preview_mode:
+		_process_preview(delta)
+		return
+	if is_instance_valid(avatar_animation):
+		var next: StringName = &"Walk" if walking else &"Idle"
+		if avatar_animation.current_animation != next:
+			avatar_animation.play(next, .22)
+	if not walking:
+		return
+	# Walking is the one time the estate animates, so keep the on-demand viewport
+	# awake for the whole route instead of ticking it manually per step.
+	surface.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	if route_index >= route_points.size():
+		walking = false
+		_wake_time = 0.0
+		refresh_render()
+		if route_done.is_valid():
+			route_done.call()
+			route_done = Callable()
+		return
+	var target := route_points[route_index] + Vector3(0, AVATAR_FOOT, 0)
+	var flat_target := Vector3(target.x, avatar.position.y, target.z)
+	if avatar.position.distance_to(flat_target) < .06:
+		route_index += 1
+		return
+	var direction := (flat_target - avatar.position).normalized()
+	avatar.position += direction * WALK_SPEED * delta
+	if direction.length_squared() > .001:
+		avatar.rotation.y = atan2(direction.x, direction.z)
+	# Keep the camera loosely with Saina while she crosses the estate.
+	if overview_zoom > 1.25:
+		follow(avatar.position)
