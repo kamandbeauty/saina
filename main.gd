@@ -89,6 +89,8 @@ var test_mode := false
 var mansion_scene: Control
 var left_menu: Control
 var right_menu: Control
+var open_drawer := ""
+const Album = preload("res://saina-album.gd")
 # The flat `Estate` projection is kept only for coordinates/routes; the visible
 # estate is the 3D stage, because the Compatibility renderer cannot mix them.
 const Estate = preload("res://saina-estate.gd")
@@ -101,7 +103,6 @@ var map_zoom := 1.0
 var map_pan := Vector2.ZERO
 var map_touches: Dictionary = {}
 var map_mouse_down := false
-var map_tags: Array[Button] = []
 var map_tools: Array[Button] = []
 var zone_view_button: Button
 var prefer_zone_art := false
@@ -110,12 +111,14 @@ var travelling := false
 var old_layers: Dictionary = {}
 var wear_layers: Dictionary = {}
 var prop_nodes: Dictionary = {}
-var home_stamp := 0
 
 func _ready() -> void:
 	content = JSON.parse_string(FileAccess.get_file_as_string("res://data.json"))
-	test_mode = "--saina-test" in OS.get_cmdline_user_args()
+	var launch_args := OS.get_cmdline_user_args()
+	test_mode = "--saina-test" in launch_args
 	rapid = test_mode
+	if OS.has_feature("furnished_estate") or (test_mode and "--saina-furnished" in launch_args):
+		seed_furnished_estate()
 	get_tree().set_auto_accept_quit(false)
 	if not rapid:
 		get_window().title = "عمارت ساینا"
@@ -135,6 +138,16 @@ func _ready() -> void:
 	go_home()
 	if not test_mode and checkpoint.is_empty() and not progress.visited.has(current_room()):
 		call_deferred("begin_intro")
+
+func seed_furnished_estate() -> void:
+	progress.room = 1
+	for room in ROOMS.size():
+		progress.visited[room] = true
+		progress.fixed[room] = true
+		progress.cleared[room] = true
+		for item: int in room_items(room):
+			progress.items[item] = 0
+
 
 func load_progress() -> void:
 	var file := SaveStore.read(SAVE_PATH)
@@ -314,6 +327,8 @@ func button(parent: Control, rect: Rect2, text: String, action: Callable, accent
 	node.add_theme_stylebox_override("focus", focus)
 	node.add_theme_stylebox_override("disabled", box(Color("#e8d6bd"), Color("#b49a89"), 12))
 	node.add_theme_color_override("font_disabled_color", Color("#5d4a49"))
+	if screen == "home":
+		album_style(node, accent, parent.has_meta("paper_menu"))
 	if action.is_valid():
 		node.pressed.connect(action)
 	place(node, parent, rect)
@@ -413,12 +428,13 @@ func layout_screen() -> void:
 		if is_instance_valid(estate3d):
 			estate3d.size = size
 			estate3d.set_viewport_size(size)
-		left_menu.position = Vector2(16, (size.y - left_menu.size.y) * .5)
-		right_menu.position = Vector2(size.x - right_menu.size.x - 16, (size.y - right_menu.size.y) * .5)
+		var margin := estate_safe_margins()
+		left_menu.position = Vector2(margin.x, (size.y - left_menu.size.y) * .5)
+		right_menu.position = Vector2(size.x - right_menu.size.x - margin.y, (size.y - right_menu.size.y) * .5)
 		if travelling:
 			follow_avatar()
 		else:
-			map_zoom = maxf(map_zoom, minimum_map_zoom())
+			map_zoom = clampf(map_zoom, minimum_map_zoom(), estate3d.maximum_zoom())
 			map_pan = bound_map_pan(map_pan, map_zoom)
 			apply_map_view()
 	if is_instance_valid(overlay):
@@ -527,6 +543,8 @@ func room_texture(room: int) -> String:
 
 func prop_texture(index: int) -> String:
 	var plate := PhotoFurniture.relative_path(prop_3d_index(index))
+	if item_room(index) == 1 and prop_3d_index(index) == PhotoFurniture.FLOOR:
+		plate = "estate-album/hall-kilim.webp"
 	if not plate.is_empty():
 		return plate
 	if index in [3,4,5,11,12]:
@@ -551,9 +569,6 @@ func apply_hue(node: TextureRect, hue: float) -> void:
 func go_home(placed_item: int = -1) -> void:
 	screen = "home"
 	down_cell = -1
-	# A fresh stamp invalidates any pending post-frame hotspot refresh from the
-	# previous build; this call suspends here for one frame (callers may `await`).
-	home_stamp += 1
 	var room := current_room()
 	var was_same_zone := is_instance_valid(estate3d) and estate3d.zone_plate_room == room
 	new_view()
@@ -565,7 +580,6 @@ func go_home(placed_item: int = -1) -> void:
 	map_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(map_world, mansion_scene, Rect2(0, 0, 1, 1))
 	map_world.position = Vector2.ZERO
-	map_tags.clear()
 	map_tools.clear()
 	zone_view_button = null
 	map_touches.clear()
@@ -587,42 +601,28 @@ func go_home(placed_item: int = -1) -> void:
 			estate3d.set_room_light(.42, zone)
 		elif zone != 0 and not progress.visited.has(zone):
 			estate3d.set_room_light(.26, zone)
+		estate3d.set_renovation(zone, progress.fixed.has(zone), cleared(zone))
 		for slot in room_items(zone).size():
 			var index: int = room_items(zone)[slot]
 			if not room_unlocked(zone) or not owns(index):
 				continue
 			var tint := float(content.projects[index].hue) if int(progress.items[index]) == 1 else 0.0
-			var node: Node3D = estate3d.add_prop(zone, slot, index, tint)
+			var node: Node3D = estate3d.add_prop(zone, slot, prop_3d_index(index), tint)
 			if node != null:
 				prop_nodes[index] = node
 				node.set_meta("room", zone)
-	# Compact locked markers leave the architecture visible. Every room is
-	# still selectable here or by its full name in «بخش‌ها».
-	for zone in ROOMS.size():
-		var tag := button(mansion_scene, Rect2(0, 0, 102, 27), "", func(): pick_room(zone))
-		tag.add_theme_font_size_override("font_size", 11)
-		tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		tag.z_index = 2
-		map_tags.append(tag)
-	refresh_room_tag_styles(room)
 	estate3d.restore_overview()
 	if prefer_zone_art and room_unlocked(room) and estate3d.show_zone_plate(room, progress.fixed.has(room), cleared(room)):
 		if not was_same_zone:
 			map_zoom = 1.0
 	elif roam_close:
-		map_zoom = maxf(map_zoom, 1.70)
+		map_zoom = maxf(map_zoom, estate3d.room_zoom())
 		estate3d.frame_room(map_zoom)
 	build_mansion_menus(room)
 	layout_screen()
 	if estate3d.zone_plate_room < 0 and map_zoom <= minimum_map_zoom()+.001:
 		restore_overview()
-	# The camera only has real pixels after the first frame; anchor the hotspots
-	# once that has happened, otherwise every tag sits on the old 2D projection.
-	var stamp := home_stamp
 	await get_tree().process_frame
-	if home_stamp == stamp and is_instance_valid(estate3d):
-		refresh_room_tags()
-
 
 func ornamented_rail(parent: Control, rect: Rect2) -> Panel:
 	var frame := panel(parent, rect, Color("#0c2829f6"), Color("#cfa467"), 17)
@@ -735,59 +735,160 @@ func rail_button(parent: Control, rect: Rect2, caption: String, action: Callable
 		control.add_theme_constant_override("h_separation", 6)
 	return control
 
+func estate_safe_margins() -> Vector2:
+	if OS.get_name() != "Android":
+		return Vector2(14, 14)
+	var safe := DisplayServer.get_display_safe_area()
+	var pixels := get_window().size
+	var ratio := size.x / maxf(pixels.x, 1)
+	return Vector2(12, 12) + Vector2(maxi(0, safe.position.x), maxi(0, pixels.x - safe.end.x)) * ratio
+
+
+func album_corners(parent: Control, rect: Rect2) -> void:
+	var corners := Album.Corners.new()
+	corners.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(corners, parent, rect)
+
+
+func album_style(node: Button, accent: bool, paper: bool = false) -> void:
+	var fill := Album.BERRY if accent else (Album.LINEN if paper else Album.WALNUT)
+	var ink := Album.INK if paper and not accent else Album.LINEN
+	for state in ["normal", "hover", "pressed"]:
+		var color := fill
+		if state == "hover":
+			color = fill.lightened(.12)
+		elif state == "pressed":
+			color = fill.darkened(.19)
+		var face := box(color, Album.BRASS if accent or not paper else Color("#c7ab85"), 8)
+		face.content_margin_left = 7
+		face.content_margin_right = 7
+		node.add_theme_stylebox_override(state, face)
+		var font_key: String = "font_color" if state == "normal" else "font_" + state + "_color"
+		node.add_theme_color_override(font_key, ink)
+	node.add_theme_color_override("font_focus_color", ink)
+	node.remove_theme_constant_override("outline_size")
+	node.add_theme_stylebox_override("disabled", box(Color("#e1d3bc") if paper else Color("#554641"), Color("#a78e74"), 8))
+	node.add_theme_color_override("font_disabled_color", Color("#6a594a") if paper else Color("#deceb3"))
+
+
+func album_button(parent: Control, rect: Rect2, caption: String, action: Callable, icon: String = "", accent := false) -> Button:
+	var node := button(parent, rect, caption, action, accent)
+	node.add_theme_font_size_override("font_size", 15)
+	if not icon.is_empty():
+		var emblem := Album.Emblem.new()
+		emblem.kind = icon
+		emblem.ink = Album.INK if parent.has_meta("paper_menu") and not accent else Album.LINEN
+		emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if not caption.is_empty():
+			node.text_direction = Control.TEXT_DIRECTION_RTL
+			node.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			for state in ["normal", "hover", "pressed", "disabled"]:
+				var face := node.get_theme_stylebox(state).duplicate()
+				face.content_margin_right = 39
+				node.add_theme_stylebox_override(state, face)
+		var x := rect.size.x - 33.0 if not caption.is_empty() else (rect.size.x - 24.0) * .5
+		place(emblem, node, Rect2(x, (rect.size.y - 24.0) * .5, 24, 24))
+	return node
+
+
+func set_drawer(side: String) -> void:
+	if travelling:
+		return
+	open_drawer = "" if open_drawer == side else side
+	refresh_arrival(current_room())
+	if not open_drawer.is_empty() and not rapid:
+		var drawer := left_menu if open_drawer == "left" else right_menu
+		var page := drawer.get_node("Page") as Control
+		page.modulate.a = .35
+		page.create_tween().tween_property(page, "modulate:a", 1.0, .14)
+
+
+func drawer_shell(side: String, width: float, height: float) -> Control:
+	var left := side == "left"
+	var expanded := open_drawer == side
+	var shell := Control.new()
+	shell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shell.z_index = 3
+	var play_tab := not left and not expanded
+	place(shell, mansion_scene, Rect2(0, 0, width + 47 if expanded else 46, height if expanded else (104 if play_tab else 48)))
+	var tab_x := 0.0 if left or not expanded else width + 1
+	var tab_y := (height - 46.0) * .5 if expanded else 0.0
+	var title := "بخش‌های عمارت" if left else "دفتر کارهای عمارت"
+	var tab := album_button(shell, Rect2(tab_x, tab_y, 46, 46), "", set_drawer.bind(side),
+		"close" if expanded else ("house" if left else "book"), expanded)
+	tab.tooltip_text = "بستن" if expanded else title
+	tab.accessibility_name = tab.tooltip_text
+	return shell
+
+
+func drawer_page(shell: Control, rect: Rect2) -> Panel:
+	var page := panel(shell, rect, Album.PAPER, Album.BRASS, 11)
+	page.name = "Page"
+	page.set_meta("paper_menu", true)
+	album_corners(page, Rect2(Vector2.ZERO, rect.size))
+	return page
+
+
 func build_mansion_menus(room: int) -> void:
 	var has_zone_view := room_unlocked(room) and is_instance_valid(estate3d) and estate3d.has_zone_plate(room)
-	var zoom_y := 269.0 if has_zone_view else 220.0
-	left_menu = panel(mansion_scene, Rect2(0, 0, 132, zoom_y + 61), Color("#193b34e7"), Color("#bfa16c"), 14)
-	right_menu = panel(mansion_scene, Rect2(0, 0, 142, 325), Color("#193b34e7"), Color("#bfa16c"), 14)
-	left_menu.z_index = 3
-	right_menu.z_index = 3
-	button(left_menu, Rect2(10, 10, 112, 42), "بخش‌ها", room_directory)
-	button(left_menu, Rect2(10, 59, 112, 42), "جوایز", reward_menu)
-	button(left_menu, Rect2(10, 108, 112, 42), "تنظیمات", audio_menu)
-	button(left_menu, Rect2(10, 157, 112, 42), "راهنما", help)
-	if has_zone_view:
-		zone_view_button = button(left_menu, Rect2(10, 206, 112, 42), "نمای نزدیک", toggle_zone_art)
-		zone_view_button.tooltip_text = "نمای نزدیک اختصاصی یا گشت‌وگذار در عمارت"
-	var zoom_out := button(left_menu, Rect2(10, zoom_y, 34, 41), "−", func(): change_map_zoom(-.12))
-	zoom_out.tooltip_text = "دور کردن نما"
-	var zoom_in := button(left_menu, Rect2(49, zoom_y, 34, 41), "+", func(): change_map_zoom(.12))
-	zoom_in.tooltip_text = "نزدیک کردن نما"
-	var overview := button(left_menu, Rect2(88, zoom_y, 34, 41), "⌂", restore_overview)
-	overview.tooltip_text = "نمای کامل عمارت"
-	map_tools.assign([zoom_out, zoom_in, overview])
-	var stars := 0
-	for i in int(progress.level):
-		stars += clampi(int(progress.stars.get(i, 1)), 1, 3)
-	label(right_menu, Rect2(10, 8, 60, 33), "★ "+fa(stars), 15, GOLD)
-	wallet = label(right_menu, Rect2(70, 8, 62, 33), "", 15, GOLD)
-	update_wallet()
-	menu_icon(button(right_menu, Rect2(10, 49, 122, 42), "فروشگاه", shop), "shop")
-	menu_icon(button(right_menu, Rect2(10, 98, 122, 42), "دفتر کارها", quest_book), "tasks")
-	var count := room_items(room).size()
-	for index: int in room_items(room):
-		if not owns(index):
-			count -= 1
-	var room_status := "در انتظار تعمیر" if not progress.fixed.has(room) else ("خروج وسایل کهنه" if not cleared(room) else fa(count)+" از ۵ وسیله")
-	var room_task := button(right_menu, Rect2(10, 147, 122, 57), ROOMS[room]+"\n"+room_status, story_task)
-	room_task.add_theme_font_size_override("font_size", 12)
-	life_label = label(right_menu, Rect2(8, 209, 126, 49), "", 13, GOLD)
-	refresh_life_display()
+	var left_height := 358.0 if has_zone_view else 310.0
+	left_menu = drawer_shell("left", 194, left_height)
+	right_menu = drawer_shell("right", 230, 349)
+	wallet = null
+	life_label = null
 	var resume_index := int(checkpoint.get("level", -1))
 	var has_resume: bool = resume_index == int(progress.level)
 	var index := resume_index if has_resume else next_level()
-	var caption := ("ادامهٔ مرحلهٔ " if has_resume else "بازی  ·  مرحلهٔ ")+fa(index+1)
-	var play := button(right_menu, Rect2(10, 262, 122, 50), caption, func(): enter_stage(index), true)
-	play.add_theme_font_size_override("font_size", 14)
+	var caption := ("ادامهٔ مرحلهٔ " if has_resume else "بازی  ·  مرحلهٔ ") + fa(index + 1)
+	if open_drawer != "right":
+		var quick_play := album_button(right_menu, Rect2(0, 56, 46, 46), "", func(): enter_stage(index), "play", true)
+		quick_play.tooltip_text = caption
+		quick_play.accessibility_name = caption
+	if open_drawer == "left":
+		var page := drawer_page(left_menu, Rect2(45, 0, 194, left_height))
+		label(page, Rect2(14, 9, 166, 35), "عمارت ساینا", 20)
+		album_button(page, Rect2(13, 51, 168, 42), "بخش‌ها", room_directory, "house")
+		album_button(page, Rect2(13, 99, 168, 42), "جوایز", reward_menu, "gift")
+		album_button(page, Rect2(13, 147, 168, 42), "تنظیمات", audio_menu, "settings")
+		album_button(page, Rect2(13, 195, 168, 42), "راهنما", help, "help")
+		var zoom_y := 252.0
+		if has_zone_view:
+			zone_view_button = album_button(page, Rect2(13, 243, 168, 42), "نمای نزدیک", toggle_zone_art, "view")
+			zone_view_button.tooltip_text = "نمای نزدیک اختصاصی یا گشت‌وگذار در عمارت"
+			zoom_y += 48.0
+		var zoom_out := album_button(page, Rect2(13, zoom_y, 50, 42), "−", func(): change_map_zoom(-.12))
+		zoom_out.tooltip_text = "دور کردن نما"
+		var zoom_in := album_button(page, Rect2(72, zoom_y, 50, 42), "+", func(): change_map_zoom(.12))
+		zoom_in.tooltip_text = "نزدیک کردن نما"
+		var overview := album_button(page, Rect2(131, zoom_y, 50, 42), "", restore_overview, "view")
+		overview.tooltip_text = "نمای کامل عمارت"
+		map_tools.assign([zoom_out, zoom_in, overview])
+	if open_drawer == "right":
+		var page := drawer_page(right_menu, Rect2(0, 0, 230, 349))
+		label(page, Rect2(13, 9, 204, 34), ROOMS[room], 20)
+		var stars := 0
+		for i in int(progress.level):
+			stars += clampi(int(progress.stars.get(i, 1)), 1, 3)
+		label(page, Rect2(22, 41, 90, 29), "★ " + fa(stars), 15, GOLD)
+		wallet = label(page, Rect2(114, 41, 94, 29), "", 15, GOLD)
+		update_wallet()
+		var items := room_items(room)
+		var count := 0
+		for index_owned: int in items:
+			count += int(owns(index_owned))
+		var room_status := "در انتظار تعمیر" if not progress.fixed.has(room) else ("خروج وسایل کهنه" if not cleared(room) else fa(count) + " از " + fa(items.size()) + " وسیله")
+		var task := album_button(page, Rect2(13, 75, 204, 55), room_status, story_task, "key", true)
+		if cleared(room) and count == items.size():
+			album_style(task, false, true)
+			task.text = "✓  مرمت کامل شد"
+		album_button(page, Rect2(13, 138, 204, 42), "دفتر کارها", quest_book, "book")
+		album_button(page, Rect2(13, 187, 204, 42), "فروشگاه", shop, "gift")
+		life_label = label(page, Rect2(20, 232, 190, 46), "", 13, GOLD)
+		refresh_life_display()
+		album_button(page, Rect2(13, 285, 204, 47), caption, func(): enter_stage(index), "play", true)
+
 
 # 3D helpers ---------------------------------------------------------------
-func estate_screen_point(room: int) -> Vector2:
-	# District centre projected into the overlay; before the stage exists we fall
-	# back to the old 2D layout so first frames and tests still have a position.
-	if is_instance_valid(estate3d) and estate3d.is_inside_tree():
-		return estate3d.screen_point(estate3d.district_center(room))
-	return Estate.project(Estate.base(room) + Vector2(120, 110))
-
 func prop_3d_index(item: int) -> int:
 	if item < 0 or item >= content.projects.size():
 		return -1
@@ -807,18 +908,7 @@ func refresh_arrival(room: int) -> void:
 	zone_view_button = null
 	build_mansion_menus(room)
 	estate3d.set_selection(room)
-	refresh_room_tag_styles(room)
 	layout_screen()
-
-func refresh_room_tag_styles(room: int) -> void:
-	for i in map_tags.size():
-		var tag: Button = map_tags[i]
-		var unlocked := room_unlocked(i)
-		tag.text = ROOMS[i] if unlocked else "◇"
-		tag.tooltip_text = ROOMS[i] + ("" if unlocked else " / قفل")
-		tag.custom_minimum_size.x = 102.0 if unlocked else 26.0
-		tag.size = Vector2(tag.custom_minimum_size.x, 25)
-		style_button(tag, i == room)
 
 func minimum_map_zoom() -> float:
 	return .55
@@ -832,36 +922,16 @@ func apply_map_view() -> void:
 	estate3d.set_zoom(map_zoom)
 	if map_tools.size() == 3:
 		map_tools[0].disabled = travelling or map_zoom <= minimum_map_zoom() + .001
-		map_tools[1].disabled = travelling or map_zoom >= 3.4 - .001
+		map_tools[1].disabled = travelling or map_zoom >= estate3d.maximum_zoom() - .001
 		map_tools[2].disabled = travelling
 	if is_instance_valid(zone_view_button):
 		zone_view_button.text = "گشت در عمارت" if estate3d.zone_plate_room >= 0 else "نمای نزدیک"
 		zone_view_button.disabled = travelling
-	refresh_room_tags()
 
 func follow_avatar() -> void:
 	map_zoom = maxf(map_zoom, 1.0)
 	estate3d.follow(estate3d.walking_position())
 	apply_map_view()
-
-func refresh_room_tags() -> void:
-	# Hotspots ride on the 3D camera; after a zoom, pan, orbit or a resize they need
-	# re-anchoring, and once zoomed in the ones outside the window must disappear
-	# instead of piling up on the edge.
-	if map_tags.is_empty() or not is_instance_valid(estate3d):
-		return
-	var bounds := Rect2(Vector2.ZERO, estate3d.size).grow(-4.0)
-	for room in map_tags.size():
-		var tag: Control = map_tags[room]
-		if not is_instance_valid(tag):
-			continue
-		var point := estate_screen_point(room)
-		var at := point - Vector2(tag.size.x * .5, tag.size.y + 4)
-		var tag_rect := Rect2(at, tag.size)
-		var behind_menus := tag_rect.intersects(Rect2(left_menu.position, left_menu.size).grow(4)) or tag_rect.intersects(Rect2(right_menu.position, right_menu.size).grow(4))
-		tag.visible = not travelling and estate3d.zone_plate_room < 0 and bounds.encloses(tag_rect) and not behind_menus
-		tag.position = at
-
 
 func zoom_map_at(zoom: float, previous_anchor: Vector2, next_anchor: Vector2) -> void:
 	if travelling or is_instance_valid(overlay):
@@ -875,13 +945,12 @@ func zoom_map_at(zoom: float, previous_anchor: Vector2, next_anchor: Vector2) ->
 func change_map_zoom(amount: float) -> void:
 	if travelling:
 		return
-	map_zoom = clampf(map_zoom + amount, minimum_map_zoom(), 3.4)
+	map_zoom = clampf(map_zoom * exp(amount), minimum_map_zoom(), estate3d.maximum_zoom())
 	apply_map_view()
 
 func orbit_estate(delta_yaw: float, delta_pitch: float) -> void:
 	if is_instance_valid(estate3d):
 		estate3d.orbit(delta_yaw, delta_pitch)
-		refresh_room_tags()
 
 func toggle_zone_art() -> void:
 	if travelling or is_instance_valid(overlay) or not is_instance_valid(estate3d):
@@ -890,7 +959,7 @@ func toggle_zone_art() -> void:
 		estate3d.restore_overview()
 		prefer_zone_art = false
 		roam_close = true
-		map_zoom = 1.70
+		map_zoom = estate3d.room_zoom()
 		estate3d.frame_room(map_zoom)
 		apply_map_view()
 		return
@@ -909,7 +978,7 @@ func restore_overview() -> void:
 	roam_close = false
 	map_touches.clear()
 	map_mouse_down = false
-	map_zoom = minimum_map_zoom()
+	map_zoom = 1.0
 	map_pan = Vector2.ZERO
 	if is_instance_valid(estate3d):
 		estate3d.restore_overview()
@@ -923,6 +992,8 @@ func place_new_item_3d(index: int) -> void:
 	# version, now with real perspective.
 	var target := node.position
 	var final_scale := node.scale
+	if is_instance_valid(estate3d):
+		reveal_estate_point(target, .30)
 	node.position = target + Vector3(0, 2.6, 0)
 	node.scale = final_scale * .82
 	var motion := create_tween().set_parallel(true)
@@ -930,6 +1001,19 @@ func place_new_item_3d(index: int) -> void:
 	motion.tween_property(node, "scale", final_scale, .62)
 	if is_instance_valid(estate3d):
 		estate3d.animate_for(.75)
+
+func reveal_estate_point(point: Vector3, seconds: float) -> void:
+	var position_on_map := estate3d.screen_point(point) * estate3d.size / Vector2(estate3d.surface.size)
+	if Rect2(Vector2.ZERO, estate3d.size).grow(-120).has_point(position_on_map):
+		return
+	if estate3d.zone_plate_room >= 0:
+		return
+	var initial := estate3d.focus
+	estate3d.animate_for(seconds)
+	var slide := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	slide.tween_method(func(t: float): estate3d.follow(initial.lerp(point, t)), 0.0, 1.0, seconds)
+	await slide.finished
+
 
 func room_directory(page: int = 0) -> void:
 	if travelling:
@@ -975,7 +1059,8 @@ func quest_book() -> void:
 	var renovation: Dictionary = content.renovations[room]
 	var heading := "%s  ·  %s" % [ROOMS[room], "چیدن وسایل" if progress.fixed.has(room) else "آماده‌سازی فضا"]
 	label(card, Rect2(17, 51, 338, 30), heading, 15, GOLD)
-	var cleanup := button(card, Rect2(19, 128, 334, 39), "خروج وسایل کهنه"+("  ·  ✓" if cleared(room) else " · ۳۰ سکه"), func(): cleanup_room(room), not cleared(room))
+	var cleanup_title := str(renovation.get("cleanup", {}).get("name", "خروج وسایل کهنه"))
+	var cleanup := button(card, Rect2(19, 128, 334, 39), cleanup_title + ("  ·  ✓" if cleared(room) else " · ۳۰ سکه"), func(): cleanup_room(room), not cleared(room))
 	cleanup.disabled = not progress.fixed.has(room) or cleared(room)
 	var repair := button(card, Rect2(19, 84, 334, 39), str(renovation.name)+("  ·  ✓" if progress.fixed.has(room) else " · ۶۰ سکه"), func(): repair_room(room), not progress.fixed.has(room))
 	repair.disabled = progress.fixed.has(room)
@@ -1017,9 +1102,8 @@ func pick_room(room: int) -> void:
 	if not rapid:
 		travelling = true
 		for menu in [left_menu, right_menu]:
-			for child in menu.get_children():
-				if child is Button:
-					child.disabled = true
+			for child in menu.find_children("*", "Button", true, false):
+				child.disabled = true
 		apply_map_view()
 		estate3d.walk(origin, room, _on_room_arrived)
 		while travelling:
@@ -1081,14 +1165,24 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	panel(overlay, Rect2(bounds.position + Vector2(0, 6), bounds.size), Color("#081d19a0"), Color.TRANSPARENT, 15)
 	var card := panel(overlay, bounds, Color("#fff3dc"), Color("#ba9657"), 17)
 	card.set_meta("paper_menu", true)
-	var ribbon := panel(card, Rect2(53, 8, width-70, 43), Color("#17443c"), Color("#bfa16c"), 10)
-	label(ribbon, Rect2(7, 0, width-84, 42), title, 19, CREAM)
-	if closable:
-		button(card, Rect2(11, 13, 34, 34), "×", close_dialog)
+	if screen == "home":
+		card.add_theme_stylebox_override("panel", box(Album.PAPER, Album.BRASS, 12, true))
+		album_corners(card, Rect2(Vector2.ZERO, bounds.size))
+		var ribbon := panel(card, Rect2(63, 10, width - 81, 41), Album.WALNUT, Album.BRASS, 7)
+		var heading := label(ribbon, Rect2(8, 0, width - 97, 40), title, 18, Album.LINEN)
+		heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if closable:
+			var dismiss := album_button(card, Rect2(14, 12, 39, 38), "", close_dialog, "close")
+			dismiss.accessibility_name = "بستن"
+	else:
+		var ribbon := panel(card, Rect2(53, 8, width-70, 43), Color("#17443c"), Color("#bfa16c"), 10)
+		label(ribbon, Rect2(7, 0, width-84, 42), title, 19, CREAM)
+		if closable:
+			button(card, Rect2(11, 13, 34, 34), "×", close_dialog)
 	if not body.is_empty():
 		wrap_label(card, Rect2(24, 66, 324, 76), body, 16)
 	if not action_text.is_empty():
-		var act := button(card, Rect2(22, height - 61, 328, 43), action_text, func():
+		var act := button(card, Rect2(22, height - 61, width - 44 if screen == "home" else 328, 43), action_text, func():
 			close_dialog(false)
 			if action.is_valid():
 				action.call(), true)
@@ -1166,6 +1260,10 @@ func show_scene_line(heading: String, body: String, action_text: String, action:
 	if speaker == "ساینا":
 		picture(overlay, Rect2(682, 121, 186, 239), "saina.webp")
 	var dialogue := panel(overlay, Rect2(30, 328, 840, 160), Color("#fff3dc"), Color("#ba9657"), 17)
+	if screen == "home":
+		dialogue.add_theme_stylebox_override("panel", box(Album.PAPER, Album.BRASS, 12, true))
+		dialogue.set_meta("paper_menu", true)
+		album_corners(dialogue, Rect2(0, 0, 840, 160))
 	var title := label(dialogue, Rect2(48, 9, 769, 27), speaker + "  ·  " + heading, 17, Color("#775017"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	# Enable wrapping before assigning the dialogue; the unwrapped text's
@@ -1261,12 +1359,7 @@ func cleanup_room(room: int) -> void:
 	if cleared(room):
 		story_task()
 		return
-	var price := 30
-	var affordable := int(progress.coins) >= price
-	var cleanup: Dictionary = content.renovations[room].get("cleanup", {})
-	show_scene_line("خروج وسایل کهنه", str(cleanup.get("discover", "")),
-		"پرداخت و جمع‌آوری" if affordable else "بازی برای کسب سکه", try_room_work.bind(room, false),
-		"ساینا", Callable(), "", room_work_notice(price))
+	show_room_work(room, false)
 
 
 func repair_room(room: int) -> void:
@@ -1276,10 +1369,33 @@ func repair_room(room: int) -> void:
 	if progress.fixed.has(room):
 		show_dialog(project.name, project.line, "فروشگاه", shop)
 		return
-	var price := 60
-	var affordable := int(progress.coins) >= price
-	show_scene_line(project.name, str(project.discover), "شروع تعمیر" if affordable else "بازی برای کسب سکه",
-		try_room_work.bind(room, true), "ساینا", Callable(), "", room_work_notice(price))
+	show_room_work(room, true)
+
+
+func show_room_work(room: int, repair: bool) -> void:
+	var project: Dictionary = content.renovations[room]
+	if not repair:
+		project = project.get("cleanup", {})
+	var price := 60 if repair else 30
+	var accept := "شروع تعمیر" if repair else "پرداخت و جمع‌آوری"
+	if int(progress.coins) < price:
+		accept = "بازی برای کسب سکه"
+	var card := show_dialog(str(project.get("name", ROOMS[room])), "", accept, try_room_work.bind(room, repair), Callable(), 304, 528)
+	var mat := panel(card, Rect2(19, 63, 219, 167), Album.LINEN, Album.BRASS, 7)
+	var preview := Estate3D.new()
+	preview.preview_mode = true
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(preview, mat, Rect2(4, 4, 211, 159))
+	preview.show_room_work(room, repair)
+	var part := label(card, Rect2(252, 66, 252, 32), ROOMS[room], 19)
+	part.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var thought := label(card, Rect2(252, 109, 252, 69), "", 15)
+	thought.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	thought.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	thought.text = str(project.get("discover", ""))
+	var price_label := label(card, Rect2(252, 191, 252, 31), room_work_notice(price), 16, GOLD)
+	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
 
 func room_work_notice(price: int) -> String:
 	var shortfall := price - int(progress.coins)
@@ -1311,20 +1427,17 @@ func perform_room_work(room: int, repair: bool) -> void:
 	close_dialog(false)
 	travelling = true
 	play_audio("work")
-	var layer: Control = wear_layers.get(room) if repair else old_layers.get(room)
-	if not rapid and DisplayServer.get_name() != "headless" and is_instance_valid(layer):
-		if repair:
-			sparkles(map_world,room_feet(room),20,65)
-			var motion := layer.create_tween()
-			motion.tween_property(layer,"modulate:a",0.0,.8)
-			await motion.finished
-		else:
-			for prop in layer.get_children():
-				var motion := prop.create_tween().set_parallel(true)
-				motion.tween_property(prop,"position",prop.position+Vector2(-65,35),.55)
-				motion.tween_property(prop,"modulate:a",0.0,.55)
-				await motion.finished
-	go_home()
+	if is_instance_valid(estate3d):
+		var focus_point := estate3d.renovation_point(room, repair)
+		estate3d.set_renovation(room, progress.fixed.has(room), cleared(room))
+		if estate3d.zone_plate_room == room:
+			estate3d.show_zone_plate(room, progress.fixed.has(room), cleared(room))
+		refresh_arrival(room)
+		if not rapid and DisplayServer.get_name() != "headless":
+			await reveal_estate_point(focus_point, .30)
+			var point := estate3d.screen_point(focus_point) * estate3d.size / Vector2(estate3d.surface.size)
+			sparkles(map_world, point, 14, 33)
+			await get_tree().create_timer(.42).timeout
 	travelling = false
 	var renovation: Dictionary = content.renovations[room]
 	var cleanup: Dictionary = renovation.get("cleanup", {})
@@ -1334,6 +1447,8 @@ func perform_room_work(room: int, repair: bool) -> void:
 
 func prop_preview_3d(parent: Control, rect: Rect2, index: int, tint: Color) -> Control:
 	var plate := PhotoFurniture.relative_path(prop_3d_index(index))
+	if item_room(index) == 1 and prop_3d_index(index) == PhotoFurniture.FLOOR:
+		plate = "estate-album/hall-kilim.webp"
 	if not plate.is_empty():
 		var preview_plate := picture(parent, rect, plate)
 		preview_plate.modulate = tint
@@ -1390,14 +1505,19 @@ func shop_item(index: int, style: int = -1, with_story: bool = true) -> void:
 			await get_tree().create_timer(.58).timeout
 			travelling = false
 		placement_story(room,project.line), shop, 345)
-	label(card, Rect2(12, 54, 348, 28), "رنگ وسیله را انتخاب کن" if affordable or bought else fa(price - int(progress.coins)) + " سکهٔ دیگر لازم داری.", 16, GOLD)
+	var requirement := "رنگ وسیله را انتخاب کن" if bought else (
+		room_work_notice(price) if affordable else fa(price - int(progress.coins)) + " سکهٔ دیگر لازم داری.")
+	label(card, Rect2(12, 54, 348, 28), requirement, 16, GOLD)
 	for i in 2:
-		var x := 22 + i * 170
-		button(card, Rect2(x, 100, 158, 158), "", func(): shop_item(index, i, false), i == choice)
+		var x := 22 + (1 - i) * 170
+		var swatch := button(card, Rect2(x, 92, 158, 168), "", func(): shop_item(index, i, false), i == choice)
+		swatch.accessibility_name = str(project.styles[i])
+		panel(swatch, Rect2(5, 5, 148, 127), Album.LINEN, Album.BRASS, 6)
 		var tint := Color.WHITE if i == 0 else Color.from_hsv(fposmod(float(project.hue) / 360.0, 1.0), .55, 1.0).lerp(Color.WHITE, .55)
-		var dial := prop_preview_3d(card, Rect2(x + 8, 102, 142, 128), index, tint)
+		var dial := prop_preview_3d(card, Rect2(x + 8, 98, 142, 120), index, tint)
 		dial.set_meta("style_button", i)
-		label(card, Rect2(x, 226, 158, 30), project.styles[i], 15, INK if i == choice else CREAM)
+		var caption := ("✓  " if i == choice else "") + str(project.styles[i])
+		label(swatch, Rect2(6, 133, 146, 30), caption, 15, Album.LINEN if i == choice else Album.INK)
 
 func placement_story(room: int, line: String) -> void:
 	if next_item(room)>=0:
@@ -2010,13 +2130,15 @@ func buy_extra_moves() -> void:
 	render_board()
 
 func refresh_life_display() -> void:
-	if screen != "home" or not is_instance_valid(life_label):
+	if screen != "home":
 		return
 	var before := int(progress.events.lives)
 	sync_rewards()
 	var lives := int(progress.events.lives)
 	var remaining := clampi(Rewards.REFILL_SECONDS - (int(Time.get_unix_time_from_system()) - int(progress.events.life_clock)), 0, Rewards.REFILL_SECONDS)
-	life_label.text = "♥ " + fa(lives) + " / ۵\n" + ("جان کامل" if lives == Rewards.MAX_LIVES else "%02d:%02d" % [remaining / 60, remaining % 60])
+	if is_instance_valid(life_label):
+		var timer := fa(remaining / 60).pad_zeros(2).replace("0", "۰") + ":" + fa(remaining % 60).pad_zeros(2).replace("0", "۰")
+		life_label.text = "♥ " + fa(lives) + " / ۵\n" + ("جان کامل" if lives == Rewards.MAX_LIVES else timer)
 	if lives != before:
 		save_progress()
 
@@ -2244,17 +2366,15 @@ func _input(event: InputEvent) -> void:
 func map_gesture_area(point: Vector2) -> bool:
 	if not mansion_scene.get_global_rect().has_point(point):
 		return false
-	if left_menu.get_global_rect().has_point(point) or right_menu.get_global_rect().has_point(point):
-		return false
-	for tag in map_tags:
-		if is_instance_valid(tag) and tag.is_visible_in_tree() and tag.get_global_rect().has_point(point):
-			return false
+	for drawer in [left_menu, right_menu]:
+		for child in drawer.get_children():
+			if child is Control and child.get_global_rect().has_point(point):
+				return false
 	return true
 
 func pan_map(relative: Vector2) -> void:
 	if is_instance_valid(estate3d):
 		estate3d.pan(relative)
-		refresh_room_tags()
 		return
 	if travelling or is_instance_valid(overlay):
 		return
@@ -2281,7 +2401,7 @@ func handle_map_input(event: InputEvent) -> void:
 				var distance := previous.distance_to(other)
 				if distance > 1.0:
 					if is_instance_valid(estate3d):
-						map_zoom = clampf(map_zoom * point.distance_to(other) / distance, minimum_map_zoom(), 3.4)
+						map_zoom = clampf(map_zoom * point.distance_to(other) / distance, minimum_map_zoom(), estate3d.maximum_zoom())
 						apply_map_view()
 					else:
 						zoom_map_at(map_zoom * point.distance_to(other) / distance, (previous + other) * .5, (point + other) * .5)
@@ -2314,6 +2434,9 @@ func _notification(what: int) -> void:
 		save_progress()
 
 func handle_back() -> void:
+	if screen == "home" and not is_instance_valid(overlay) and not open_drawer.is_empty() and not travelling:
+		set_drawer(open_drawer)
+		return
 	if loading:
 		return
 	if is_instance_valid(overlay):

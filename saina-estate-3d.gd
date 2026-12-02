@@ -19,6 +19,7 @@ const PROPS := preload("res://assets/3d/estate-props.glb")
 const PhotoFurniture := preload("res://saina-photo-furniture.gd")
 const ZonePlates := preload("res://saina-zone-plates.gd")
 const Passages := preload("res://saina-estate-passages.gd")
+const Condition := preload("res://saina-estate-condition.gd")
 const EstateLook := preload("res://saina-estate-look.gd")
 const SetDressing := preload("res://saina-set-dressing.gd")
 const GardenDressing := preload("res://saina-garden-dressing.gd")
@@ -26,15 +27,20 @@ const PROP_INFO := preload("res://assets/3d/estate-props.json")
 const AVATAR_MODEL := preload("res://assets/saina-3d.glb")
 
 const CELL := Passages.CELL            # world distance between district origins
-const ROOM_SIZE := Passages.ROOM_SIZE       # district floor is 4x4
+const ROOM_SIZE := Passages.ROOM_SIZE
+const SPACE_SCALE := Passages.SPACE_SCALE
+const FLOOR_SCALE := Vector3(SPACE_SCALE, 1.0, SPACE_SCALE)
+const PHONE_WIDTHS_PER_ROOM := 2.0
 const WALL_HEIGHT := 2.4
+const DETAIL_MULTIPLIER := 1.45
+const PLATE_MAX_ZOOM := 3.4
 const ORTHO_SIZE := 33.0     # fallback vertical span before the estate is measured
 const FRAME_MARGIN := 1.06   # breathing room around the whole estate
-const ESTATE_HALF := Vector2(5 * 4.6 * .5 + 1.0, 6 * 4.6 * .5 + 1.0)
+const ESTATE_HALF := Vector2(5 * CELL * .5 + SPACE_SCALE, 6 * CELL * .5 + SPACE_SCALE)
 const ESTATE_TOP := 5.2      # highest finial on a domed district
 const FOCUS_HEIGHT := 0.72
 const WALK_SPEED := 3.15
-const WALK_MAX_SPEED := 5.2
+const WALK_MAX_SPEED := 5.2 * SPACE_SCALE
 
 # Same layout as saina-estate.gd CELLS (Vector2i list, 23 districts).
 const CELLS := [Vector2i(2,4),Vector2i(2,2),Vector2i(1,1),Vector2i(3,1),Vector2i(0,1),Vector2i(4,3),Vector2i(3,2),Vector2i(1,2),Vector2i(0,0),Vector2i(4,4),Vector2i(1,0),Vector2i(3,0),Vector2i(4,0),Vector2i(0,3),Vector2i(4,1),Vector2i(0,2),Vector2i(0,4),Vector2i(1,3),Vector2i(2,0),Vector2i(3,4),Vector2i(2,5),Vector2i(4,5),Vector2i(2,3)]
@@ -76,7 +82,7 @@ var passages := Passages.new()
 # less vertical room on a 900x500 window than a steeper view.
 var view_yaw := ZonePlates.YAW
 var view_pitch := ZonePlates.PITCH
-var distance := 30.0
+var distance := 30.0 * SPACE_SCALE
 var overview_zoom := 1.0
 var base_ortho := ORTHO_SIZE  # vertical world size that frames the estate at 1x
 var frame_bias := 1.3         # screen-up shift of the estate centre, in world units
@@ -129,9 +135,11 @@ func _ready() -> void:
 	_build_camera()
 
 	ground = GROUND.instantiate()
+	ground.scale = FLOOR_SCALE
 	stage.add_child(ground)
 	EstateLook.paint(ground)
 	neighbourhood = EstateLook.build_context()
+	neighbourhood.scale = FLOOR_SCALE
 	stage.add_child(neighbourhood)
 	districts = DISTRICTS.instantiate()
 	stage.add_child(districts)
@@ -258,7 +266,7 @@ func _prop_bounds(node: Node) -> AABB:
 	var bounds := AABB()
 	var found := false
 	for mesh in _all_meshes(node):
-		var box: AABB = mesh.get_aabb()
+		var box: AABB = mesh.transform * mesh.get_aabb()
 		bounds = box if not found else bounds.merge(box)
 		found = true
 	return bounds
@@ -293,8 +301,8 @@ func _build_environment() -> void:
 	sky.sky_material = pan
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#dceafa")
-	env.ambient_light_energy = .34
+	env.ambient_light_color = Color("#f0deca")
+	env.ambient_light_energy = .31
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	# SSAO is desktop-only and unsupported on Compatibility; keep it off and let
 	# the directional shadow do the grounding work.
@@ -305,31 +313,31 @@ func _build_environment() -> void:
 	env.glow_hdr_threshold = 1.0
 	env.fog_enabled = true
 	env.fog_light_color = Color("#f3dcb2")
-	env.fog_density = .003
+	env.fog_density = .00055
 	env.fog_sky_affect = .25
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.10
-	env.adjustment_contrast = 1.15
+	env.adjustment_saturation = 1.04
+	env.adjustment_contrast = 1.13
 	world.environment = env
 	estate_environment = env
 	stage.add_child(world)
 
 	sun = DirectionalLight3D.new()
-	sun.light_color = Color("#ffe1b0")
-	sun.light_energy = .76
+	sun.light_color = Color("#ffe1bc")
+	sun.light_energy = .71
 	sun.rotation_degrees = Vector3(-52, -38, 0)
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 60.0
+	sun.directional_shadow_max_distance = distance + 36.0
 	sun.directional_shadow_blend_splits = true
 	stage.add_child(sun)
 	fill = DirectionalLight3D.new()
-	fill.light_color = Color("#bcd8ff")
+	fill.light_color = Color("#c8d6e0")
 	fill.light_energy = .26
 	fill.rotation_degrees = Vector3(-18, 132, 0)
 	stage.add_child(fill)
 	rim = DirectionalLight3D.new()
 	rim.light_color = Color("#ffc98a")
-	rim.light_energy = .21
+	rim.light_energy = .12
 	rim.rotation_degrees = Vector3(-30, 155, 0)
 	stage.add_child(rim)
 
@@ -350,7 +358,7 @@ func _build_avatar() -> void:
 	model.rotation.y = avatar_heading
 	avatar.add_child(model)
 	avatar_shadow = PhotoFurniture.make_shadow(10)
-	avatar_shadow.hide()
+	avatar_shadow.scale *= .72
 	avatar.add_child(avatar_shadow)
 	avatar_animation = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if is_instance_valid(avatar_animation):
@@ -377,13 +385,59 @@ func _place_districts() -> void:
 		var room: Node3D = by_prefix.get("district_%02d" % index)
 		if room != null:
 			room.position = district_origin(index)
+			room.scale = FLOOR_SCALE
 			EstateLook.paint(room, index)
-			var furnishing := SetDressing.build(index)
+			var furnishing := SetDressing.build(index, [], FLOOR_SCALE)
 			if furnishing != null:
+				furnishing.scale = Vector3.ONE / FLOOR_SCALE
 				room.add_child(furnishing)
+			Condition.add_memories(room, index, FLOOR_SCALE)
 		else:
 			push_error("Estate district %02d is missing its imported geometry" % index)
 		room_nodes.append(room)
+
+func set_renovation(room: int, fixed: bool, cleared: bool) -> void:
+	var shell := room_nodes[room] as MeshInstance3D
+	if shell == null:
+		return
+	Condition.apply(shell, room, fixed, float(room_light_amounts.get(room, 0.0)))
+	var clutter := shell.get_node_or_null("WeatheredFurnishings") as Node3D
+	if clutter == null and not cleared:
+		clutter = Condition.clean_up_object(room)
+		clutter.scale = Vector3.ONE / FLOOR_SCALE
+		shell.add_child(clutter)
+	if clutter != null:
+		clutter.visible = not cleared
+	refresh_render()
+
+
+func renovation_point(room: int, repair: bool) -> Vector3:
+	var root := room_nodes[room] as Node3D
+	if not repair:
+		var clutter := root.get_node_or_null("WeatheredFurnishings") as Node3D
+		if clutter != null:
+			return clutter.global_position + Vector3.UP * .14
+	if room == 1:
+		return district_origin(room) + Vector3(-.50, 1.15, -1.86) * FLOOR_SCALE
+	return district_center(room) + Vector3.UP * .25
+
+
+func show_room_work(room: int, repair: bool) -> void:
+	var model: Node3D
+	if repair:
+		var original := DISTRICTS.instantiate()
+		model = original.get_child(room).duplicate() as Node3D
+		original.free()
+		model.scale = FLOOR_SCALE
+		EstateLook.paint(model, room)
+		Condition.apply(model, room, true, 0.0)
+	else:
+		model = Condition.clean_up_object(room, true)
+	model.position = Vector3.ZERO
+	preview_pivot.add_child(model)
+	_fit_preview(model)
+	surface.render_target_update_mode = SubViewport.UPDATE_ONCE
+
 
 func district_origin(index: int) -> Vector3:
 	return Passages.room_origin(CELLS[index])
@@ -392,10 +446,8 @@ func district_center(index: int) -> Vector3:
 	return district_origin(index) + Vector3(0, FOCUS_HEIGHT, 0)
 
 func screen_point(world: Vector3) -> Vector2:
-	# unproject_position returns pixels inside the SubViewport, and the viewport is
-	# as large as this Control, so the value maps 1:1 into the overlay. Points
-	# behind an orthographic camera would mirror to the opposite side, so park
-	# them far off-screen instead of drawing a hotspot there.
+	# Return render-surface pixels. Callers painting over the texture apply its
+	# scale. A point behind the camera should never produce a visible hotspot.
 	if camera == null or surface == null:
 		return Vector2(-9999, -9999)
 	if camera.is_position_behind(world):
@@ -421,7 +473,13 @@ func add_prop(room: int, slot: int, prop_index: int, tint := 0.0) -> Node3D:
 	node.name = "Prop%d_%d" % [room, slot]
 	if plate:
 		node.add_child(PhotoFurniture.make_shadow(prop_index))
-		node.add_child(PhotoFurniture.make_sprite(prop_index, tint))
+		var finish_sprite := PhotoFurniture.make_sprite(prop_index, tint)
+		if prop_index == PhotoFurniture.FLOOR and room == 1:
+			finish_sprite.texture = Condition.KILIM
+			finish_sprite.pixel_size = 2.25 / Condition.KILIM.get_width()
+			finish_sprite.shaded = true
+			finish_sprite.modulate = finish_sprite.modulate.darkened(.18)
+		node.add_child(finish_sprite)
 	else:
 		node.add_child(source.duplicate())
 		node.scale = Vector3.ONE * prop_scale(prop_index)
@@ -442,7 +500,7 @@ func prop_spot(room: int, slot: int) -> Vector3:
 	# Mirrors saina-estate.gd prop_spots() but in world units (4x4 room).
 	var layouts := [
 		[Vector2(35,45),Vector2(120,45),Vector2(205,45),Vector2(40,155),Vector2(200,155)],
-		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
+		[Vector2(112,109),Vector2(82,121),Vector2(68,111),Vector2(130,100),Vector2(175,63)],
 		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
 		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
 		[Vector2(40,45),Vector2(120,40),Vector2(200,45),Vector2(45,150),Vector2(195,150)],
@@ -580,7 +638,7 @@ func show_zone_plate(room: int, repaired: bool, cleared: bool) -> bool:
 		return false
 	zone_plate.texture = texture
 	zone_plate_room = room
-	zone_art_size = ZonePlates.world_size(texture.get_size(), ROOM_SIZE, room)
+	zone_art_size = ZonePlates.world_size(texture.get_size(), Passages.AUTHORED_ROOM_SIZE, room)
 	# Architecture is visible before repair, but never bakes in future purchases.
 	zone_condition = Color.WHITE if cleared else (Color("#e0d8cc") if repaired else Color("#ada192"))
 	_paint_zone_plate()
@@ -616,13 +674,13 @@ func _apply_zone_visibility() -> void:
 	estate_environment.adjustment_enabled = not active
 	estate_environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR if active else Environment.TONE_MAPPER_FILMIC
 	estate_environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if active else Environment.AMBIENT_SOURCE_COLOR
-	estate_environment.ambient_light_energy = .44 if active else .34
-	sun.light_energy = .77 if active else .76
+	estate_environment.ambient_light_energy = .44 if active else .31
+	sun.light_energy = .77 if active else .71
 	fill.light_energy = .36 if active else .26
 	lanterns.visible = not active
 	if is_instance_valid(avatar):
 		avatar.scale = Vector3.ONE * (ZonePlates.HERO_ACTOR_SCALE if active else 1.0)
-		avatar_shadow.visible = active
+		avatar_shadow.visible = true
 		if active and not walking:
 			avatar.position = district_origin(zone_plate_room) + ZonePlates.avatar_offset(zone_art_size, zone_plate_room) + Vector3.UP * AVATAR_FOOT
 	for room_node in room_nodes:
@@ -724,10 +782,24 @@ func apply_camera() -> void:
 	camera.position = aim + direction * distance
 	camera.look_at(aim, Vector3.UP)
 	camera.size = base_ortho / maxf(overview_zoom, .05)
+	# Keep the orthographic shadow splits near the visible slice of the estate.
+	# The camera itself sits back far enough to clear the entire expanded map.
+	camera.near = maxf(.1, distance - camera.size * 1.8 - ESTATE_TOP)
+	sun.directional_shadow_max_distance = distance + camera.size * 1.05 + ESTATE_TOP
 	_sync_zone_plate()
 
+func room_zoom() -> float:
+	var aspect := size.x / maxf(size.y, 1.0)
+	var floor_width := ROOM_SIZE * (absf(cos(view_yaw)) + absf(sin(view_yaw)))
+	return base_ortho * aspect * PHONE_WIDTHS_PER_ROOM / floor_width
+
+
+func maximum_zoom() -> float:
+	return PLATE_MAX_ZOOM if zone_plate_room >= 0 else room_zoom() * DETAIL_MULTIPLIER
+
+
 func set_zoom(value: float) -> void:
-	overview_zoom = clampf(value, .55, 3.4)
+	overview_zoom = clampf(value, .55, maximum_zoom())
 	apply_camera()
 
 func zoom_by(amount: float) -> void:
@@ -754,7 +826,7 @@ func pan(offset: Vector2) -> void:
 	var world_per_pixel := camera.size / maxf(size.y, 1.0)
 	focus -= world_per_pixel * (right * offset.x + near * offset.y / sin(view_pitch))
 	var centre := district_origin(zone_plate_room) if zone_plate_room >= 0 else Vector3.ZERO
-	var edge := 5.0 if zone_plate_room >= 0 else 16.0
+	var edge := 5.0 if zone_plate_room >= 0 else 16.0 * SPACE_SCALE
 	focus.x = clampf(focus.x, centre.x - edge, centre.x + edge)
 	focus.z = clampf(focus.z, centre.z - edge, centre.z + edge)
 	focus.y = FOCUS_HEIGHT
@@ -763,7 +835,7 @@ func pan(offset: Vector2) -> void:
 func frame_room(zoom: float) -> void:
 	frame_bias = 0.0
 	overview_zoom = zoom
-	follow(walking_position())
+	follow(walking_position() - Vector3(0, 0, .35))
 
 func orbit(delta_yaw: float, delta_pitch: float) -> void:
 	if zone_plate_room >= 0:
@@ -784,11 +856,20 @@ func set_viewport_size(new_size: Vector2) -> void:
 	if new_size.x < 2.0 or new_size.y < 2.0:
 		return
 	var floor_size := 96 if preview_mode else 320
-	var px := Vector2i(maxi(floor_size, int(new_size.x)), maxi(96 if preview_mode else 200, int(new_size.y)))
+	var pixel_ratio := 1.0
+	if not preview_mode and DisplayServer.get_name() != "headless":
+		var window_px := Vector2(get_window().size)
+		pixel_ratio = clampf(minf(window_px.x / new_size.x, window_px.y / new_size.y), .72, 1280.0 / maxf(new_size.x, 900.0))
+	var px := Vector2i(maxi(floor_size, int(new_size.x * pixel_ratio)), maxi(96 if preview_mode else 200, int(new_size.y * pixel_ratio)))
 	if surface.size != px:
 		surface.size = px
 		if world_ready:
+			var previous_span := base_ortho
+			var previous_bias := frame_bias
 			base_ortho = ZonePlates.fit_ortho(zone_art_size, size) if zone_plate_room >= 0 else framing_size()
+			if overview_zoom > 1.01:
+				frame_bias = previous_bias
+				overview_zoom *= base_ortho / maxf(previous_span, .01)
 			apply_camera()
 
 func _notification(what: int) -> void:
@@ -879,7 +960,7 @@ func _process(delta: float) -> void:
 	# One fixed camera orientation, centred on Saina. Hold that framing on
 	# arrival; manual scrolling/zoom is available again when she stops.
 	frame_bias = 0.0
-	overview_zoom = lerpf(overview_zoom, 2.35, 1.0 - exp(-delta * 7.0))
+	overview_zoom = lerpf(overview_zoom, room_zoom(), 1.0 - exp(-delta * 7.0))
 	var point := avatar.position
 	var aim := Vector3(point.x, FOCUS_HEIGHT, point.z)
 	focus = focus.lerp(aim, 1.0 - exp(-delta * 12.0))

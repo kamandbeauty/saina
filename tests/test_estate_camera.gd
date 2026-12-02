@@ -8,6 +8,13 @@ func run() -> void:
 	root.add_child(game)
 	await process_frame
 	var estate = game.estate3d
+	var first: Vector3 = estate.district_origin(0) + Vector3(-1, 0, 1) * estate.ROOM_SIZE * .5
+	var last: Vector3 = estate.district_origin(0) + Vector3(1, 0, -1) * estate.ROOM_SIZE * .5
+	var projected_span: float = (estate.screen_point(last).x - estate.screen_point(first).x) / float(estate.surface.size.x)
+	if not is_equal_approx(projected_span, 2.0):
+		push_error("A district floor spans two landscape screens at the normal camera zoom.")
+		quit(1)
+		return
 	var yaw: float = estate.view_yaw
 	var pitch: float = estate.view_pitch
 	var before: float = estate.overview_zoom

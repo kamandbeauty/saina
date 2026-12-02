@@ -42,7 +42,17 @@ static func paint(root: Node, room: int = -1, tint_override: Color = Color.WHITE
 				material.uv1_triplanar_sharpness = 10.0
 				material.uv1_scale = Vector3.ONE * float(choice[1])
 				material.vertex_color_use_as_albedo = has_color and not choice[3]
-				material.roughness = .93
+				material.roughness = .89
+			if key in ["wood", "wood_dark", "wood_light"] and room == -2:
+				material.uv1_world_triplanar = false
+				material.uv1_scale = Vector3(.35, .18, .35)
+				material.roughness = .69
+			if key in ["gold", "gold_light", "copper"]:
+				material.roughness = .38 if key == "gold_light" else .55
+				material.metallic = .24
+			if key == "water":
+				material.roughness = .42
+				material.metallic_specular = .62
 			material.albedo_color *= tint_override
 			material.set_meta(&"estate_base_color", material.albedo_color)
 			mesh.set_surface_override_material(i, material)
@@ -53,7 +63,7 @@ static func _pattern(key: String, room: int) -> Array:
 	# [image, repeats per world metre, tint, ignore mesh colour]. Inlays retain
 	# the artist's vertex colours; only neutral substrates replace that colour.
 	if key == "water":
-		return [POOL, .44, Color("#a8c7c7"), true]
+		return [POOL, .44, Color("#74a5a1"), true]
 	if key in ["cloth", "carpet"]:
 		return [WEAVE, .72, Color("#dfd5d1"), false]
 	if room == -2 and key in ["ceramic", "ceramic_blue", "leaf"]:
@@ -67,6 +77,8 @@ static func _pattern(key: String, room: int) -> Array:
 			return [PATIO, .31, Color("#d7d6bc"), false]
 		if room in WORK_ROOMS:
 			return [TILE, .29, Color("#efddce"), false]
+		if room == 1:
+			return [PATIO, .44, Color("#dfbc9d"), false]
 		if room in TILED_AREAS:
 			return [PATIO, .38, Color("#e0d5be"), false]
 		return [STONE, .33, Color.WHITE, false]
@@ -74,7 +86,7 @@ static func _pattern(key: String, room: int) -> Array:
 		var finish := TILE if room in [3, 13, 14] else LIME
 		return [finish, .28, Color("#ebdbca"), false]
 	if key in ["wood", "wood_dark", "wood_light", "roof_warm"]:
-		return [WALNUT, .28, Color("#dec2a1"), false]
+		return [WALNUT, .28, Color("#cba789"), false]
 	if key in ["stone", "stone_dark", "brick", "brick_dark"]:
 		if room == -1:
 			return [STONE, .36, Color("#b7a18a"), true]

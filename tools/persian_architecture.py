@@ -2,7 +2,7 @@
 import math
 
 
-def interior(kit, color, wall, hero=False):
+def interior(kit, color, wall, hero=False, left_height=2.4):
     # Coordinates are on the two inward-facing cutaway walls. Detail is batched
     # into the existing masonry, tile, wood and glass material surfaces.
     P = kit.prim
@@ -52,6 +52,8 @@ def interior(kit, color, wall, hero=False):
             else:
                 block(side, 0, 1.2, 4.0, 2.4, -1.91, .18, wall, stone)
         for y,h,tint in ((.14,.20,blue),(.27,.045,gold),(2.05,.12,blue),(2.19,.055,cream),(2.29,.13,stone)):
+            if side == 1 and y + h/2 > left_height:
+                continue
             # Do not draw the lower trim over the walk-through opening.
             spans = ((-1.25,1.5),(1.25,1.5)) if hero and side==0 and y<1 else ((0,4),)
             for u,w in spans:
@@ -59,6 +61,8 @@ def interior(kit, color, wall, hero=False):
         for k in range(24):
             u = -1.90 + k*.16
             for y,r in ((.14,.064),(2.05,.052)):
+                if side == 1 and y + r > left_height:
+                    continue
                 if hero and side==0 and y<1 and abs(u)<.55: continue
                 poly(side, "tile_cream", diamond(u,y,r), gold if k%2==0 else turquoise, -1.771)
 
@@ -124,6 +128,16 @@ def floor_inlay(kit, hero=False):
                 r=.054
                 p.quad((x-r,.014,y),(x,.014,y+r),(x+r,.014,y),(x,.014,y-r),(0,1,0),colors[1+(k%3)])
     if hero:
+        # Walnut and rosewood marquetry. Threshold and medallion remain visible.
+        redwood = (.31,.17,.12)
+        brass = (.60,.37,.19)
+        for col in range(-4, 5):
+            for row in range(-4, 5):
+                x, z = col*.36, row*.36
+                if abs(col) + abs(row) < 3:
+                    continue
+                for radius, y, tint in ((.119,.008,redwood),(.085,.009,brass),(.054,.010,redwood)):
+                    p.quad((x-radius,y,z),(x,y,z+radius),(x+radius,y,z),(x,y,z-radius),(0,1,0),tint)
         for i in range(12):
             a,b,c = [(i+shift)*math.tau/12 for shift in (-.5,0,.5)]
             for layer,tint in enumerate(colors):

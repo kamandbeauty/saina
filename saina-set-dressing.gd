@@ -190,14 +190,15 @@ static func placements(room: int, socket_offsets: Array[Vector3] = []) -> Array[
 	return out
 
 
-static func build(room: int, socket_offsets: Array[Vector3] = []) -> MeshInstance3D:
+static func build(room: int, socket_offsets: Array[Vector3] = [], placement_scale := Vector3.ONE) -> MeshInstance3D:
 	var plan := placements(room,socket_offsets)
 	if plan.is_empty():
 		return null
 	var c := Craft.new()
 	for item in plan:
 		var accent: Color = COLORS[int(item["color"])]
-		c.mount(item["position"],item["yaw"])
+		var at: Vector3 = item["position"]
+		c.mount(at * placement_scale,item["yaw"])
 		match String(item["kind"]):
 			"bloom": _plant(c,accent,true)
 			"vine": _plant(c,accent,false)

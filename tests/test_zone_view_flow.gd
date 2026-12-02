@@ -45,8 +45,11 @@ func run() -> void:
 	if not check(floor_pos.is_equal_approx(world_floor), "Projected plate stays pinned to the live floor"):
 		return
 	game.restore_overview()
-	if not check(estate.zone_plate_room == -1 and not estate.zone_plate.visible and estate.ground.visible and game.map_tags[0].visible and reception_prop.visible, "Overview restores world geometry, props, and existing room buttons"):
+	if not check(estate.zone_plate_room == -1 and not estate.zone_plate.visible and estate.ground.visible and reception_prop.visible, "Overview restores world geometry and props"):
 		return
+	for child in game.mansion_scene.get_children():
+		if not check(not child is Button, "The estate map has no floating room markers"):
+			return
 	await game.pick_room(1)
 	if not check(game.current_room() == 0 and is_instance_valid(game.overlay), "Locked reception still uses the existing lock dialog"):
 		return

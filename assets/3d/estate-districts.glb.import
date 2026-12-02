@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://b2jo4qve2p"
-path="res://.godot/imported/estate-districts.glb-f05bbcccfe7a4c90093ecb17210cbce0.scn"
+path="res://.godot/imported/estate-districts.glb-a77259a14287db5d762c0fc42e1c89eb.scn"
 
 [deps]
 
 source_file="res://assets/3d/estate-districts.glb"
-dest_files=["res://.godot/imported/estate-districts.glb-f05bbcccfe7a4c90093ecb17210cbce0.scn"]
+dest_files=["res://.godot/imported/estate-districts.glb-a77259a14287db5d762c0fc42e1c89eb.scn"]
 
 [params]
 

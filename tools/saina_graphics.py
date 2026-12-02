@@ -304,6 +304,115 @@ def material_table(scene: Scene):
 
 
 # ------------------------------------------------------------------ architecture
+def courtyard_basin(kit, color, center=(0, 0), radius=1.0, monument=False):
+    """Octagonal howz with a deep waterline and individually edged stone coping."""
+    x, z = center
+    P = kit.prim
+    P("stone_dark", "stone_dark").cylinder((x, .012, z), radius + .14, .057, (.29,.23,.18), segments=8)
+    P("tile_deep", "tile_deep").cylinder((x, .069, z), radius + .083, .044, (.08,.29,.27), segments=8)
+    P("water", "water").cylinder((x, .112, z), radius - .08, .015, color("water"), segments=8)
+    for i in range(8):
+        a = i * math.tau / 8
+        b = (i + 1) * math.tau / 8
+        def corner(angle, distance, height):
+            return (x + math.cos(angle) * distance, height, z + math.sin(angle) * distance)
+        for inner, outer, height, tint in (
+            (radius - .08, radius + .04, .134, (.58,.67,.55)),
+            (radius + .04, radius + .11, .129, (.83,.70,.53)),
+        ):
+            P("stone", "stone").quad(corner(a, inner, height), corner(b, inner, height),
+                corner(b, outer, height), corner(a, outer, height), (0,1,0), tint)
+    if monument:
+        P("tile_deep", "tile_deep").cylinder((x,.128,z), .38, .11, (.10,.34,.33), segments=12, top_radius=.28)
+        P("ceramic_blue", "ceramic_blue").cylinder((x,.23,z), .19, .23, (.12,.44,.44), segments=16, top_radius=.11)
+        P("stone", "stone").cylinder((x,.45,z), .33, .09, (.69,.62,.48), segments=16, top_radius=.38)
+        P("water", "water").cylinder((x,.535,z), .31, .009, color("water"), segments=16)
+        P("copper", "copper").cylinder((x,.545,z), .07, .16, (.49,.32,.14), segments=12, top_radius=.041)
+
+
+def estate_landmark(kit, name, color):
+    """Permanent furniture around the walk strip, saved furnishings use their own sockets."""
+    P = kit.prim
+    walnut = (.35,.19,.115)
+    ochre = (.69,.39,.19)
+    cloth = (.59,.40,.34)
+    if name == "hall":
+        for sign in (-1, 1):
+            x = sign * 1.41
+            P("wood_dark", "wood_dark").box((x,.16,-1.23),(.69,.28,.48),walnut)
+            P("carpet_red", "carpet_red").box((x,.32,-1.23),(.64,.12,.43),(.49,.16,.17), top_color=(.55,.22,.21))
+            P("carpet_red", "carpet_red").box((x,.52,-1.43),(.63,.38,.12),(.45,.17,.19))
+            for z in (-1.46,-1.01):
+                for dx in (-.26, .26):
+                    P("wood", "wood").cylinder((x+dx,.026,z),.036,.13,walnut,segments=8)
+        # Layered tilework above the iwan and narrow tapering pilasters read
+        # as one house from outside, with the original opening underneath.
+        P("plaster_warm", "plaster_warm").box((0,2.52,-1.91),(1.44,.36,.25),(.67,.48,.31),top_color=(.77,.57,.37))
+        P("tile_deep", "tile_deep").box((0,2.52,-1.762),(1.20,.233,.051),(.14,.37,.38))
+        P("stone", "stone").box((0,2.715,-1.906),(1.54,.064,.30),(.78,.68,.49))
+        for i in range(-4, 5):
+            x = i * .119
+            y = 2.52
+            radius = .045 if i%2 else .057
+            points = ((x-radius,y,-1.73),(x,y-radius,-1.73),(x+radius,y,-1.73),(x,y+radius,-1.73))
+            P("tile_cream", "tile_cream").quad(*points,(0,0,1),(.72,.58,.34) if i%2 else (.42,.65,.59))
+        # Slender, suspended chandelier with a silhouette against the rear windows.
+        P("copper", "copper").cylinder((0,1.77,-.55),.083,.64,(.46,.27,.12),segments=12,top_radius=.032)
+        for i in range(4):
+            a = i * math.tau / 4
+            x, z = math.cos(a), math.sin(a)
+            P("gold", "gold").box((x*.28, 1.85, z*.28-.55),(.39,.027,.039) if i%2 == 0 else (.039,.027,.39),(.60,.39,.18))
+            P("copper", "copper").cylinder((x*.46,1.81,z*.46-.55),.09,.068,(.55,.29,.12),segments=12)
+            P("glow", "glow").cylinder((x*.46,1.879,z*.46-.55),.043,.12,(.90,.69,.36),segments=8)
+    elif name in ("kitchen", "living", "workshop"):
+        for i in range(4):
+            x = -1.32 + i*.79
+            P("wood_dark", "wood_dark").box((x,.31,-1.43),(.76,.57,.53),walnut)
+            P("wood", "wood").box((x,.29,-1.15),(.66,.38,.038),ochre if name != "living" else (.48,.28,.18))
+            P("wood_dark", "wood_dark").box((x,.27,-1.126),(.56,.28,.026),walnut)
+            P("gold", "gold").box((x,.43,-1.106),(.12,.026,.025),(.67,.47,.23))
+        P("stone" if name == "kitchen" else "wood", "stone" if name == "kitchen" else "wood").box(
+            (-.13,.615,-1.43),(3.18,.065,.66),(.58,.42,.33) if name == "kitchen" else (.52,.32,.20))
+        if name == "kitchen":
+            for i in range(4):
+                x = -.49 + i*.18
+                P("ceramic_blue", "ceramic_blue").cylinder((x,.655,-1.38),.072,.09,(.18,.42,.41),segments=10,top_radius=.081)
+        if name == "living":
+            P("wood_dark", "wood_dark").box((.14,1.06,-1.48),(1.05,.68,.12),walnut)
+            P("night", "night").box((.14,1.08,-1.41),(.83,.50,.024),(.13,.25,.27))
+        if name == "workshop":
+            for x in (-1.58,-.65):
+                P("wood", "wood").box((x,1.04,-1.70),(.058,.80,.13),walnut)
+            for y in (.70,1.41):
+                P("wood", "wood").box((-1.12,y,-1.70),(1.04,.074,.13),walnut)
+            for j in range(19):
+                P("cloth", "cloth").box((-1.54+j*.047,1.055,-1.624),(.010,.70,.009),(.75,.63,.46))
+            for j in range(10):
+                P("carpet_red", "carpet_red").box((-1.12,.725+j*.026,-1.618),(.86,.018,.019),(.42,.15,.13) if j%3 else cloth)
+    elif name in ("grandmother", "bedroom"):
+        x = -.99
+        P("wood", "wood").box((x,.32,-1.12),(1.14,.36,1.20),walnut)
+        P("wood_dark", "wood_dark").box((x,.61,-1.69),(1.20,.69,.13),walnut)
+        P("cloth", "cloth").box((x,.53,-1.08),(1.09,.12,1.18),(.66,.52,.62) if name == "bedroom" else (.72,.51,.44))
+        P("cloth", "cloth").box((x,.63,-1.49),(.75,.09,.27),(.80,.73,.60))
+        P("carpet_red", "carpet_red").box((x,.61,-.72),(1.12,.048,.52),(.42,.29,.50) if name=="bedroom" else (.55,.27,.25))
+    elif name in ("busstop","tramstop"):
+        stain = (.23,.39,.37) if name == "busstop" else (.36,.18,.16)
+        for x in (-1.05,1.05):
+            P("metal", "metal").box((x,.80,-1.48),(.084,1.6,.084),stain)
+        P("wood_dark", "wood_dark").box((0,.41,-1.36),(2.0,.102,.38),walnut)
+        P("roof", "roof").box((0,1.60,-1.46),(2.49,.12,.75),stain)
+        for x in (-.72,.72):
+            P("metal", "metal").box((x,.22,-1.33),(.079,.44,.079),stain)
+        P("tile_cream", "tile_cream").box((0,1.31,-1.45),(1.08,.22,.05),(.71,.64,.47))
+    elif name == "pond":
+        for i in range(6):
+            P("wood", "wood").box((-.54+i*.182,.117,.92),(.172,.063,.58),(.32+.025*(i%3),.20,.13))
+    elif name == "orchard":
+        P("stone", "stone").box((0,.033,-.44),(.38,.044,2.4),(.45,.40,.29))
+        P("water", "water").box((0,.065,-.44),(.23,.021,2.24),color("water"))
+
+
 def build_district(kit: Kit, index: int, spec: dict):
     """One district tile, 4x4 world units, floor at y=0."""
     c = lambda key: hex_rgb(PALETTE[key])
@@ -328,7 +437,16 @@ def build_district(kit: Kit, index: int, spec: dict):
             base = c(col_key)
             if hero:
                 tone = .93 + .009 * ((tx*7 + tz*11 + tx*tz) % 12)
-                colour = tuple(min(1.0, v*tone) for v in (.77, .56, .40))
+                colour = tuple(min(1.0, v*tone) for v in (.56, .34, .23))
+                if (tx + 2 * tz) % 4 == 0:
+                    colour = tuple(v * .79 for v in colour)
+            elif index in (0, 22):
+                inlay = tx in (1,6) or tz in (1,6)
+                colour = (.45,.34,.28) if inlay else (.78*shade,.67*shade,.52*shade)
+                if (tx,tz) in ((1,1),(1,6),(6,1),(6,6)):
+                    colour = (.24,.45,.40)
+            elif index == 9:
+                colour = (.48,.47,.29) if tx in (2,3,4,5) else (.33,.41,.22)
             else:
                 colour = tuple(v * shade for v in base)
             x = -half + cell * (tx + .5)
@@ -367,12 +485,16 @@ def build_district(kit: Kit, index: int, spec: dict):
             vertices = [(x,y,z-rz), (x-rx,y,z), (x,y,z+rz), (x+rx,y,z)]
             rug.quad(*vertices,(0,1,0),[gold,tint,green,gold][j])
 
-    if spec.get("pool"):
-        P("water", "water").box((0, 0.02, 0), (1.9, 0.04, 1.5), c("water"))
+    if index == 0:
+        courtyard_basin(kit, c)
+    if spec.get("pool") and index != 0:
+        width, depth = (.72, 2.64) if index == 9 else (1.90, 1.50)
+        pool_z = -.20 if index == 9 else 0
+        P("water", "water").box((0, 0.02, pool_z), (width, 0.04, depth), c("water"))
         # coping
-        for (dx, dz, sx, sz) in [(0, -0.82, 2.1, 0.16), (0, 0.82, 2.1, 0.16),
-                                 (-1.02, 0, 0.16, 1.8), (1.02, 0, 0.16, 1.8)]:
-            P("tile_cream", "tile_cream").box((dx, 0.06, dz), (sx, 0.12, sz), c("tile_cream"))
+        for sign in (-1,1):
+            P("tile_cream", "tile_cream").box((0,.05,pool_z + sign*(depth/2+.065)), (width+.24,.10,.13), c("tile_cream"))
+            P("tile_cream", "tile_cream").box((sign*(width/2+.065),.05,pool_z), (.13,.10,depth), c("tile_cream"))
 
     # The public lane meets a flush, open threshold on the cutaway side.
     paver = c("stone")
@@ -384,21 +506,42 @@ def build_district(kit: Kit, index: int, spec: dict):
                                   (.46, .08, .21, "tile_cream")):
             P(material, material).box((x, y, half - .04), (w, h, .19), c(material))
 
+    estate_landmark(kit, spec["name"], c)
     if outdoor:
         # low parapet on the back edges only: gives depth without hiding the floor
-        P(wall_key or "stone", "stone").box((0, 0.22, -half + .1), (size, .44, .2), c("stone"))
-        P(wall_key or "stone", "stone").box((-half + .1, 0.22, 0), (.2, .44, size), c("stone"))
+        if index in (0, 22):
+            for x in (-1.43, 1.43):
+                P("stone", "stone").box((x,.115,-1.90),(1.14,.23,.20),(.57,.46,.34))
+                P("stone", "stone").box((x,.25,-1.90),(1.20,.048,.25),(.74,.59,.45))
+            for z in (-1.64,1.64):
+                P("stone", "stone").box((-1.90,.13,z),(.23,.26,.56),(.57,.46,.34))
+        else:
+            P(wall_key or "stone", "stone").box((0, .13, -half+.1), (size,.26,.2), (.57,.47,.35))
+            P(wall_key or "stone", "stone").box((-half+.1,.13,0), (.2,.26,size), (.57,.47,.35))
         if spec.get("garden"):
             for sign in (-1, 1):
                 P("leaf", "leaf").box((sign * 1.15, 0.1, 1.4), (1.10, .12, .3), c("leaf"))
         return
 
-    # walls: back and left, cut-away front/right (classic isometric doll-room)
+    # Full rear walls and stepped cutaway side walls. Lower shared partitions
+    # preserve the sight line from the main hall to its adjacent rooms.
     wall_h = 2.4
+    left_height = {
+        "library": 1.00, "kitchen": 1.17, "grandmother": 1.40, "greenhouse": .48,
+        "poolhouse": .50, "guesthouse": .93, "living": 1.11, "storage": 1.46,
+        "garage": .91, "oilmill": 1.08, "workshop": .86, "teahouse": .67,
+        "music": .96,
+    }.get(spec["name"], 2.4)
     if not hero:
-        P(wall_key, wall_key).box((0, wall_h / 2, -half + .09), (size, wall_h, .18), c(wall_key), top_color=c("tile_cream"))
-        P(wall_key, wall_key).box((-half + .09, wall_h / 2, 0), (.18, wall_h, size), c(wall_key), top_color=c("tile_cream"))
-    interior(kit, c, wall_key, hero)
+        wall_tint = c(wall_key)
+        P(wall_key, wall_key).box((0, wall_h / 2, -half + .09), (size, wall_h, .18), wall_tint, top_color=c("tile_cream"))
+        P(wall_key, wall_key).box((-half + .09, left_height / 2, 0), (.18, left_height, size), wall_tint, top_color=c("tile_cream"))
+        if left_height < wall_h:
+            P(wall_key, wall_key).box((-half + .09, (wall_h+left_height)/2,-1.58),
+                (.18,wall_h-left_height,.65),wall_tint,top_color=c("tile_cream"))
+            P("wood_dark", "wood_dark").box((-1.904,left_height+.023,.29),
+                (.22,.055,3.37),(.33,.20,.14),top_color=(.43,.30,.21))
+    interior(kit, c, wall_key, hero, left_height)
     # Cut-away front edges: a stone fascia reads as the section through the floor,
     # so rooms look like an open doll-house instead of an empty basement.
     fascia_length = (size - ENTRY_WIDTH) / 2
@@ -465,7 +608,7 @@ def build_district(kit: Kit, index: int, spec: dict):
         P("brick_dark", "brick_dark").box((-1.2, .2, -1.35), (.6, .4, .3), c("brick_dark"))
         P("fire", "fire").box((-1.2, .2, -1.16), (.34, .24, .04), c("fire"))
         P("brick", "brick").cylinder((1.15, 0, -1.3), .28, .95, c("brick"), segments=10)
-    if spec.get("chandelier"):
+    if spec.get("chandelier") and not hero:
         P("gold", "gold").cylinder((0, 2.2, 0), .04, .3, c("gold"), segments=6)
         P("gold_light", "gold_light").sphere((0, 2.05, 0), .28, c("gold_light"), rings=6, segments=10)
         for a in range(6):
@@ -496,12 +639,14 @@ def build_district(kit: Kit, index: int, spec: dict):
         P("stone", "stone").cylinder((-1.0, 0, -1.0), .75, .18, c("stone"), segments=18)
         P("stone_dark", "stone_dark").cylinder((1.1, 0, -1.1), .3, .5, c("stone_dark"), segments=12)
         P("wood", "wood").box((1.1, .55, -1.1), (1.4, .1, .12), c("wood"))
-    # grand cues: a dome over the main halls, a corner tower on some districts
-    if spec.get("dome") or spec["name"] in ("poolhouse", "music"):
-        P("tile_teal", "tile_teal").cylinder((0, wall_h, 0), 1.05, .5, c("tile_teal"), segments=16)
-        P("tile_teal", "tile_teal").dome((0, wall_h + .5, 0), 1.05, c("tile_teal"), segments=18, rings=7)
-        P("gold", "gold").cylinder((0, wall_h + 1.5, 0), .07, .6, c("gold"), segments=6)
-        P("gold_light", "gold_light").sphere((0, wall_h + 2.15, 0), .1, c("gold_light"), rings=4, segments=7)
+    if spec["name"] in ("poolhouse", "music"):
+        # A dome over the rear niche leaves the occupied floor and hall in view.
+        cx, cz = (.80, -1.02) if spec["name"] == "poolhouse" else (-.74,-1.09)
+        radius = .72 if spec["name"] == "poolhouse" else .62
+        P("tile_deep", "tile_deep").cylinder((cx,1.98,cz),radius,.24,(.16,.33,.32),segments=18)
+        P("tile_teal", "tile_teal").dome((cx,2.22,cz),radius,(.19,.45,.44),segments=26,rings=10)
+        P("gold", "gold").cylinder((cx,2.22+radius,cz),.040,.27,(.60,.39,.19),segments=8)
+        P("gold_light", "gold_light").sphere((cx,2.51+radius,cz),.057,(.79,.58,.25),rings=5,segments=8)
     if spec.get("tower") or spec["name"] in ("celebration", "guesthouse"):
         P("plaster", "plaster").cylinder((-1.5, 0, -1.5), .52, 3.1, c("plaster"), segments=12)
         P("tile_cream", "tile_cream").cylinder((-1.5, 3.1, -1.5), .62, .18, c("tile_cream"), segments=12)
@@ -886,7 +1031,8 @@ def build_ground(out_path):
         for i in range(n):
             offset = -length / 2 + (i + .5) * stride
             x, z = (cx + offset, cz) if horizontal else (cx, cz + offset)
-            tint = tuple(v * (.88 + .029 * ((i * 7) % 6)) for v in c("passage"))
+            color = (.70,.59,.47) if horizontal else (.58,.48,.37)
+            tint = tuple(v * (.92 + .022 * ((i * 7) % 6)) for v in color)
             tile = (stride - .018, seam_w - .075) if horizontal else (seam_w - .075, stride - .018)
             P("stone", "stone").plane((x, .014 if horizontal else .013, z), tile, tint)
 
@@ -894,12 +1040,44 @@ def build_ground(out_path):
         ribbon(0, z, right - left + seam_w, True)
     for x in side_x:
         ribbon(x, (front_z[0] + front_z[-1]) / 2, front_z[-1] - front_z[0], False)
+        for z in front_z:
+            P("floor_tiles", "floor_tiles").plane((x,.018,z),(.46,.46),(.65,.48,.33))
+            r = .105
+            P("floor_tiles", "floor_tiles").quad((x-r,.020,z),(x,.020,z+r),(x+r,.020,z),(x,.020,z-r),(0,1,0),(.26,.39,.35))
     # Short thresholds bridge the original building slabs and the public path.
     throat = cell / 2 - ROOM_SIZE / 2
     for col, row in PASSAGES["occupied_cells"]:
         x, z = left + col * cell, front_z[row]
         P("stone", "stone").box((x, -.04, z - throat), (ENTRY_WIDTH, .10, throat * 2), c("passage_edge"))
         P("floor_tiles", "floor_tiles").plane((x, .017, z - throat), (ENTRY_WIDTH - .06, throat * 2), c("passage"))
+
+    # A wider central approach visually connects the gate, terrace, courtyard,
+    # hall and rear fountain. The lane crossings stay level and clear.
+    for z, strip_depth, strip_width in ((9.20,.64,3.15),(4.60,.64,3.15),(0.0,.62,3.15),(-4.60,.75,2.32)):
+        for i in range(12):
+            x = (i-5.5) * strip_width/12
+            trim = i in (0,11)
+            tone = .86 + (i*7%5)*.032
+            tint = (.33,.42,.34) if trim else (.76*tone,.64*tone,.49*tone)
+            P("floor_tiles", "floor_tiles").plane((x,.024,z),(strip_width/12-.014,strip_depth),tint)
+    # The rear arch opens into a patterned gallery beneath an open pergola.
+    # No vertical posts stand on the walking grid.
+    for row in range(4):
+        for col in range(7):
+            x = (col - 3) * .32
+            z = -5.76 + row*.32
+            edge = col in (0,6)
+            tint = (.30,.42,.37) if edge else (.64 + .019*((col+row)%3),.47,.34)
+            P("floor_tiles", "floor_tiles").plane((x,.026,z),(.312,.312),tint)
+    for side in (-1, 1):
+        for z in (-5.85,-5.02):
+            x = side*1.25
+            P("stone", "stone").box((x,.073,z),(.24,.146,.24),(.64,.53,.40))
+            P("wood_dark", "wood_dark").box((x,.82,z),(.087,1.52,.087),(.35,.21,.13))
+            P("wood_light", "wood_light").box((x,1.58,z),(.145,.097,.145),(.47,.31,.19))
+        P("wood_dark", "wood_dark").box((side*1.25,1.64,-5.435),(.10,.085,1.19),(.32,.19,.12))
+    for j in range(5):
+        P("wood", "wood").box((0,1.70,-5.91+j*.237),(2.74,.048,.083),(.38,.25,.16))
 
     # Set the southern planting behind the last public passage.
     hedge_z = [-half_d + .9, half_d - .36]
@@ -917,21 +1095,37 @@ def build_ground(out_path):
             P("leaf_dark", "leaf_dark").sphere((sign * (half_w - .9), .28, z), .32, c("leaf_dark"), rings=5, segments=8)
     # Eight-sided howz in the only free central cell of the grid: districts are
     # dense, so the water basin has to own a whole 4.6 cell instead of the origin.
-    howz = (0.0, -6.9)
+    howz = (0.0, -7.46)
+    # A stone forecourt around the shared howz breaks up the parcel pattern.
+    P("stone", "stone").plane((0, .009, -6.9), (4.02, 4.0), (.72,.61,.49))
+    for k in range(8):
+        a = math.tau*k/8
+        x, z = math.cos(a)*1.76, howz[1]+math.sin(a)*1.76
+        P("floor_tiles", "floor_tiles").plane((x,.019,z),(.23,.23),(.40,.27,.22))
     # Layered discs, each clearly above the one below: a solid teal cylinder with a
     # water disc 1 cm higher z-fights and renders as a black hole.
-    P("stone", "stone").cylinder((howz[0], 0.0, howz[1]), 1.72, 0.08, c("stone"), segments=8)
-    P("tile_teal", "tile_teal").cylinder((howz[0], 0.08, howz[1]), 1.52, 0.18, c("tile_teal"), segments=8)
-    P("water", "water").cylinder((howz[0], 0.27, howz[1]), 1.3, 0.04, c("water"), segments=8)
-    P("cream", "cream").cylinder((howz[0], 0.28, howz[1]), 0.32, 0.34, c("cream"), segments=8)
-    for k in range(8):
-        angle = math.tau * k / 8.0
-        P("glow", "glow").sphere((howz[0] + math.cos(angle) * 1.6, 0.3, howz[1] + math.sin(angle) * 1.6), 0.08, c("glow"), rings=4, segments=6)
+    courtyard_basin(kit, c, howz, 1.30, monument=True)
+    # Broad west parterre is part of the courtyard, not another square room.
+    paving = P("floor_tiles", "floor_tiles")
+    for col in range(11):
+        for row in range(10):
+            x = -6.56 + col*.399
+            z = 5.13 + row*.394
+            if (col < 2 or col > 8) and (row < 2 or row > 7):
+                continue
+            tint = (.60,.52,.36) if row in (0,9) else (.66 + .022*((col*7+row)%4),.56,.43)
+            paving.plane((x,.018,z),(.386,.382),tint)
+    for z in (5.72, 8.04):
+        P("stone", "stone").cylinder((-4.64,.019,z),.73,.064,(.67,.56,.42),segments=8)
+        P("leaf_dark", "leaf_dark").cylinder((-4.64,.079,z),.65,.018,(.25,.33,.19),segments=8)
+    for i in range(5):
+        x = -2.54 + i*.12
+        paving.plane((x,.023,6.90),(.114,1.26),(.72,.60,.44))
     # Low planting in the unused cells gives the connecting lanes definition.
     occupied = {tuple(cell_pos) for cell_pos in PASSAGES["occupied_cells"]}
     for row in range(rows):
         for col in range(columns):
-            if (col, row) in occupied or (col, row) in ((2, 1), (0, rows - 1)):
+            if (col, row) in occupied or (col, row) in ((2, 1), (1, 4), (0, rows - 1)):
                 continue  # existing basin and the western rill
             x, z = left + col * cell, front_z[row] - cell / 2
             for sign in (-1, 1):
@@ -941,31 +1135,48 @@ def build_ground(out_path):
     # A rill in the unbuilt southwest parcel, clear of the walking lanes.
     P("tile_teal", "tile_teal").box((left, .008, front_z[-1] - cell/2), (.65, .1, 3.1), c("tile_teal"))
     P("water", "water").box((left, .01, front_z[-1] - cell/2), (.45, .1, 2.9), c("water"))
-    # perimeter wall: sunlit mud plaster, not the dark brick that read as chocolate.
-    # A gold string course under the crenellations ties the wall to the UI palette.
+    # North and west form the enclosure. South/east are a low cutaway wall,
+    # expressed as a garden balustrade so the foreground stays visible.
     for sign in (-1, 1):
-        P("plaster_warm", "plaster_warm").box((0, 0.85, sign * half_d), (width, 1.7, 0.5), c("plaster_warm"), top_color=c("tile_cream"))
-        P("plaster_warm", "plaster_warm").box((sign * half_w, 0.85, 0), (0.5, 1.7, depth), c("plaster_warm"), top_color=c("tile_cream"))
-        # stone footing catches the eye line and grounds the wall
-        P("stone_dark", "stone_dark").box((0, 0.16, sign * half_d), (width, 0.32, 0.62), c("stone_dark"))
-        P("stone_dark", "stone_dark").box((sign * half_w, 0.16, 0), (0.62, 0.32, depth), c("stone_dark"))
-        P("gold", "gold").box((0, 1.62, sign * half_d), (width, 0.09, 0.54), c("gold"))
-        P("gold", "gold").box((sign * half_w, 1.62, 0), (0.54, 0.09, depth), c("gold"))
-        step = 1.4
-        count = int(width / step)
-        for i in range(count):
-            x = -width / 2 + step / 2 + i * step
-            P("brick", "brick").box((x, 1.85, sign * half_d), (0.8, 0.35, 0.5), c("brick"))
-        count = int(depth / step)
-        for i in range(count):
-            z = -depth / 2 + step / 2 + i * step
-            P("brick", "brick").box((sign * half_w, 1.85, z), (0.5, 0.35, 0.8), c("brick"))
-    # entrance gate on the south wall
-    P("plaster", "plaster").box((0, 1.35, half_d), (3.2, 2.7, 0.7), c("plaster"), top_color=c("tile_cream"))
-    P("wood_dark", "wood_dark").arch_window((0, 0, half_d - 0.1), 1.7, 2.4, c("wood_dark"), yaw=0.0)
-    P("gold", "gold").box((0, 2.2, half_d - 0.15), (2.0, 0.1, 0.1), c("gold"))
-    P("tile_teal", "tile_teal").dome((0, 2.7, half_d), 1.1, c("tile_teal"), segments=16, rings=6)
-    P("gold", "gold").cylinder((0, 3.75, half_d), 0.06, 0.5, c("gold"), segments=6)
+        across_z = sign * half_d
+        along_x = sign * half_w
+        height = 1.58 if sign < 0 else .30
+        wall = P("plaster_warm", "plaster_warm")
+        cap = P("stone", "stone")
+        spans = [(0,width)] if sign < 0 else [(-(half_w+1.18)/2,half_w-1.18), ((half_w+1.18)/2,half_w-1.18)]
+        for x, span in spans:
+            wall.box((x,height/2,across_z),(span,height,.34),(.65,.48,.34),top_color=(.78,.65,.49))
+            cap.box((x,height,across_z),(span,.083,.46),(.69,.56,.42))
+        wall.box((along_x,height/2,0),(.34,height,depth),(.64,.48,.35),top_color=(.78,.65,.49))
+        cap.box((along_x,height,0),(.46,.083,depth),(.69,.56,.42))
+        if sign > 0:
+            for i in range(1, int(width/1.26)):
+                x = -(width/2) + i*1.26
+                if abs(x) > 1.27:
+                    cap.box((x,.43,across_z),(.21,.32,.38),(.76,.63,.48))
+            for i in range(1, int(depth/1.26)):
+                cap.box((along_x,.43,-depth/2+i*1.26),(.38,.32,.21),(.76,.63,.48))
+    # Open entry, lit gateposts and a broad connecting fan of limestone pavers.
+    for sign in (-1,1):
+        x = sign * 1.16
+        P("stone", "stone").box((x,.24,half_d),(.50,.48,.53),(.61,.47,.35))
+        P("plaster", "plaster").box((x,1.10,half_d),(.42,1.62,.45),(.73,.55,.39))
+        P("tile_teal", "tile_teal").box((x,1.83,half_d),(.56,.16,.56),(.16,.39,.37))
+        P("stone", "stone").box((x,1.96,half_d),(.53,.10,.54),(.85,.69,.48))
+        P("tile_teal", "tile_teal").dome((x,2.00,half_d),.26,(.16,.41,.39),segments=12,rings=5)
+        for k in range(6):
+            offset = .07 + k * .093
+            P("wood_dark", "wood_dark").box((x - sign*offset,.75,half_d+.025),(.026,1.05-k*.046,.035),(.34,.20,.11))
+        P("wood_dark", "wood_dark").box((x-sign*.32,.38,half_d+.025),(.65,.069,.061),(.34,.20,.11))
+    for row in range(10):
+        for col in range(7):
+            x = (col - 3) * .32
+            z = half_d + (row - 4.5) * .24
+            if row < 8 and col in (0,6):
+                tint = (.48,.34,.27)
+            else:
+                tint = (.68 + (row*3+col)%4*.027,.55,.43)
+            P("stone", "stone").plane((x,.021,z),(.311,.232),tint)
     # lanterns along the central channel
     for z in (-8.0, -4.0, 4.0, 8.0):
         for x in (-1.1, 1.1):

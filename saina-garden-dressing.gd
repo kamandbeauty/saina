@@ -5,6 +5,7 @@ extends Node3D
 ## from the paving and never becomes a navigation obstacle.
 
 const ATLAS := preload("res://assets/garden/estate-botanicals.webp")
+const Passages := preload("res://saina-estate-passages.gd")
 const CELL := 4.6
 const COLS := 5
 const ROWS := 6
@@ -68,9 +69,10 @@ func _dress_room(room: int, base: Vector3) -> void:
 	match room:
 		0: # courtyard: low, restrained edging keeps attention on the howz
 			spots = [[10,-1.74,-.27,.90], [7,-1.51,1.61,.86], [5,-1.16,1.65,.71], [6,1.53,1.59,.71],
-				[7,1.16,1.54,.72], [8,-1.67,.87,.81], [7,1.67,.36,.70], [7,1.73,-.26,.71]]
+				[7,1.16,1.54,.72], [8,-1.67,.87,.81], [7,1.67,.36,.70], [7,1.73,-.26,.71],
+				[3,-1.39,-1.48,.97], [3,1.36,-1.49,.95], [6,-.91,-1.55,.72], [6,.94,-1.55,.71]]
 		9: # Persian garden: cypress pair and meadow crescents
-			spots = [[0,-1.40,-1.48,1.00], [3,1.50,-1.48,1.08], [5,-1.61,-.46,.79], [6,-1.65,.16,.84],
+			spots = [[0,-1.40,-1.48,1.00], [0,1.50,-1.48,.93], [3,1.44,-.89,1.01], [5,-1.61,-.46,.79], [6,-1.65,.16,.84],
 				[4,-1.67,.72,.80], [7,-1.35,1.41,.98], [7,-.91,1.69,.69], [6,1.39,1.56,.90],
 				[7,1.63,1.09,.83], [10,1.76,.25,.91], [8,1.72,-.52,.90], [6,1.75,-.89,.86]]
 		16: # orchard: sheltered mature trees at backs, readable fruit at eye level
@@ -97,6 +99,18 @@ func _dress_plot(loc: Vector2i, base: Vector3) -> void:
 		for side in [-1.0, 1.0]:
 			_plant(base + Vector3(side * 1.57, 0, -1.48), 5, .79, seed_value)
 			_plant(base + Vector3(side * 1.51, 0, 1.50), 7, .68, seed_value + 23)
+		return
+	if loc == Vector2i(1, 4):
+		# The two planted islands belong to the courtyard paving; leave a clear
+		# passage between them and an open connection to the courtyard's howz.
+		for side in [-1.0, 1.0]:
+			var bed := base + Vector3(-.04, .08, side * 1.16)
+			_plant(bed, 3 if side > 0 else 2, 1.05, seed_value + int(side))
+			_plant(bed + Vector3(-.36, 0, -.16), 6, .77, seed_value + 4)
+			_plant(bed + Vector3(.35, 0, .13), 7, .85, seed_value + 12)
+			for i in 10:
+				var a := TAU * float(i) / 10.0
+				_plant(bed + Vector3(cos(a) * .49, 0, sin(a) * .43), 7 + i % 3, .64, seed_value + i * 5)
 		return
 	var rill := loc == Vector2i(0, 5)
 	var tree_x := -1.15 if rill else rng.randf_range(-1.0, .85)
@@ -183,13 +197,14 @@ func _plant(p: Vector3, species: int, scale_value: float, variation: int) -> voi
 		uv1.x = temp
 	var tone := posmod(variation * 53, 19) / 110.0
 	var lit := Color(.89 + tone, .94 + tone * .35, .88 + tone * .52, 1)
-	var middle := p + Vector3.UP * .033
+	var location := p * Vector3(Passages.SPACE_SCALE, 1, Passages.SPACE_SCALE)
+	var middle := location + Vector3.UP * .033
 	_quad(_foliage, middle - _right * dims.x * .5, middle + _right * dims.x * .5,
 		middle + _right * dims.x * .5 + Vector3.UP * dims.y, middle - _right * dims.x * .5 + Vector3.UP * dims.y,
 		Vector3(-_right.z, 0, _right.x), uv0, uv1, lit)
 	if species in [0,1,2,3,4,10]:
 		var d := clampf(dims.x * .52, .22, .63)
-		var shadow_p := p + Vector3(.06, .032, .047)
+		var shadow_p := location + Vector3(.06, .032, .047)
 		_quad(_shadows, shadow_p + Vector3(-d, 0, d * .67), shadow_p + Vector3(d, 0, d * .67),
 			shadow_p + Vector3(d, 0, -d * .67), shadow_p + Vector3(-d, 0, -d * .67),
 			Vector3.UP, Vector2.ZERO, Vector2.ONE, Color(.08, .10, .045, .30))
