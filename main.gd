@@ -89,7 +89,7 @@ func _ready() -> void:
 	rapid = test_mode
 	get_tree().set_auto_accept_quit(false)
 	if not rapid:
-		get_window().title = "امارت ساینا"
+		get_window().title = "عمارت ساینا"
 		load_progress()
 	var base_theme := Theme.new()
 	base_theme.default_font = FONT
@@ -304,7 +304,7 @@ func header() -> void:
 
 func wordmark(parent: Control, at: Vector2) -> void:
 	var name := label(parent, Rect2(at + Vector2(0, -4), Vector2(102, 47)), "ساینا", 35, Color("#ffd97d"))
-	var descriptor := label(parent, Rect2(at + Vector2(104, 3), Vector2(64, 34)), "امارت", 20, Color("#fff1d2"))
+	var descriptor := label(parent, Rect2(at + Vector2(104, 3), Vector2(64, 34)), "عمارت", 20, Color("#fff1d2"))
 	for part in [name, descriptor]:
 		part.add_theme_color_override("font_outline_color", Color("#402138"))
 		part.add_theme_constant_override("outline_size", 4)
@@ -436,7 +436,7 @@ func go_home(placed_item: int = -1) -> void:
 	var zoom_in := button(scene,Rect2(812,344,35,34),"+",func(): change_map_zoom(.23,camera_anchor))
 	zoom_in.tooltip_text = "نزدیک کردن نما"
 	var overview := button(scene,Rect2(851,344,35,34),"⌂",restore_overview)
-	overview.tooltip_text = "نمای کامل امارت"
+	overview.tooltip_text = "نمای کامل عمارت"
 	map_tools.assign([zoom_out,zoom_in,overview])
 	apply_map_view()
 	var count := 0
@@ -561,7 +561,7 @@ func quest_book() -> void:
 	if travelling:
 		return
 	var room := current_room()
-	var card := show_dialog("دفتر کارهای امارت", "", "", Callable(), Callable(), 455)
+	var card := show_dialog("دفتر کارهای عمارت", "", "", Callable(), Callable(), 455)
 	var renovation: Dictionary = content.renovations[room]
 	var heading := "%s  ·  %s" % [ROOMS[room], "چیدن وسایل" if progress.fixed.has(room) else "آماده‌سازی فضا"]
 	label(card, Rect2(17, 51, 338, 30), heading, 15, GOLD)
@@ -682,7 +682,7 @@ func story_page(page: int) -> void:
 		go_home()
 	var chapter: Dictionary = content.chapters[current_room()]
 	var last: bool = page == chapter.lines.size() - 1
-	show_scene_line(str(chapter.title), str(chapter.lines[page]), "بازگشت به امارت" if last else "ادامهٔ داستان",
+	show_scene_line(str(chapter.title), str(chapter.lines[page]), "بازگشت به عمارت" if last else "ادامهٔ داستان",
 		func(): close_dialog() if last else story_page(page+1))
 
 func show_scene_line(heading: String, body: String, action_text: String, action: Callable) -> void:
@@ -753,7 +753,7 @@ func stage_brief(index: int, starter: int = 0) -> void:
 func help() -> void:
 	if busy or travelling:
 		return
-	show_dialog("چطور بازی کنم؟", "سه مهرهٔ هم‌شکل را جور کن. چهار مهره در یک خط پنکه، پنج مهره یا تقاطع بمب، و چهار مهره در یک مربع کایت می‌دهد. با سکهٔ برد، امارت را تعمیر کن و وسیله بخر.", "فهمیدم", close_dialog, Callable(), 265)
+	show_dialog("چطور بازی کنم؟", "سه مهرهٔ هم‌شکل را جور کن. چهار مهره در یک خط پنکه، پنج مهره یا تقاطع بمب، و چهار مهره در یک مربع کایت می‌دهد. با سکهٔ برد، عمارت را تعمیر کن و وسیله بخر.", "فهمیدم", close_dialog, Callable(), 265)
 
 func shop() -> void:
 	if travelling:
@@ -774,7 +774,7 @@ func shop() -> void:
 		picture(card, Rect2(21, row + 2, 68, 47), prop_texture(index))
 		var name := label(card, Rect2(99, row + 3, 241, 24), project.name, 16)
 		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		var price_state := "در امارت" if owns(index) else ("بعد از تعمیر" if not progress.fixed.has(room) else fa(int(project.cost))+" سکه")
+		var price_state := "در عمارت" if owns(index) else ("بعد از تعمیر" if not progress.fixed.has(room) else fa(int(project.cost))+" سکه")
 		var price := label(card, Rect2(99, row + 27, 241, 19), price_state, 12, GOLD)
 		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
@@ -894,7 +894,7 @@ func placement_story(room: int, line: String) -> void:
 		var unlock: int = ROOM_UNLOCK[room+1]
 		show_scene_line(ROOMS[room]+" آماده شد",line+" برای بازکردن "+ROOMS[room+1]+" باید به پایان مرحلهٔ "+fa(unlock)+" برسم.","رفتن به جورچین",func(): stage_brief(next_level()))
 	else:
-		show_scene_line("امارت آماده شد",line,"دیدن امارت",close_dialog)
+		show_scene_line("عمارت آماده شد",line,"دیدن عمارت",close_dialog)
 
 func level_map() -> void:
 	if travelling:
@@ -934,7 +934,7 @@ func start_level(index: int, starter: int = 0) -> void:
 	panel(view, Rect2(32, 28, 198, 56), Color("#123b3bf4"), Color("#e6b45e"), 14)
 	wordmark(view, Vector2(46, 34))
 	back_button = palace_control(view, Rect2(22, 438, 49, 49), "", "back", go_home, true)
-	back_button.tooltip_text = "بازگشت به امارت"
+	back_button.tooltip_text = "بازگشت به عمارت"
 	var guide := palace_control(view, Rect2(829, 438, 49, 49), "", "help", help, true)
 	guide.tooltip_text = "راهنمای بازی"
 	var badge := panel(view, Rect2(707, 29, 142, 49), Color("#86156a"), Color("#ffde75"), 13)
@@ -1240,7 +1240,7 @@ func complete_stage() -> void:
 	save_progress()
 	update_wallet()
 	render_board()
-	var card := show_dialog("مرحله کامل شد", "", "برگشت به امارت", go_home, go_home, 305)
+	var card := show_dialog("مرحله کامل شد", "", "برگشت به عمارت", go_home, go_home, 305)
 	var star := label(card, Rect2(99, 55, 174, 108), "★", 70, GOLD)
 	arrive(star)
 	var details := "یک ستاره و "+fa(reward(active_level))+" سکه گرفتی." if first else "بهترین امتیازت در فهرست مراحل ثبت شد."

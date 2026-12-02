@@ -122,7 +122,7 @@ func run() -> void:
 	await game.resolve(game.board.plan(bricks))
 	require_that(game.board.bricks.is_empty(), "brick objective clears")
 	require_that(game.progress.level == 1 and game.progress.coins == 60, "first win awards coins")
-	press(game.overlay, "برگشت به امارت")
+	press(game.overlay, "برگشت به عمارت")
 	press(game.view, "فروشگاه")
 	press(game.overlay, "بیرون بردن گلدان ترک‌خورده")
 	var rendered := DisplayServer.get_name() != "headless"
@@ -176,7 +176,7 @@ func run() -> void:
 	game.story_page(0)
 	press(game.overlay, "ادامهٔ داستان")
 	press(game.overlay, "ادامهٔ داستان")
-	press(game.overlay, "بازگشت به امارت")
+	press(game.overlay, "بازگشت به عمارت")
 	require_that(game.screen == "home", "three dialogue pages")
 	game.level_map()
 	require_that(find_button(game.overlay, "۳۶").disabled, "unreached stage locked")
