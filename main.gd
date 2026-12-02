@@ -1623,10 +1623,13 @@ func play_audio(kind: String) -> void:
 	if is_instance_valid(audio):
 		audio.cue(kind, progress.options)
 
+const PreviewAvatar := preload("res://saina-avatar-model.gd")
+
 func audio_menu() -> void:
 	if travelling:
 		return
-	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 343)
+	var has_preview := PreviewAvatar.preview_requested()
+	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 393 if has_preview else 343)
 	for i in 3:
 		var key: String = ["music", "sound", "haptic"][i]
 		var caption: String = ["موسیقی", "افکت صوتی", "لرزش گوشی"][i]
@@ -1641,6 +1644,15 @@ func audio_menu() -> void:
 		toggle_fullscreen()
 		audio_menu())
 	label(card, Rect2(28, 64+3*59+50, 316, 24), "کلید F11 هم میان تمام‌صفحه و پنجره جابه‌جا می‌کند.", 11, GOLD)
+	if has_preview:
+		button(card, Rect2(28, 326, 316, 42), "مدل کاراکتر: gbarzu  ·  CC BY 4.0", avatar_credit)
+
+func avatar_credit() -> void:
+	var card := show_dialog("اعتبار مدل آزمایشی", "", "", Callable(), audio_menu, 275, 405)
+	wrap_label(card, Rect2(19, 62, 367, 77), "مدل پایه: Game character, Girl
+ساختهٔ gbarzu. لباس، مو و انیمیشن برای عمارت ساینا تغییر کرده‌اند.", 15)
+	button(card, Rect2(24, 154, 357, 44), "صفحهٔ مدل و نام سازنده", func(): OS.shell_open(PreviewAvatar.CREATOR_URL))
+	button(card, Rect2(24, 209, 357, 42), "مجوز Creative Commons BY 4.0", func(): OS.shell_open(PreviewAvatar.LICENSE_URL))
 
 func show_tools() -> void:
 	if busy or done:

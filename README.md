@@ -107,3 +107,19 @@ godot --headless --path . --install-android-build-template --export-debug "Andro
 ```
 
 برای به‌روزرسانی مستقیم روی نسخه‌های قبلی، همراه با شناسهٔ بستهٔ فعلی از همان کلید امضای نسخهٔ نصب‌شده استفاده کنید.
+
+## Saina character test
+
+The **Android Character Preview** preset boots into a separate test installation
+with furnished rooms and the adapted gbarzu character. The regular builds
+continue to use `assets/saina-3d.glb`; the map camera and story portrait do not
+change. Author, license, and changes are listed in
+`assets/character-preview/ATTRIBUTION.txt` and in the test build's Settings.
+
+Run these in the editor checkout to check that the original stays the default
+and the test avatar works on the shared map:
+
+```sh
+godot --headless --path . --script res://tests/test_character_preview.gd -- --saina-test
+godot --headless --path . --script res://tests/test_character_preview.gd -- --saina-test --saina-gbarzu
+```

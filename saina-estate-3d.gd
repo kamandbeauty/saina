@@ -25,7 +25,7 @@ const EstateLook := preload("res://saina-estate-look.gd")
 const SetDressing := preload("res://saina-set-dressing.gd")
 const GardenDressing := preload("res://saina-garden-dressing.gd")
 const PROP_INFO := preload("res://assets/3d/estate-props.json")
-const AVATAR_MODEL := preload("res://assets/saina-3d.glb")
+const AvatarModel := preload("res://saina-avatar-model.gd")
 
 const CELL := Passages.CELL            # world distance between district origins
 const ROOM_SIZE := Passages.ROOM_SIZE
@@ -358,8 +358,11 @@ func _build_avatar() -> void:
 	avatar = Node3D.new()
 	avatar.name = "Saina"
 	stage.add_child(avatar)
-	var model := AVATAR_MODEL.instantiate()
-	model.rotation.y = avatar_heading
+	var model := AvatarModel.scene().instantiate()
+	if AvatarModel.preview_requested() and model.scene_file_path == AvatarModel.PREVIEW_PATH:
+		avatar.rotation.y = avatar_heading
+	else:
+		model.rotation.y = avatar_heading
 	avatar.add_child(model)
 	avatar_shadow = PhotoFurniture.make_shadow(10)
 	avatar_shadow.scale *= .72

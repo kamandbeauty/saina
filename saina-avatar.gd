@@ -1,6 +1,6 @@
 extends Control
 
-const MODEL = preload("res://assets/saina-3d.glb")
+const AvatarModel := preload("res://saina-avatar-model.gd")
 const CAMERA_YAW = PI / 4.0
 const VIEW_SIZE = Vector2i(320, 320)
 var body: Node3D
@@ -45,7 +45,7 @@ func _ready() -> void:
 	rim.light_energy = .42
 	rim.rotation_degrees = Vector3(-35, 155, 0)
 	stage.add_child(rim)
-	body = MODEL.instantiate()
+	body = AvatarModel.scene().instantiate()
 	stage.add_child(body)
 	body.rotation.y = heading + CAMERA_YAW
 	animation = body.find_child("AnimationPlayer", true, false) as AnimationPlayer

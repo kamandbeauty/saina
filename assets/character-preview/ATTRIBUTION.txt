@@ -1,0 +1,9 @@
+Game character, Girl. Rigged, textured, animated, by gbarzu
+https://sketchfab.com/3d-models/game-character-girl-rigged-textured-animated-e304748a4d704299bb1c37bb6f8cf40e
+Licensed under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Source format obtained through Allen Institute for AI's Objaverse 1.0, object
+e304748a4d704299bb1c37bb6f8cf40e; the source GLB includes the author's credits
+and license. Original materials, proportions, and rig were adapted for the
+Saina character test; the preview includes new idle and walk animation.
