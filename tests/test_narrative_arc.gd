@@ -103,7 +103,7 @@ func run() -> void:
 			game.story_page(page)
 			await process_frame
 			var body := line_label(game.overlay, text)
-			if not check(text.length() <= 145 and body != null and body.get_visible_line_count() >= body.get_line_count(),
+			if not check(text.length() <= 145 and body != null and fits_card(body),
 					"Localized chapter %d page %d is visible without clipping" % [room + 1, page + 1]):
 				return
 			page_count += 1
@@ -120,7 +120,7 @@ func run() -> void:
 	for page in content.epilogue.lines.size():
 		await process_frame
 		var body := line_label(game.overlay, content.epilogue.lines[page])
-		if not check(body != null and body.get_visible_line_count() >= body.get_line_count(), "Epilogue page %d renders" % [page + 1]):
+		if not check(body != null and fits_card(body), "Epilogue page %d renders" % [page + 1]):
 			return
 		if page + 1 < content.epilogue.lines.size():
 			click(game.overlay, "ادامهٔ داستان")
@@ -131,6 +131,10 @@ func run() -> void:
 		return
 	print("NARRATIVE ARC PASS: ", page_count, " chapter pages + 4 epilogue pages, repair/cleanup, item discovery and final placement.")
 	quit(0)
+
+func fits_card(body: Label) -> bool:
+	var card := body.get_parent() as Control
+	return card.get_global_rect().encloses(body.get_global_rect()) and body.get_visible_line_count() >= body.get_line_count()
 
 func click(root_node: Node, caption: String) -> bool:
 	var node := button_named(root_node, caption)

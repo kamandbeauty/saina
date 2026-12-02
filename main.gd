@@ -1168,7 +1168,11 @@ func show_scene_line(heading: String, body: String, action_text: String, action:
 	var dialogue := panel(overlay, Rect2(30, 328, 840, 160), Color("#fff3dc"), Color("#ba9657"), 17)
 	var title := label(dialogue, Rect2(48, 9, 769, 27), speaker + "  ·  " + heading, 17, Color("#775017"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var line := wrap_label(dialogue, Rect2(24, 37, 790, 64), body, 16, Color("#20382f"))
+	# Enable wrapping before assigning the dialogue; the unwrapped text's
+	# minimum width can otherwise push a long RTL sentence out of the card.
+	var line := label(dialogue, Rect2(24, 37, 790, 64), "", 16, Color("#20382f"))
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.text = body
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	button(dialogue, Rect2(14, 111, 96, 34), "رد کردن", close_dialog)
 	if previous.is_valid():
