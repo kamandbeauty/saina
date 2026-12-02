@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 
 from gltf_writer import Mat4, Primitive, Scene, normalize, write_glb
+from persian_architecture import floor_inlay, interior
 
 
 # ------------------------------------------------------------------ palette
@@ -306,21 +307,28 @@ def build_district(kit: Kit, index: int, spec: dict):
 
     # base slab
     P("stone_dark", "stone_dark").box((0, -0.08, 0), (size + .16, .16, size + .16), c("stone_dark"))
-    # floor: tiled pattern, 16x16 cells inside the room
-    tiles = 8
+    # The reception hall matches the reference's smaller warm limestone tiles.
+    hero = spec["name"] == "hall"
+    tiles = 12 if hero else 8
     cell = size / tiles
     for tx in range(tiles):
         for tz in range(tiles):
             col_key = floor_key if (tx + tz) % 2 == 0 else ("tile_cream" if floor_key.startswith("tile") else floor_key)
             shade = 1.0 if (tx + tz) % 2 == 0 else 0.94
             base = c(col_key)
-            colour = tuple(v * shade for v in base)
+            if hero:
+                tone = .93 + .009 * ((tx*7 + tz*11 + tx*tz) % 12)
+                colour = tuple(min(1.0, v*tone) for v in (.77, .56, .40))
+            else:
+                colour = tuple(v * shade for v in base)
             x = -half + cell * (tx + .5)
             z = -half + cell * (tz + .5)
             P("floor_tiles", col_key).plane((x, 0.005, z), (cell * .96, cell * .96), colour)
 
-    # rug runner for indoors
-    if not outdoor and not spec.get("pool"):
+    if not outdoor:
+        floor_inlay(kit, hero)
+    # The main reception hall keeps its mosaic rosette visible.
+    if not outdoor and not hero and not spec.get("pool"):
         P("carpet", "carpet_red").plane((0, 0.012, 0), (2.2, 1.5), c("carpet_red"))
         P("carpet", "carpet_cream").plane((0, 0.016, 0), (1.7, 1.05), c("carpet_cream"))
         P("carpet", "carpet_blue").plane((0, 0.02, 0), (1.0, 0.62), c("carpet_blue"))
@@ -347,32 +355,26 @@ def build_district(kit: Kit, index: int, spec: dict):
 
     # walls: back and left, cut-away front/right (classic isometric doll-room)
     wall_h = 2.4
-    P(wall_key, wall_key).box((0, wall_h / 2, -half + .09), (size, wall_h, .18), c(wall_key), top_color=c("tile_cream"))
-    P(wall_key, wall_key).box((-half + .09, wall_h / 2, 0), (.18, wall_h, size), c(wall_key), top_color=c("tile_cream"))
-    # warm soffit: a thin cream band under the roof line bounces light into the room
-    P("cream", "cream").box((0, wall_h - .05, -half + .21), (size - .1, .08, .06), c("cream"))
-    P("cream", "cream").box((-half + .21, wall_h - .05, 0), (.06, .08, size - .1), c("cream"))
-    # frieze band
-    P(accent, accent).box((0, wall_h - .22, -half + .2), (size, .18, .06), c(accent))
-    P(accent, accent).box((-half + .2, wall_h - .22, 0), (.06, .18, size), c(accent))
+    if not hero:
+        P(wall_key, wall_key).box((0, wall_h / 2, -half + .09), (size, wall_h, .18), c(wall_key), top_color=c("tile_cream"))
+        P(wall_key, wall_key).box((-half + .09, wall_h / 2, 0), (.18, wall_h, size), c(wall_key), top_color=c("tile_cream"))
+    interior(kit, c, wall_key, hero)
     # Cut-away front edges: a stone fascia reads as the section through the floor,
     # so rooms look like an open doll-house instead of an empty basement.
     P("stone", "stone").box((0, -0.02, half - .07), (size, 0.22, .14), c("stone"), top_color=c("tile_cream"))
     P("stone", "stone").box((half - .07, -0.02, 0), (.14, 0.22, size), c("stone"), top_color=c("tile_cream"))
 
-    # dado band low on both walls keeps the eye anchored
-    P("tile_deep", "tile_deep").box((0, 0.28, -half + .2), (size, 0.34, .04), c("tile_deep"))
-    P("tile_deep", "tile_deep").box((-half + .2, 0.28, 0), (.04, 0.34, size), c("tile_deep"))
-    # windows on the back wall
-    for wx in (-1.05, 1.05):
-        P("glass", "glass").arch_window((wx, .95, -half + .2), .7, 1.35, c("glass"), yaw=0.0)
-        P("wood", "wood").box((wx, .9, -half + .185), (.9, .06, .05), c("wood"))
-        P("wood", "wood").box((wx, .9, -half + .185), (.06, 1.5, .05), c("wood"))
-    # door in the middle of the back wall, framed in gold with a carved lintel
-    P("wood_dark", "wood_dark").arch_window((0, .0, -half + .2), .95, 1.7, c("wood_dark"))
-    P("gold", "gold").arch_window((0, .0, -half + .195), 1.12, 1.84, c("gold"))
-    P("gold", "gold").box((0, .02, -half + .2), (1.3, .06, .06), c("gold"))
-    P("gold_light", "gold_light").sphere((0, 1.05, -half + .26), .05, c("gold_light"), rings=4, segments=6)
+    if not hero:
+        # windows on the back wall
+        for wx in (-1.05, 1.05):
+            P("glass", "glass").arch_window((wx, .95, -half + .2), .7, 1.35, c("glass"), yaw=0.0)
+            P("wood", "wood").box((wx, .9, -half + .185), (.9, .06, .05), c("wood"))
+            P("wood", "wood").box((wx, .9, -half + .185), (.06, 1.5, .05), c("wood"))
+        # door in the middle of the back wall, framed in gold with a carved lintel
+        P("wood_dark", "wood_dark").arch_window((0, .0, -half + .2), .95, 1.7, c("wood_dark"))
+        P("gold", "gold").arch_window((0, .0, -half + .195), 1.12, 1.84, c("gold"))
+        P("gold", "gold").box((0, .02, -half + .2), (1.3, .06, .06), c("gold"))
+        P("gold_light", "gold_light").sphere((0, 1.05, -half + .26), .05, c("gold_light"), rings=4, segments=6)
 
     if spec.get("columns"):
         for (cx, cz) in [(-1.6, -1.6), (1.6, -1.6)]:
@@ -429,7 +431,7 @@ def build_district(kit: Kit, index: int, spec: dict):
         P("stone_dark", "stone_dark").cylinder((1.1, 0, -1.1), .3, .5, c("stone_dark"), segments=12)
         P("wood", "wood").box((1.1, .55, -1.1), (1.4, .1, .12), c("wood"))
     # grand cues: a dome over the main halls, a corner tower on some districts
-    if spec.get("dome") or spec["name"] in ("hall", "poolhouse", "music"):
+    if spec.get("dome") or spec["name"] in ("poolhouse", "music"):
         P("tile_teal", "tile_teal").cylinder((0, wall_h, 0), 1.05, .5, c("tile_teal"), segments=16)
         P("tile_teal", "tile_teal").dome((0, wall_h + .5, 0), 1.05, c("tile_teal"), segments=18, rings=7)
         P("gold", "gold").cylinder((0, wall_h + 1.5, 0), .07, .6, c("gold"), segments=6)
@@ -459,14 +461,156 @@ def build_prop(kit: Kit, index: int, kind: str):
     cloth = c("cloth")
     carpet = c("carpet_red")
 
+    # Hero objects use baked vertex colours and share a surface where possible.
+    # The fine decoration is flat geometry: it does not add texture allocations.
+    def medallion(prim, x, z, y, rx, rz, colour, points=8, inset=.58):
+        vertices = []
+        for step in range(points * 2):
+            a = math.tau * step / (points * 2)
+            radius = 1.0 if step % 2 == 0 else inset
+            vertices.append(prim.vertex((x + math.cos(a) * rx * radius, y,
+                                         z + math.sin(a) * rz * radius), (0, 1, 0), colour))
+        centre = prim.vertex((x, y, z), (0, 1, 0), colour)
+        for step in range(len(vertices)):
+            prim.tri(centre, vertices[(step + 1) % len(vertices)], vertices[step])
+
+    def diamond(prim, x, z, y, dx, dz, colour):
+        prim.quad((x - dx, y, z), (x, y, z + dz), (x + dx, y, z),
+                  (x, y, z - dz), (0, 1, 0), colour)
+
+    if kind in ("carpet", "round_carpet", "handwoven_rug", "guest_rug", "living_rug", "teahouse_rug"):
+        # Adapt the same Persian design language, not the same colourway, to each room.
+        palette = {
+            "carpet": ("#662639", "#a93d4e", "#edce8c", "#254f62"),
+            "round_carpet": ("#143d4a", "#28786e", "#f3d79d", "#8b363d"),
+            "handwoven_rug": ("#483131", "#99543e", "#e7c28b", "#345f57"),
+            "guest_rug": ("#602b3b", "#924556", "#f1cd9d", "#306663"),
+            "living_rug": ("#182f4d", "#335777", "#e3c395", "#a64b59"),
+            "teahouse_rug": ("#562b2b", "#9a4333", "#eaca91", "#3e695c"),
+        }
+        edge, field, cream, accent = (hex_rgb(c0) for c0 in palette[kind])
+        textile = P("carpet", "woven_detail")
+        half_width = PROPS[index][3] * .5
+        if kind == "round_carpet":
+            textile.cylinder((0, 0, 0), half_width, .022, edge, segments=32)
+            medallion(textile, 0, 0, .0225, .89 * half_width, .89 * half_width, cream, 32, 1)
+            medallion(textile, 0, 0, .0230, .84 * half_width, .84 * half_width, accent, 32, 1)
+            medallion(textile, 0, 0, .0235, .66 * half_width, .66 * half_width, field, 32, 1)
+            for step in range(16):
+                a = math.tau * step / 16
+                x, z = math.cos(a) * .753 * half_width, math.sin(a) * .753 * half_width
+                diamond(textile, x, z, .024, .023, .023, cream)
+        else:
+            half_depth = half_width * .69
+            textile.box((0, .011, 0), (2 * half_width, .022, 2 * half_depth), edge)
+            for i, (wx, wz, colour) in enumerate(((.966, .953, cream), (.939, .914, accent),
+                                                  (.824, .756, cream), (.801, .72, field))):
+                dx, dz, y = half_width * wx, half_depth * wz, .0225 + i * .0006
+                textile.quad((-dx, y, dz), (dx, y, dz), (dx, y, -dz),
+                             (-dx, y, -dz), (0, 1, 0), colour)
+            for sign in (-1, 1):
+                for i in range(-5, 6):
+                    diamond(textile, i * half_width * .149, sign * half_depth * .836,
+                            .0255, .028, .018, cream)
+                for i in range(-3, 4):
+                    diamond(textile, sign * half_width * .881, i * half_depth * .223,
+                            .0255, .018, .028, cream)
+                for i in range(-10, 11):
+                    x, near, far = i * half_width / 11, sign * half_depth, sign * (half_depth + .047)
+                    x0, x1 = x - .008, x + .008
+                    z0, z1 = sorted((near, far))
+                    textile.quad((x0, .009, z1), (x1, .009, z1), (x1, .009, z0),
+                                 (x0, .009, z0), (0, 1, 0), cream)
+        depth = half_width if kind == "round_carpet" else half_depth
+        medallion(textile, 0, 0, .026, .53 * half_width, .54 * depth, cream)
+        medallion(textile, 0, 0, .0266, .49 * half_width, .50 * depth, edge)
+        medallion(textile, 0, 0, .0272, .39 * half_width, .40 * depth, accent)
+        medallion(textile, 0, 0, .0278, .22 * half_width, .24 * depth, cream)
+        medallion(textile, 0, 0, .0284, .15 * half_width, .16 * depth, field)
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                x, z = sx * .394 * half_width, sz * .404 * depth
+                medallion(textile, x, z, .029, .075 * half_width, .080 * depth, cream, 4)
+                diamond(textile, x, z, .0295, .029 * half_width, .032 * depth, edge)
+        return
+
+    if kind == "khatam_tea_table":
+        frame = P("wood", "turning")
+        inlay = P("wood", "turning")
+        brass = P("gold", "edge")
+        # Turned central stem, octagonal lip and inlaid eight-point tabletop.
+        for y, radius, height, tip in ((0, .23, .046, .21), (.046, .21, .060, .115),
+                                       (.106, .115, .094, .061), (.20, .061, .135, .065),
+                                       (.335, .065, .102, .132), (.437, .132, .053, .194)):
+            frame.cylinder((0, y, 0), radius, height, wood_dark, segments=12, cap=False, top_radius=tip)
+        frame.cylinder((0, .478, 0), .414, .069, wood, segments=8, top_radius=.47)
+        brass.cylinder((0, .535, 0), .47, .015, gold, segments=8, cap=False)
+        medallion(inlay, 0, 0, .550, .47, .47, wood_dark, 8, .9238795)
+        medallion(inlay, 0, 0, .5506, .416, .416, wood_light, 8, .9238795)
+        medallion(inlay, 0, 0, .5512, .377, .377, wood_dark, 8, .9238795)
+        medallion(inlay, 0, 0, .552, .27, .27, c("carpet_cream"))
+        medallion(inlay, 0, 0, .5528, .236, .236, c("tile_deep"))
+        medallion(inlay, 0, 0, .5536, .132, .132, gold)
+        for i in range(16):
+            a = math.tau * i / 16
+            x, z = .321 * math.cos(a), .321 * math.sin(a)
+            diamond(inlay, x, z, .554, .022, .022, c("ceramic") if i % 2 else gold)
+        return
+
+    if kind == "turquoise_vase":
+        glazed = P("ceramic_blue", "minai")
+        profile = ((0, .084, "#235767"), (.048, .103, "#e2bf73"), (.073, .112, "#21636f"),
+                   (.126, .147, "#2a8994"), (.265, .179, "#36a5ad"), (.395, .167, "#308a9c"),
+                   (.474, .132, "#e7c17d"), (.495, .120, "#245268"), (.546, .076, "#3ba7ab"),
+                   (.634, .073, "#e4bf74"), (.660, .099, "#4caeb2"), (.680, .099, "#2b7181"))
+        for (y, radius, colour), (top, nr, _) in zip(profile, profile[1:]):
+            glazed.cylinder((0, y, 0), radius, top - y, hex_rgb(colour), segments=20,
+                            cap=False, top_radius=nr)
+        glazed.cylinder((0, .68, 0), .081, .013, c("gold_light"), segments=20,
+                        top_radius=.099)
+        glazed.cylinder((0, .682, 0), .072, .014, c("night"), segments=20)
+        # Cream petal tiles follow the belly taper without floating geometry.
+        for step in range(12):
+            a = math.tau * step / 12
+            def at(angle, radius, y):
+                return (math.cos(angle) * radius, y, math.sin(angle) * radius)
+            normal = (math.cos(a), 0, math.sin(a))
+            glazed.quad(at(a, .180, .265), at(a - .073, .175, .329),
+                         at(a, .169, .394), at(a + .073, .175, .329), normal, c("ceramic"))
+        return
+
+    if kind == "samovar":
+        metal = P("copper", "hammered")
+        trim = P("gold", "trim")
+        bakelite = P("wood_dark", "grips")
+        for y, radius, height, tip in ((.056, .120, .059, .145), (.115, .145, .08, .194),
+                                       (.195, .194, .22, .205), (.415, .205, .11, .140),
+                                       (.525, .140, .038, .114)):
+            metal.cylinder((0, y, 0), radius, height, c("copper"), segments=18,
+                           cap=False, top_radius=tip)
+        for y, radius, height, tip in ((0, .184, .057, .145), (.105, .146, .026, .156),
+                                       (.205, .199, .024, .201), (.385, .206, .024, .207),
+                                       (.529, .141, .039, .147), (.567, .147, .07, .112),
+                                       (.637, .112, .08, .070), (.717, .070, .02, .072)):
+            trim.cylinder((0, y, 0), radius, height, gold, segments=18, top_radius=tip)
+        bakelite.sphere((0, .761, 0), .036, wood_dark, rings=4, segments=8)
+        for sign in (-1, 1):
+            trim.box((sign * .191, .344, 0), (.082, .027, .035), gold)
+            trim.box((sign * .191, .262, 0), (.082, .027, .035), gold)
+            bakelite.box((sign * .238, .301, 0), (.031, .105, .039), wood_dark)
+        trim.box((0, .201, .216), (.054, .046, .112), gold)
+        trim.cylinder((0, .148, .267), .026, .095, c("gold_light"), segments=10)
+        bakelite.box((0, .253, .267), (.100, .028, .028), wood_dark)
+        return
+
     def legs(width, depth, height=0.3, inset=0.08):
         for sx in (-1, 1):
             for sz in (-1, 1):
                 P("wood", "wood").box((sx * (width / 2 - inset), height / 2, sz * (depth / 2 - inset)),
                                       (.06, height, .06), wood_dark)
 
-    if kind.endswith("pot") or kind in ("clay_pot", "lotus_pot", "party_planter", "bus_planter", "turquoise_vase"):
-        body = ceramic if kind != "turquoise_vase" else c("ceramic_blue")
+    if kind.endswith("pot") or kind in ("clay_pot", "lotus_pot", "party_planter", "bus_planter"):
+        body = ceramic
         P("ceramic", "ceramic").cylinder((0, 0, 0), .2, .12, body, segments=14, top_radius=.16)
         P("ceramic", "ceramic").cylinder((0, .1, 0), .16, .22, body, segments=14, top_radius=.22)
         P("leaf", "leaf").sphere((0, .48, 0), .22, leaf, rings=6, segments=9)
@@ -479,13 +623,6 @@ def build_prop(kit: Kit, index: int, kind: str):
         if "fountain" in kind:
             P("tile_teal", "tile_teal").cylinder((0, .3, 0), .07, .42, c("tile_teal"), segments=10)
             P("water", "water").sphere((0, .78, 0), .12, c("water"), rings=5, segments=8)
-    elif kind in ("carpet", "round_carpet", "handwoven_rug", "guest_rug", "living_rug", "teahouse_rug"):
-        if kind == "round_carpet":
-            P("carpet", "carpet_red").cylinder((0, 0, 0), .62, .02, carpet, segments=20)
-            P("carpet", "carpet_cream").cylinder((0, .02, 0), .45, .012, c("carpet_cream"), segments=20)
-        else:
-            P("carpet", "carpet_red").box((0, .012, 0), (1.4, .024, .95), carpet)
-            P("carpet", "carpet_cream").box((0, .026, 0), (1.1, .012, .7), c("carpet_cream"))
     elif "bench" in kind or kind in ("pool_seat", "guest_cushion", "tea_house_chair", "chair", "music_chair",
                                      "tram_bench", "bus_bench", "orchard_bench", "pond_bench", "party_chair",
                                      "reading_chair"):
@@ -517,11 +654,11 @@ def build_prop(kit: Kit, index: int, kind: str):
                 x = -.33 + item * .22
                 colour = (c("carpet_red"), c("carpet_blue"), gold, leaf)[item % 4]
                 P("cloth", "cloth").box((x, y + .09, 0), (.11, .18, .2), colour)
-    elif kind in ("writing_desk", "student_desk", "dough_table", "khatam_tea_table", "tea_table",
+    elif kind in ("writing_desk", "student_desk", "dough_table", "tea_table",
                   "wood_table", "music_table", "coffee_table", "side_table_lamp", "restore_table",
                   "workbench", "craft_bench", "garage_cabinet", "wardrobe", "bus_sign", "tram_sign",
                   "party_sign", "party_food_table", "party_table", "tea_house_table"):
-        height = .75 if kind not in ("khatam_tea_table", "tea_table", "music_table", "coffee_table", "tea_house_table") else .5
+        height = .75 if kind not in ("tea_table", "music_table", "coffee_table", "tea_house_table") else .5
         width = 1.15 if kind not in ("coffee_table",) else 1.0
         P("wood", "wood").box((0, height, 0), (width, .09, .7), wood)
         P("wood_light", "wood_light").box((0, height + .05, 0), (width - .08, .02, .62), wood_light)
@@ -564,11 +701,6 @@ def build_prop(kit: Kit, index: int, kind: str):
         P("stone", "stone").cylinder((0, 0, 0), .62, .16, c("stone"), segments=18)
         P("stone_dark", "stone_dark").cylinder((0, .16, 0), .12, .5, c("stone_dark"), segments=10)
         P("wood", "wood").box((0, .66, 0), (.9, .08, .1), wood)
-    elif kind == "samovar":
-        P("gold", "gold").cylinder((0, 0, 0), .2, .12, gold, segments=12)
-        P("copper", "copper").cylinder((0, .1, 0), .16, .45, c("copper"), segments=12, top_radius=.1)
-        P("gold", "gold").cylinder((0, .55, 0), .05, .2, gold, segments=8)
-        P("gold_light", "gold_light").sphere((0, .8, 0), .07, c("gold_light"), rings=4, segments=7)
     elif kind == "kettle":
         P("copper", "copper").sphere((0, .14, 0), .15, c("copper"), rings=6, segments=9)
         P("copper", "copper").cylinder((0, .24, 0), .05, .1, c("copper"), segments=8)

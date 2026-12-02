@@ -136,6 +136,59 @@ func hint() -> Array[int]:
 				return [a, b]
 	return []
 
+# Evaluate the immediate outcomes of normal swaps instead of showing the first
+# valid move. The inexpensive hint() still serves board generation and checks.
+func hint_for_goals(goals: Dictionary) -> Array[int]:
+	var best: Array[int] = []
+	var best_rank := -1
+	for a in COUNT:
+		if cells[a] < 0:
+			continue
+		for b: int in [a + 1 if a % SIDE < SIDE - 1 else -1, a + SIDE]:
+			if b < 0 or b >= COUNT or cells[b] < 0:
+				continue
+			if specials[a] == 0 and specials[b] == 0 and cells[a] == cells[b]:
+				continue
+			swap_cells(a, b)
+			var forced: Array[int] = []
+			for index: int in [a, b]:
+				if specials[index] > 0:
+					forced.append(index)
+			var preview := plan(forced, [b, a], goals)
+			if has_effect(preview):
+				var rank := _hint_rank(preview, goals)
+				if rank > best_rank:
+					best_rank = rank
+					best = [a, b]
+			swap_cells(a, b)
+	return best
+
+func _hint_rank(preview: Dictionary, goals: Dictionary) -> int:
+	var rank := 0
+	var collected: Dictionary = {}
+	for index: int in preview.removed:
+		if cells[index] >= 0:
+			rank += 1
+			var color := str(cells[index])
+			var already_counted := int(collected.get(color, 0))
+			if already_counted < int(goals.get(color, 0)):
+				collected[color] = already_counted + 1
+				rank += 6
+		if frost[index] > 0:
+			rank += 20
+		if bricks.has(index) and not preview.hits.has(index):
+			rank += 16
+	for index: int in preview.hits:
+		var kind: String = obstacles[index].kind
+		if kind == "key" or kind == "lock":
+			rank += 22
+		else:
+			rank += 14 if obstacles[index].hp == 1 else 10
+	for creation: Dictionary in preview.creations:
+		var kind := int(creation.kind)
+		rank += 11 if kind == 5 else (8 if kind == 3 or kind == 4 else 6)
+	return rank
+
 func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> Dictionary:
 	var removed := {}
 	var creations: Array[Dictionary] = []

@@ -1613,7 +1613,7 @@ func show_hint() -> void:
 	tool_mode = ""
 	selected = -1
 	hammer_active = false
-	hints = board.hint()
+	hints = board.hint_for_goals(goals)
 	render_board()
 	for index: int in hints:
 		var tween := gems[index].create_tween().set_loops(2)
@@ -1908,13 +1908,21 @@ func complete_stage() -> void:
 	save_progress()
 	update_wallet()
 	render_board()
-	var card := show_dialog("مرحله کامل شد", "", "برگشت به عمارت", go_home, go_home, 330)
+	var room := current_room()
+	var has_project: bool = not progress.fixed.has(room) or not cleared(room) or next_item(room) >= 0
+	var offer_restoration: bool = first and has_project
+	var card := show_dialog("مرحله کامل شد", "", "برگشت به عمارت", go_home, go_home, 372 if offer_restoration else 330)
 	var medallion := panel(card, Rect2(42, 63, 288, 79), Color("#153f38"), Color("#cfa65b"), 18)
 	var star := label(medallion, Rect2(0, 0, 288, 79), "★".repeat(stars)+"☆".repeat(3-stars), 45, GOLD)
 	arrive(star)
 	label(card, Rect2(20, 148, 332, 35), "امتیاز "+fa(score)+"  ·  حرکت مانده "+fa(moves), 16)
 	var details := fa(stars)+" ستاره و "+fa(reward(active_level)+maxi(0,moves)*MOVE_REWARD)+" سکه گرفتی (شامل پاداش حرکت‌ها)." if first else "امتیاز مرحله ثبت شد."
-	wrap_label(card, Rect2(25, 190, 322, 58), details, 15)
+	wrap_label(card, Rect2(25, 190, 322, 50 if offer_restoration else 58), details, 15)
+	if offer_restoration:
+		button(card, Rect2(22, 245, 328, 42), "ادامهٔ مرمت · " + str(ROOMS[room]), func():
+			close_dialog(false)
+			await go_home()
+			story_task(), true)
 
 func tile_center(index: int) -> Vector2:
 	return tiles[index].position + Vector2.ONE * (TILE_SIZE * .5)
