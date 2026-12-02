@@ -17,6 +17,7 @@ const GROUND := preload("res://assets/3d/estate-ground.glb")
 const DISTRICTS := preload("res://assets/3d/estate-districts.glb")
 const PROPS := preload("res://assets/3d/estate-props.glb")
 const PhotoFurniture := preload("res://saina-photo-furniture.gd")
+const ZonePlates := preload("res://saina-zone-plates.gd")
 const PROP_INFO := preload("res://assets/3d/estate-props.json")
 const AVATAR_MODEL := preload("res://assets/saina-3d.glb")
 
@@ -37,6 +38,13 @@ const ROOFED := [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18]
 
 var surface: SubViewport
 var viewport_image: TextureRect
+var zone_backdrop: ColorRect
+var zone_plate: TextureRect
+var zone_plate_room := -1
+var zone_art_size := Vector2.ZERO
+var zone_condition := Color.WHITE
+var estate_environment: Environment
+var room_light_amounts: Dictionary = {}
 var camera: Camera3D
 var stage: Node3D
 var sun: DirectionalLight3D
@@ -47,6 +55,7 @@ var districts: Node3D
 var prop_layer: Node3D
 var lanterns: Node3D
 var avatar: Node3D
+var avatar_shadow: Sprite3D
 var avatar_animation: AnimationPlayer
 var avatar_heading := .38
 var walk_speed := 0.0
@@ -57,8 +66,8 @@ var route_done: Callable
 # 30 degrees of yaw keeps both wings readable; a 45 degree elevation lets the eye
 # look into the rooms instead of bouncing off the 2.4 m back walls, and it needs
 # less vertical room on a 900x500 window than a steeper view.
-var view_yaw := .52
-var view_pitch := .78
+var view_yaw := ZonePlates.YAW
+var view_pitch := ZonePlates.PITCH
 var distance := 30.0
 var overview_zoom := 1.0
 var base_ortho := ORTHO_SIZE  # vertical world size that frames the estate at 1x
@@ -97,6 +106,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		surface.size = Vector2i(640, 380)
 	add_child(surface)
+	_setup_zone_plate()
 	viewport_image = TextureRect.new()
 	viewport_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	viewport_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -293,6 +303,7 @@ func _build_environment() -> void:
 	env.adjustment_saturation = 1.08
 	env.adjustment_contrast = 1.04
 	world.environment = env
+	estate_environment = env
 	stage.add_child(world)
 
 	sun = DirectionalLight3D.new()
@@ -330,13 +341,21 @@ func _build_avatar() -> void:
 	var model := AVATAR_MODEL.instantiate()
 	model.rotation.y = avatar_heading
 	avatar.add_child(model)
+	avatar_shadow = PhotoFurniture.make_shadow(10)
+	avatar_shadow.hide()
+	avatar.add_child(avatar_shadow)
 	avatar_animation = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if is_instance_valid(avatar_animation):
 		for name in [&"Walk", &"Idle"]:
 			if avatar_animation.has_animation(name):
 				avatar_animation.get_animation(name).loop_mode = Animation.LOOP_LINEAR
 		avatar_animation.play(&"Idle")
-	avatar.position = district_center(0) + Vector3(0, AVATAR_FOOT - FOCUS_HEIGHT, 1.0)
+	place_home_avatar(0)
+
+func place_home_avatar(room: int) -> void:
+	if is_instance_valid(avatar) and room >= 0 and room < CELLS.size() and not walking:
+		avatar.position = district_origin(room) + Vector3(0, AVATAR_FOOT, 1.0)
+		refresh_render()
 
 # ------------------------------------------------------------------ districts
 func _place_districts() -> void:
@@ -401,7 +420,13 @@ func add_prop(room: int, slot: int, prop_index: int, tint := 0.0) -> Node3D:
 		if not is_zero_approx(tint):
 			_tint_mesh(node, tint)
 	node.position = district_origin(room) + prop_spot(room, slot)
+	node.set_meta(&"estate_room", room)
+	node.set_meta(&"estate_slot", slot)
+	node.set_meta(&"overview_position", node.position)
 	prop_layer.add_child(node)
+	node.visible = zone_plate_room < 0 or zone_plate_room == room
+	if zone_plate_room == room:
+		node.position = district_origin(room) + ZonePlates.slot_offset(slot, zone_art_size, room)
 	refresh_render()
 	return node
 
@@ -496,6 +521,9 @@ func _build_lanterns() -> void:
 	lanterns.add_child(pool)
 
 func set_room_light(amount: float, room: int) -> void:
+	room_light_amounts[room] = amount
+	if room == zone_plate_room and zone_plate_room >= 0:
+		_paint_zone_plate()
 	refresh_render()
 	if room < 0 or room >= room_nodes.size():
 		return
@@ -525,6 +553,97 @@ func _set_darkness(node: Node, amount: float) -> void:
 			(material as StandardMaterial3D).albedo_color = tint
 	for child in node.get_children():
 		_set_darkness(child, amount)
+
+# ------------------------------------------------------------ close room art
+func _setup_zone_plate() -> void:
+	zone_backdrop = ColorRect.new()
+	zone_backdrop.hide()
+	zone_backdrop.color = Color("#101c1a")
+	zone_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(zone_backdrop)
+	zone_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	zone_plate = TextureRect.new()
+	zone_plate.hide()
+	zone_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	zone_plate.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	zone_plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	zone_plate.stretch_mode = TextureRect.STRETCH_SCALE
+	add_child(zone_plate)
+
+func has_zone_plate(room: int) -> bool:
+	var path := ZonePlates.path_for(room)
+	return not path.is_empty() and ResourceLoader.exists(path, "Texture2D")
+
+func show_zone_plate(room: int, repaired: bool, cleared: bool) -> bool:
+	if not world_ready or walking or not has_zone_plate(room):
+		return false
+	var texture := ResourceLoader.load(ZonePlates.path_for(room), "Texture2D") as Texture2D
+	if texture == null:
+		return false
+	zone_plate.texture = texture
+	zone_plate_room = room
+	zone_art_size = ZonePlates.world_size(texture.get_size(), ROOM_SIZE, room)
+	# Architecture is visible before repair, but never bakes in future purchases.
+	zone_condition = Color.WHITE if cleared else (Color("#e0d8cc") if repaired else Color("#ada192"))
+	_paint_zone_plate()
+	_apply_zone_visibility()
+	view_yaw = ZonePlates.YAW
+	view_pitch = ZonePlates.PITCH
+	var origin := district_origin(room)
+	focus = Vector3(origin.x, FOCUS_HEIGHT, origin.z)
+	frame_bias = zone_art_size.y * (ZonePlates.anchor_for(room).y - .5) - FOCUS_HEIGHT * cos(view_pitch)
+	overview_zoom = 1.0
+	base_ortho = ZonePlates.fit_ortho(zone_art_size, size)
+	apply_camera()
+	return true
+
+func _paint_zone_plate() -> void:
+	var dim := clampf(float(room_light_amounts.get(zone_plate_room, 0.0)), 0.0, .6)
+	zone_plate.modulate = zone_condition * Color(1.0 - dim * .64, 1.0 - dim * .59, 1.0 - dim * .52, 1.0)
+
+func _apply_zone_visibility() -> void:
+	var active := zone_plate_room >= 0
+	zone_backdrop.visible = active
+	zone_plate.visible = active
+	ground.visible = not active
+	# The transparent live viewport sits in front of the art. Avoid drawing
+	# the 3D sky or old room shells over the art; leave actor, effects and props.
+	estate_environment.background_mode = Environment.BG_CLEAR_COLOR if active else Environment.BG_SKY
+	# Bloom, distance fog and tone mapping are right for the 3D overview, but
+	# bleach the authored colors when compositing a lit actor on transparent art.
+	estate_environment.fog_enabled = not active
+	estate_environment.glow_enabled = not active
+	estate_environment.adjustment_enabled = not active
+	estate_environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR if active else Environment.TONE_MAPPER_FILMIC
+	estate_environment.ambient_light_energy = .44 if active else .78
+	sun.light_energy = .77 if active else 1.42
+	fill.light_energy = .36 if active else .55
+	lanterns.visible = not active
+	if is_instance_valid(avatar):
+		avatar.scale = Vector3.ONE * (ZonePlates.HERO_ACTOR_SCALE if active else 1.0)
+		avatar_shadow.visible = active
+		if active and not walking:
+			avatar.position = district_origin(zone_plate_room) + ZonePlates.avatar_offset(zone_art_size, zone_plate_room) + Vector3.UP * AVATAR_FOOT
+	for room_node in room_nodes:
+		if is_instance_valid(room_node):
+			room_node.visible = not active
+	for prop: Node3D in prop_layer.get_children():
+		var room := int(prop.get_meta(&"estate_room", -1))
+		prop.visible = not active or room == zone_plate_room
+		if active and room == zone_plate_room:
+			prop.position = district_origin(room) + ZonePlates.slot_offset(int(prop.get_meta(&"estate_slot", 0)), zone_art_size, room)
+		elif prop.has_meta(&"overview_position"):
+			prop.position = prop.get_meta(&"overview_position")
+
+func _sync_zone_plate() -> void:
+	if zone_plate_room < 0 or surface.size.x < 1 or surface.size.y < 1:
+		return
+	var surface_to_control := size / Vector2(surface.size)
+	var anchor := screen_point(district_origin(zone_plate_room)) * surface_to_control
+	var pixel_scale := surface_to_control * float(surface.size.y) / maxf(camera.size, .001)
+	var rect := ZonePlates.draw_rect(anchor, zone_art_size, pixel_scale, zone_plate_room)
+	zone_plate.position = rect.position
+	zone_plate.size = rect.size
 
 # ------------------------------------------------------------------ camera
 func framing_size() -> float:
@@ -604,6 +723,7 @@ func apply_camera() -> void:
 	camera.position = aim + direction * distance
 	camera.look_at(aim, Vector3.UP)
 	camera.size = base_ortho / maxf(overview_zoom, .05)
+	_sync_zone_plate()
 
 func set_zoom(value: float) -> void:
 	overview_zoom = clampf(value, .55, 3.4)
@@ -613,9 +733,16 @@ func zoom_by(amount: float) -> void:
 	set_zoom(overview_zoom + amount)
 
 func restore_overview() -> void:
+	if zone_plate_room >= 0:
+		var last_room := zone_plate_room
+		zone_plate_room = -1
+		zone_plate.texture = null
+		_apply_zone_visibility()
+		place_home_avatar(last_room)
+	frame_bias = 1.3
 	overview_zoom = 1.0
-	view_yaw = .52
-	view_pitch = .78
+	view_yaw = ZonePlates.YAW
+	view_pitch = ZonePlates.PITCH
 	focus = Vector3(0, FOCUS_HEIGHT, 0)
 	base_ortho = framing_size()
 	apply_camera()
@@ -628,6 +755,8 @@ func pan(offset: Vector2) -> void:
 	apply_camera()
 
 func orbit(delta_yaw: float, delta_pitch: float) -> void:
+	if zone_plate_room >= 0:
+		return # Art has one authored isometric angle.
 	view_yaw += delta_yaw
 	view_pitch = clampf(view_pitch + delta_pitch, .38, 1.32)
 	base_ortho = framing_size()
@@ -648,7 +777,7 @@ func set_viewport_size(new_size: Vector2) -> void:
 	if surface.size != px:
 		surface.size = px
 		if world_ready:
-			base_ortho = framing_size()
+			base_ortho = ZonePlates.fit_ortho(zone_art_size, size) if zone_plate_room >= 0 else framing_size()
 			apply_camera()
 
 func _notification(what: int) -> void:

@@ -103,6 +103,8 @@ var map_touches: Dictionary = {}
 var map_mouse_down := false
 var map_tags: Array[Button] = []
 var map_tools: Array[Button] = []
+var zone_view_button: Button
+var prefer_zone_art := true
 var travelling := false
 var old_layers: Dictionary = {}
 var wear_layers: Dictionary = {}
@@ -544,8 +546,9 @@ func go_home(placed_item: int = -1) -> void:
 	# A fresh stamp invalidates any pending post-frame hotspot refresh from the
 	# previous build; this call suspends here for one frame (callers may `await`).
 	home_stamp += 1
-	new_view()
 	var room := current_room()
+	var was_same_zone := is_instance_valid(estate3d) and estate3d.zone_plate_room == room
+	new_view()
 	mansion_scene = Control.new()
 	mansion_scene.clip_contents = true
 	mansion_scene.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -556,6 +559,7 @@ func go_home(placed_item: int = -1) -> void:
 	map_world.position = Vector2.ZERO
 	map_tags.clear()
 	map_tools.clear()
+	zone_view_button = null
 	map_touches.clear()
 	map_mouse_down = false
 	old_layers.clear()
@@ -569,6 +573,7 @@ func go_home(placed_item: int = -1) -> void:
 	estate3d = Estate3D.new()
 	place(estate3d, mansion_scene, Rect2(Vector2.ZERO, size))
 	estate3d.set_viewport_size(size)
+	estate3d.place_home_avatar(room)
 	for zone in ROOMS.size():
 		if not room_unlocked(zone) or (zone != 0 and not progress.visited.has(zone)):
 			estate3d.set_room_light(.26, zone)
@@ -589,9 +594,12 @@ func go_home(placed_item: int = -1) -> void:
 		tag.z_index = 2
 		map_tags.append(tag)
 	estate3d.restore_overview()
+	if prefer_zone_art and room_unlocked(room) and estate3d.show_zone_plate(room, progress.fixed.has(room), cleared(room)):
+		if not was_same_zone:
+			map_zoom = 1.0
 	build_mansion_menus(room)
 	layout_screen()
-	if map_zoom <= minimum_map_zoom()+.001:
+	if estate3d.zone_plate_room < 0 and map_zoom <= minimum_map_zoom()+.001:
 		restore_overview()
 	# The camera only has real pixels after the first frame; anchor the hotspots
 	# once that has happened, otherwise every tag sits on the old 2D projection.
@@ -713,17 +721,22 @@ func rail_button(parent: Control, rect: Rect2, caption: String, action: Callable
 	return control
 
 func build_mansion_menus(room: int) -> void:
-	left_menu = panel(mansion_scene, Rect2(0, 0, 132, 281), Color("#193b34e7"), Color("#bfa16c"), 14)
+	var has_zone_view := room_unlocked(room) and is_instance_valid(estate3d) and estate3d.has_zone_plate(room)
+	var zoom_y := 269.0 if has_zone_view else 220.0
+	left_menu = panel(mansion_scene, Rect2(0, 0, 132, zoom_y + 61), Color("#193b34e7"), Color("#bfa16c"), 14)
 	right_menu = panel(mansion_scene, Rect2(0, 0, 142, 325), Color("#193b34e7"), Color("#bfa16c"), 14)
 	button(left_menu, Rect2(10, 10, 112, 42), "بخش‌ها", room_directory)
 	button(left_menu, Rect2(10, 59, 112, 42), "جوایز", reward_menu)
 	button(left_menu, Rect2(10, 108, 112, 42), "تنظیمات", audio_menu)
 	button(left_menu, Rect2(10, 157, 112, 42), "راهنما", help)
-	var zoom_out := button(left_menu, Rect2(10, 220, 34, 41), "−", func(): change_map_zoom(-.12))
+	if has_zone_view:
+		zone_view_button = button(left_menu, Rect2(10, 206, 112, 42), "نمای نزدیک", toggle_zone_art)
+		zone_view_button.tooltip_text = "بین نمای نزدیک این بخش و نقشهٔ عمارت جابه‌جا شوید"
+	var zoom_out := button(left_menu, Rect2(10, zoom_y, 34, 41), "−", func(): change_map_zoom(-.12))
 	zoom_out.tooltip_text = "دور کردن نما"
-	var zoom_in := button(left_menu, Rect2(49, 220, 34, 41), "+", func(): change_map_zoom(.12))
+	var zoom_in := button(left_menu, Rect2(49, zoom_y, 34, 41), "+", func(): change_map_zoom(.12))
 	zoom_in.tooltip_text = "نزدیک کردن نما"
-	var overview := button(left_menu, Rect2(88, 220, 34, 41), "⌂", restore_overview)
+	var overview := button(left_menu, Rect2(88, zoom_y, 34, 41), "⌂", restore_overview)
 	overview.tooltip_text = "نمای کامل عمارت"
 	map_tools.assign([zoom_out, zoom_in, overview])
 	var stars := 0
@@ -782,6 +795,9 @@ func apply_map_view() -> void:
 		map_tools[0].disabled = travelling or map_zoom <= minimum_map_zoom() + .001
 		map_tools[1].disabled = travelling or map_zoom >= 3.4 - .001
 		map_tools[2].disabled = travelling
+	if is_instance_valid(zone_view_button):
+		zone_view_button.text = "نمای کامل" if estate3d.zone_plate_room >= 0 else "نمای نزدیک"
+		zone_view_button.disabled = travelling
 	refresh_room_tags()
 
 func follow_avatar() -> void:
@@ -801,7 +817,7 @@ func refresh_room_tags() -> void:
 		if not is_instance_valid(tag):
 			continue
 		var point := estate_screen_point(room)
-		var on_screen := bounds.has_point(point)
+		var on_screen := estate3d.zone_plate_room < 0 and bounds.has_point(point)
 		tag.visible = on_screen
 		if on_screen:
 			tag.position = point - Vector2(55, 16)
@@ -827,9 +843,26 @@ func orbit_estate(delta_yaw: float, delta_pitch: float) -> void:
 		estate3d.orbit(delta_yaw, delta_pitch)
 		refresh_room_tags()
 
+func toggle_zone_art() -> void:
+	if travelling or is_instance_valid(overlay) or not is_instance_valid(estate3d):
+		return
+	if estate3d.zone_plate_room >= 0:
+		restore_overview()
+		return
+	var room := current_room()
+	if room_unlocked(room) and estate3d.show_zone_plate(room, progress.fixed.has(room), cleared(room)):
+		prefer_zone_art = true
+		map_zoom = 1.0
+		map_touches.clear()
+		map_mouse_down = false
+		apply_map_view()
+
 func restore_overview() -> void:
 	if travelling or is_instance_valid(overlay):
 		return
+	prefer_zone_art = false
+	map_touches.clear()
+	map_mouse_down = false
 	map_zoom = minimum_map_zoom()
 	map_pan = Vector2.ZERO
 	if is_instance_valid(estate3d):
@@ -919,12 +952,17 @@ func arrive(node: Control) -> void:
 	tween.tween_property(node, "modulate:a", 1.0, .28)
 
 func pick_room(room: int) -> void:
-	if travelling or room == current_room():
+	if travelling:
+		return
+	if room == current_room():
+		toggle_zone_art()
 		return
 	if not room_unlocked(room):
 		show_dialog(ROOMS[room]+" قفل است","مرحلهٔ "+fa(ROOM_UNLOCK[room])+" و چیدمان بخش قبلی را تمام کن.","فهمیدم",close_dialog)
 		return
 	var origin := current_room()
+	if is_instance_valid(estate3d) and estate3d.zone_plate_room >= 0:
+		restore_overview() # Walk between rooms on the full 3D map.
 	if not rapid and is_instance_valid(estate3d):
 		travelling = true
 		estate3d.animate_for(60.0)   # route lengths vary; the walk tidies up after itself
@@ -932,6 +970,7 @@ func pick_room(room: int) -> void:
 		while travelling:
 			await get_tree().process_frame
 	progress.room = room
+	prefer_zone_art = true
 	save_progress()
 	go_home()
 	if not progress.visited.has(room):
@@ -2091,7 +2130,7 @@ func map_gesture_area(point: Vector2) -> bool:
 	if left_menu.get_global_rect().has_point(point) or right_menu.get_global_rect().has_point(point):
 		return false
 	for tag in map_tags:
-		if tag.get_global_rect().has_point(point):
+		if is_instance_valid(tag) and tag.is_visible_in_tree() and tag.get_global_rect().has_point(point):
 			return false
 	return true
 
