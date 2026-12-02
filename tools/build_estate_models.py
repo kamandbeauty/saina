@@ -10,6 +10,31 @@ def mat(name,c,rough=.65,metal=0):
     p=m.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=(*c,1);p.inputs['Roughness'].default_value=rough;p.inputs['Metallic'].default_value=metal
     return m
 stone=mat('Sandstone',(.68,.48,.30));gold=mat('Brass',(.72,.43,.13),.3,.65);blue=mat('Turquoise glaze',(.025,.35,.42),.22);wood=mat('Walnut',(.23,.095,.035));water=mat('Water',(.04,.40,.48),.12)
+def surface_material(role, name, color, roughness):
+    material = mat(name, color, roughness)
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    shader = nodes.get('Principled BSDF')
+    for suffix, socket in [('', 'Base Color'), ('_roughness', 'Roughness'), ('_normal', 'Normal')]:
+        path = out.parent / 'materials' / (role + suffix + '.jpg')
+        if not path.is_file():
+            continue
+        image = nodes.new('ShaderNodeTexImage')
+        image.image = bpy.data.images.load(str(path), check_existing=True)
+        if suffix:
+            image.image.colorspace_settings.name = 'Non-Color'
+        if socket == 'Normal':
+            normal = nodes.new('ShaderNodeNormalMap')
+            normal.inputs['Strength'].default_value = .55
+            links.new(image.outputs['Color'], normal.inputs['Color'])
+            links.new(normal.outputs['Normal'], shader.inputs[socket])
+        else:
+            links.new(image.outputs['Color'], shader.inputs[socket])
+    return material
+
+courtyard_floor = surface_material('courtyard_stone', 'Courtyard paving', (.68,.48,.30), .76)
+hall_floor = surface_material('hall_marble', 'Hall marble', (.78,.68,.55), .32)
+wood_floor = surface_material('hall_wood', 'Estate timber flooring', (.34,.16,.08), .55)
 def box(n,loc,size,m,bevel=.025):
     bpy.ops.mesh.primitive_cube_add(size=1,location=loc);o=bpy.context.object;o.name=n;o.dimensions=size;bpy.ops.object.transform_apply(location=False,rotation=False,scale=True);o.data.materials.append(m)
     if bevel:
@@ -28,17 +53,28 @@ def pillar(x,y):
     for k in range(12):
         a=k*math.tau/12
         cyl('Fluting',(x+.16*math.cos(a),y+.16*math.sin(a),1.45),.018,2.3,gold)
+def sphere(n,loc,scale,m):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24,ring_count=12,location=loc)
+    o=bpy.context.object;o.name=n;o.scale=scale;o.data.materials.append(m)
+    for p in o.data.polygons:p.use_smooth=True
+    return o
+def rod(n,a,b,r,m):
+    a,b=Vector(a),Vector(b)
+    o=cyl(n,(a+b)/2,r,(b-a).length,m)
+    o.rotation_euler=(b-a).to_track_quat('Z','Y').to_euler()
+    return o
+leaf=mat('Olive foliage',(.16,.29,.075));petal=mat('Bougainvillea',(.76,.075,.29));soil=mat('Soil',(.13,.07,.035));glass=mat('Amber glass',(.95,.65,.22),.23);red=mat('Crimson wool',(.36,.035,.055));cream=mat('Ivory wool',(.85,.69,.43));navy=mat('Indigo wool',(.025,.12,.19))
 reset()
 box('Courtyard foundation',(0,0,-.12),(6,5.5,.24),stone)
 for x in range(12):
     for y in range(11):
-        box('Paving',(-2.75+x*.5,-2.5+y*.5,.015),(.485,.485,.035),stone,.008)
+        box('Paving',(-2.75+x*.5,-2.5+y*.5,.015),(.485,.485,.035),courtyard_floor,.008)
 export('courtyard_architecture')
 reset()
 box('Hall foundation',(0,0,-.12),(6,5.5,.24),stone)
 for x in range(12):
     for y in range(11):
-        box('Marble paving',(-2.75+x*.5,-2.5+y*.5,.015),(.485,.485,.035),stone,.008)
+        box('Marble paving',(-2.75+x*.5,-2.5+y*.5,.015),(.485,.485,.035),hall_floor,.008)
 for x in [-2.7,0,2.7]:pillar(x,2.5)
 for y in [-2.4,0]:pillar(-2.7,y)
 for loc,size in [((0,2.68,1.45),(6,.24,2.9)),((-2.88,0,1.45),(.24,5.5,2.9))]:
@@ -99,17 +135,6 @@ for p in mesh.polygons:
 export('hall_vase')
 
 # Remaining six independent purchasable props for the first two districts.
-def sphere(n,loc,scale,m):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=24,ring_count=12,location=loc)
-    o=bpy.context.object;o.name=n;o.scale=scale;o.data.materials.append(m)
-    for p in o.data.polygons:p.use_smooth=True
-    return o
-def rod(n,a,b,r,m):
-    a,b=Vector(a),Vector(b)
-    o=cyl(n,(a+b)/2,r,(b-a).length,m)
-    o.rotation_euler=(b-a).to_track_quat('Z','Y').to_euler()
-    return o
-leaf=mat('Olive foliage',(.16,.29,.075));petal=mat('Bougainvillea',(.76,.075,.29));soil=mat('Soil',(.13,.07,.035));glass=mat('Amber glass',(.95,.65,.22),.23);red=mat('Crimson wool',(.36,.035,.055));cream=mat('Ivory wool',(.85,.69,.43));navy=mat('Indigo wool',(.025,.12,.19))
 reset()
 cyl('Terracotta planter',(0,0,.24),.26,.48,stone,.39)
 cyl('Soil',(0,0,.48),.35,.025,soil)
@@ -180,7 +205,7 @@ reset()
 box('Library foundation',(0,0,-.12),(6,5.5,.24),stone)
 for x in range(12):
     for y in range(11):
-        box('Walnut parquet',(-2.75+x*.5,-2.5+y*.5,.02),(.485,.485,.04),wood,.008)
+        box('Walnut parquet',(-2.75+x*.5,-2.5+y*.5,.02),(.485,.485,.04),wood_floor,.008)
 for loc,size in [((0,2.68,1.45),(6,.24,2.9)),((-2.88,0,1.45),(.24,5.5,2.9))]:
     box('Library cutaway wall',loc,size,stone)
 for x in [-2.7,0,2.7]:pillar(x,2.5)
@@ -460,7 +485,7 @@ for index,(name,start,kinds) in enumerate(districts):
     box('Foundation',(0,0,-.12),(6,5.5,.24),stone)
     for x in range(12):
         for y in range(11):
-            box('Paving',(-2.75+x*.5,-2.5+y*.5,.02),(.485,.485,.04),[stone,cream,wood][(index+(x+y)%2)%3],.008)
+            box('Paving',(-2.75+x*.5,-2.5+y*.5,.02),(.485,.485,.04),[courtyard_floor,hall_floor,wood_floor][(index+(x+y)%2)%3],.008)
     if name not in outdoors:
         for loc,size in [((0,2.68,1.45),(6,.24,2.9)),((-2.88,0,1.45),(.24,5.5,2.9))]:box('Rear wall',loc,size,stone)
         for x in [-2.7,0,2.7]:pillar(x,2.5)

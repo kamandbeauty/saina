@@ -103,7 +103,7 @@ var right_menu: Control
 const Estate = preload("res://saina-estate.gd")
 const MAP_ART := Rect2(-230, 0, 3900, 2200)
 var map_world: Control
-var map_zoom := 1.0
+var map_zoom := 0.0
 var map_pan := Vector2.ZERO
 var map_touches: Dictionary = {}
 var map_mouse_down := false
@@ -566,7 +566,7 @@ func go_home(placed_item: int = -1) -> void:
 	for zone in ROOMS.size():
 		if not room_unlocked(zone) or (zone != 0 and not progress.visited.has(zone)):
 			architecture.locked_rooms.append(zone)
-	map_world.add_child(architecture)
+	place(architecture, map_world, Rect2(Vector2.ZERO, MAP_ART.size))
 	map_tags.clear()
 	map_tools.clear()
 	map_touches.clear()

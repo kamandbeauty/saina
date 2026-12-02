@@ -1,0 +1,56 @@
+{
+  "courtyard_stone.jpg": {
+    "asset": "cobblestone_floor_06",
+    "source": "https://polyhaven.com/a/cobblestone_floor_06",
+    "license": "CC0",
+    "sha256": "97080c00fe50f6263f186f7c2701255aef165c611f31dfb6572c12587ae5cecf"
+  },
+  "courtyard_stone_roughness.jpg": {
+    "asset": "cobblestone_floor_06",
+    "source": "https://polyhaven.com/a/cobblestone_floor_06",
+    "license": "CC0",
+    "sha256": "ba84eb3ea0497dc400dc8948c85b83419e0ea47dc65ed0ae00c41a4737dc63dc"
+  },
+  "courtyard_stone_normal.jpg": {
+    "asset": "cobblestone_floor_06",
+    "source": "https://polyhaven.com/a/cobblestone_floor_06",
+    "license": "CC0",
+    "sha256": "8bc8fe6d036c9907b6620ff87436d62740a77467b6ec0eeddabbea2d6db085c0"
+  },
+  "hall_marble.jpg": {
+    "asset": "marble_01",
+    "source": "https://polyhaven.com/a/marble_01",
+    "license": "CC0",
+    "sha256": "d403786171716f86718bdd67eba923d4fb6125c0636bacef0e6a21dd5d623a48"
+  },
+  "hall_marble_roughness.jpg": {
+    "asset": "marble_01",
+    "source": "https://polyhaven.com/a/marble_01",
+    "license": "CC0",
+    "sha256": "1b970e033856c93ee7390d947da5340e101b489fc8c1463354ea9e6655ce039a"
+  },
+  "hall_marble_normal.jpg": {
+    "asset": "marble_01",
+    "source": "https://polyhaven.com/a/marble_01",
+    "license": "CC0",
+    "sha256": "d5e17ccb2913adbf28fcb781fddf0aa711259ddea6c1c918442f9a3589aa4660"
+  },
+  "hall_wood.jpg": {
+    "asset": "wood_floor_deck",
+    "source": "https://polyhaven.com/a/wood_floor_deck",
+    "license": "CC0",
+    "sha256": "1b55c67104cf6398ab976ee7fe4f0d0831c8c9808c13ab286dfc1cf0e4fcf2d0"
+  },
+  "hall_wood_roughness.jpg": {
+    "asset": "wood_floor_deck",
+    "source": "https://polyhaven.com/a/wood_floor_deck",
+    "license": "CC0",
+    "sha256": "c82ee0705926f7d0a235bb5d6a5879a666040a4d1438980f4ed5387935cba786"
+  },
+  "hall_wood_normal.jpg": {
+    "asset": "wood_floor_deck",
+    "source": "https://polyhaven.com/a/wood_floor_deck",
+    "license": "CC0",
+    "sha256": "6d452c7511ca6797e9bb6809a1ae054d7448725b966d7d2f85ff139648ddd7ec"
+  }
+}

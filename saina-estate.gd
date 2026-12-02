@@ -92,7 +92,10 @@ func material_floor(p: Vector2, s: Vector2, key: String) -> void:
 	if tex == null:
 		return
 	var corners := PackedVector2Array([project(p),project(p+Vector2(s.x,0)),project(p+s),project(p+Vector2(0,s.y))])
-	draw_polygon(corners,PackedColorArray([Color.WHITE]),PackedVector2Array([Vector2.ZERO,Vector2(1,0),Vector2.ONE,Vector2(0,1)]),tex)
+	var uv_origin := Vector2(fposmod(p.x * .0073, .56), fposmod(p.y * .0091, .56))
+	var uv_size := Vector2(minf(s.x * .012, .42), minf(s.y * .012, .42))
+	var uv := PackedVector2Array([uv_origin, uv_origin + Vector2(uv_size.x, 0), uv_origin + uv_size, uv_origin + Vector2(0, uv_size.y)])
+	draw_polygon(corners, PackedColorArray([Color("#fff5e8")]), uv, tex)
 func courtyard_finish(p: Vector2) -> void:
 	var stone := Color("#b89b78")
 	var grout := Color("#8f785f")
@@ -138,6 +141,13 @@ func room_finish(room: int, p: Vector2) -> void:
 		courtyard_finish(p)
 	elif room == 1:
 		hall_finish(p)
+	elif room == 2:
+		for y in range(12, 208, 12):
+			for x in range(12, 224, 52):
+				var plank := p + Vector2(x, y)
+				var size := Vector2(minf(50.5, 226.0 - x), 11.0)
+				floor_rect(plank, size, Color("#946442"))
+				material_floor(plank, size, "hall_wood")
 	elif room in [20,21]:
 		for x in range(20,220,40):
 			floor_rect(p+Vector2(x,106),Vector2(20,3),Color("#e9d8b4"))
