@@ -2088,17 +2088,6 @@ func pan_map(relative: Vector2) -> void:
 	map_pan = bound_map_pan(map_pan + relative, map_zoom)
 	apply_map_view()
 
-func two_finger_gesture(delta: Vector2) -> void:
-	# Pinch zoom + twist orbit for the 3D stage, driven by touch or mouse drag.
-	if travelling or is_instance_valid(overlay):
-		return
-	if is_instance_valid(estate3d):
-		if absf(delta.x) > 0.5:
-			estate3d.orbit(delta.x * .006, 0.0)
-		if absf(delta.y) > 0.5:
-			estate3d.orbit(0.0, delta.y * .002)
-		refresh_room_tags()
-
 func handle_map_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed and map_gesture_area(event.position):
@@ -2120,7 +2109,6 @@ func handle_map_input(event: InputEvent) -> void:
 				if distance > 1.0:
 					if is_instance_valid(estate3d):
 						map_zoom = clampf(map_zoom * point.distance_to(other) / distance, minimum_map_zoom(), 3.4)
-						two_finger_gesture(point - previous)
 						apply_map_view()
 					else:
 						zoom_map_at(map_zoom * point.distance_to(other) / distance, (previous + other) * .5, (point + other) * .5)
