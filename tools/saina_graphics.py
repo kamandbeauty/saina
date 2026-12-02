@@ -6,10 +6,18 @@ sandbox: it builds triangle soup with Python and writes GLB through
 """
 from __future__ import annotations
 
+import json
 import math
+from pathlib import Path
 
 from gltf_writer import Mat4, Primitive, Scene, normalize, write_glb
 from persian_architecture import floor_inlay, interior
+
+
+PASSAGES = json.loads((Path(__file__).resolve().parents[1] / "assets/3d/estate-passages.json").read_text())
+ROOM_SIZE = PASSAGES["room_size"]
+ENTRY_WIDTH = PASSAGES["entry_width"]
+ENTRY_DEPTH = PASSAGES["entry_depth"]
 
 
 # ------------------------------------------------------------------ palette
@@ -44,6 +52,8 @@ PALETTE = {
     "sand": "#dcc49b",
     "sand_dark": "#bda077",
     "stone_dark": "#8d7d6b",
+    "passage": "#75604b",
+    "passage_edge": "#4c675c",
     "cloth": "#e6dccb",
     "night": "#16222a",
     "glass": "#8fc6d6",
@@ -301,7 +311,7 @@ def build_district(kit: Kit, index: int, spec: dict):
     wall_key = spec["wall"]
     floor_key = spec["floor"]
     accent = spec["accent"]
-    size = 4.0
+    size = ROOM_SIZE
     half = size / 2
     outdoor = spec["outdoor"]
 
@@ -340,6 +350,16 @@ def build_district(kit: Kit, index: int, spec: dict):
                                  (-1.02, 0, 0.16, 1.8), (1.02, 0, 0.16, 1.8)]:
             P("tile_cream", "tile_cream").box((dx, 0.06, dz), (sx, 0.12, sz), c("tile_cream"))
 
+    # The public lane meets a flush, open threshold on the cutaway side.
+    paver = c("stone")
+    P("floor_tiles", "floor_tiles").plane((0, .022, half - ENTRY_DEPTH / 2), (ENTRY_WIDTH, ENTRY_DEPTH + .02), paver)
+    for sign in (-1, 1):
+        x = sign * (ENTRY_WIDTH / 2 + .075)
+        for y, h, w, material in ((.10, .20, .17, "stone_dark"),
+                                  (.30, .24, .12, "tile_teal"),
+                                  (.46, .08, .21, "tile_cream")):
+            P(material, material).box((x, y, half - .04), (w, h, .19), c(material))
+
     if outdoor:
         # low parapet on the back edges only: gives depth without hiding the floor
         P(wall_key or "stone", "stone").box((0, 0.22, -half + .1), (size, .44, .2), c("stone"))
@@ -350,7 +370,8 @@ def build_district(kit: Kit, index: int, spec: dict):
                 P("leaf_dark", "leaf_dark").cylinder((tx, 0.15, tz), .16 * scale, 1.5 * scale, c("leaf_dark"), segments=8, top_radius=.02)
                 P("leaf", "leaf").sphere((tx, 0.5 * scale, tz), .3 * scale, c("leaf"), rings=6, segments=8)
         if spec.get("garden"):
-            P("leaf", "leaf").box((0, 0.1, 1.4), (3.4, .12, .3), c("leaf"))
+            for sign in (-1, 1):
+                P("leaf", "leaf").box((sign * 1.15, 0.1, 1.4), (1.10, .12, .3), c("leaf"))
         return
 
     # walls: back and left, cut-away front/right (classic isometric doll-room)
@@ -361,7 +382,10 @@ def build_district(kit: Kit, index: int, spec: dict):
     interior(kit, c, wall_key, hero)
     # Cut-away front edges: a stone fascia reads as the section through the floor,
     # so rooms look like an open doll-house instead of an empty basement.
-    P("stone", "stone").box((0, -0.02, half - .07), (size, 0.22, .14), c("stone"), top_color=c("tile_cream"))
+    fascia_length = (size - ENTRY_WIDTH) / 2
+    for sign in (-1, 1):
+        x = sign * (ENTRY_WIDTH + fascia_length) / 2
+        P("stone", "stone").box((x, -0.02, half - .07), (fascia_length, 0.22, .14), c("stone"), top_color=c("tile_cream"))
     P("stone", "stone").box((half - .07, -0.02, 0), (.14, 0.22, size), c("stone"), top_color=c("tile_cream"))
 
     if not hero:
@@ -801,42 +825,54 @@ def build_ground(out_path):
     c = lambda key: hex_rgb(PALETTE[key])
     kit = Kit(scene)
     P = kit.prim
-    # footprint: 5 columns x 6 rows of 4.6 unit cells
-    width, depth = 5 * 4.6 + 2.0, 6 * 4.6 + 2.0
+    columns, rows, cell = (PASSAGES[key] for key in ("columns", "rows", "cell_size"))
+    width, depth = columns * cell + 2.0, rows * cell + 2.0
     half_w, half_d = width / 2, depth / 2
-    # Warm sand courtyard plate under the whole estate: the cream plaster of the
-    # wings reads as one building only when the ground is not competing green.
-    # The plate is sand, not cream: a full cream plane blows out under the sun and
-    # turns the estate into a white slab.
     P("sand", "sand").box((0, -0.16, 0), (width, 0.2, depth), c("sand_dark"), top_color=c("sand"))
-    # faint lattice of paved seams so the courtyard is not one flat colour
-    for i in range(-6, 7):
-        P("stone", "stone").plane((i * 2.3, 0.004, 0), (0.1, depth - 1.6), c("stone"))
-    for j in range(-7, 8):
-        P("stone", "stone").plane((0, 0.004, j * 2.3), (width - 1.6, 0.1), c("stone"))
-    # Paving seams. Districts are 4.0 wide on a 4.6 pitch, so there is only a
-    # 0.6 strip between them: seams have to be drawn *between* the cells
-    # (x = ±2.3, ±6.9 | z = 0, ±4.6, ±9.2), never on the cell centres, or the
-    # paving cuts across the room floors.
-    seam_x = [-6.9, -2.3, 2.3, 6.9]
-    seam_z = [-9.2, -4.6, 0.0, 4.6, 9.2]
-    for x in seam_x:
-        P("stone_dark", "stone_dark").plane((x, 0.004, 0), (0.56, depth - 3.0), c("stone_dark"))
-    for z in seam_z:
-        P("stone_dark", "stone_dark").plane((0, 0.004, z), (width - 3.0, 0.56), c("stone_dark"))
-    # planted borders around the perimeter, inside the wall
-    inset = 0.9
+    # All six frontages and the four cross-passages are real stone ribbons.
+    # Their dimensions come from the same specification as the walking graph.
+    seam_w = PASSAGES["paving_width"]
+    front_z = [(row - (rows - 2) / 2) * cell for row in range(rows)]
+    side_x = [(col - (columns - 2) / 2) * cell for col in range(columns - 1)]
+    left, right = -(columns - 1) * cell / 2, (columns - 1) * cell / 2
+
+    def ribbon(cx, cz, length, horizontal):
+        dims = (length, seam_w) if horizontal else (seam_w, length)
+        P("stone_dark", "stone_dark").box((cx, -.04, cz), (dims[0], .10, dims[1]), c("passage_edge"), top_color=c("passage_edge"))
+        n = round(length / .40)
+        stride = length / n
+        for i in range(n):
+            offset = -length / 2 + (i + .5) * stride
+            x, z = (cx + offset, cz) if horizontal else (cx, cz + offset)
+            tint = tuple(v * (.88 + .029 * ((i * 7) % 6)) for v in c("passage"))
+            tile = (stride - .018, seam_w - .075) if horizontal else (seam_w - .075, stride - .018)
+            P("stone", "stone").plane((x, .014 if horizontal else .013, z), tile, tint)
+
+    for z in front_z:
+        ribbon(0, z, right - left + seam_w, True)
+    for x in side_x:
+        ribbon(x, (front_z[0] + front_z[-1]) / 2, front_z[-1] - front_z[0], False)
+    # Short thresholds bridge the original building slabs and the public path.
+    throat = cell / 2 - ROOM_SIZE / 2
+    for col, row in PASSAGES["occupied_cells"]:
+        x, z = left + col * cell, front_z[row]
+        P("stone", "stone").box((x, -.04, z - throat), (ENTRY_WIDTH, .10, throat * 2), c("passage_edge"))
+        P("floor_tiles", "floor_tiles").plane((x, .017, z - throat), (ENTRY_WIDTH - .06, throat * 2), c("passage"))
+
+    # Set the southern planting behind the last public passage.
+    hedge_z = [-half_d + .9, half_d - .36]
+    for z in hedge_z:
+        P("leaf", "leaf").box((0, .01, z), (width - 2.2, .06, .40), c("leaf"))
     for sign in (-1, 1):
-        P("leaf", "leaf").box((0, 0.01, sign * (half_d - inset)), (width - 2.2, 0.06, 0.7), c("leaf"))
-        P("leaf", "leaf").box((sign * (half_w - inset), 0.01, 0), (0.7, 0.06, depth - 2.2), c("leaf"))
+        P("leaf", "leaf").box((sign * (half_w - .9), .01, 0), (.7, .06, depth - 2.2), c("leaf"))
     for i in range(14):
         x = -width / 2 + 2.0 + i * (width - 4.0) / 13.0
-        for sign in (-1, 1):
-            P("leaf_dark", "leaf_dark").sphere((x, 0.28, sign * (half_d - inset)), 0.32, c("leaf_dark"), rings=5, segments=8)
+        for z in hedge_z:
+            P("leaf_dark", "leaf_dark").sphere((x, .28, z), .25, c("leaf_dark"), rings=5, segments=8)
     for i in range(16):
         z = -depth / 2 + 2.0 + i * (depth - 4.0) / 15.0
         for sign in (-1, 1):
-            P("leaf_dark", "leaf_dark").sphere((sign * (half_w - inset), 0.28, z), 0.32, c("leaf_dark"), rings=5, segments=8)
+            P("leaf_dark", "leaf_dark").sphere((sign * (half_w - .9), .28, z), .32, c("leaf_dark"), rings=5, segments=8)
     # Eight-sided howz in the only free central cell of the grid: districts are
     # dense, so the water basin has to own a whole 4.6 cell instead of the origin.
     howz = (0.0, -6.9)
@@ -849,9 +885,22 @@ def build_ground(out_path):
     for k in range(8):
         angle = math.tau * k / 8.0
         P("glow", "glow").sphere((howz[0] + math.cos(angle) * 1.6, 0.3, howz[1] + math.sin(angle) * 1.6), 0.08, c("glow"), rings=4, segments=6)
-    # rill running along the z = 0 seam, the axis the whole plan is read against
-    P("tile_teal", "tile_teal").box((0, 0.008, 0), (0.5, 0.1, width - 4.0), c("tile_teal"))
-    P("water", "water").box((0, 0.01, 0), (0.3, 0.1, width - 4.4), c("water"))
+    # Low planting in the unused cells gives the connecting lanes definition.
+    occupied = {tuple(cell_pos) for cell_pos in PASSAGES["occupied_cells"]}
+    for row in range(rows):
+        for col in range(columns):
+            if (col, row) in occupied or (col, row) in ((2, 1), (0, rows - 1)):
+                continue  # existing basin and the western rill
+            x, z = left + col * cell, front_z[row] - cell / 2
+            for sign in (-1, 1):
+                P("leaf", "leaf").box((x, .01, z + sign * 1.38), (3.1, .13, .22), c("leaf_dark"), top_color=c("leaf"))
+                P("leaf", "leaf").box((x + sign * 1.44, .01, z), (.23, .13, 2.7), c("leaf_dark"), top_color=c("leaf"))
+            P("leaf_dark", "leaf_dark").plane((x, .012, z), (2.68, 2.49), (.24, .27, .12))
+            for i, j in ((-.93, -.80), (.93, -.80), (-.93, .80), (.93, .80)):
+                P("leaf", "leaf").sphere((x+i, .26, z+j), .27, c("leaf"), segments=8, rings=5)
+    # A rill in the unbuilt southwest parcel, clear of the walking lanes.
+    P("tile_teal", "tile_teal").box((left, .008, front_z[-1] - cell/2), (.65, .1, 3.1), c("tile_teal"))
+    P("water", "water").box((left, .01, front_z[-1] - cell/2), (.45, .1, 2.9), c("water"))
     # perimeter wall: sunlit mud plaster, not the dark brick that read as chocolate.
     # A gold string course under the crenellations ties the wall to the UI palette.
     for sign in (-1, 1):

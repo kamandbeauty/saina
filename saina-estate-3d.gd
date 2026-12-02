@@ -18,18 +18,20 @@ const DISTRICTS := preload("res://assets/3d/estate-districts.glb")
 const PROPS := preload("res://assets/3d/estate-props.glb")
 const PhotoFurniture := preload("res://saina-photo-furniture.gd")
 const ZonePlates := preload("res://saina-zone-plates.gd")
+const Passages := preload("res://saina-estate-passages.gd")
 const PROP_INFO := preload("res://assets/3d/estate-props.json")
 const AVATAR_MODEL := preload("res://assets/saina-3d.glb")
 
-const CELL := 4.6            # world distance between district origins
-const ROOM_SIZE := 4.0       # district floor is 4x4
+const CELL := Passages.CELL            # world distance between district origins
+const ROOM_SIZE := Passages.ROOM_SIZE       # district floor is 4x4
 const WALL_HEIGHT := 2.4
 const ORTHO_SIZE := 33.0     # fallback vertical span before the estate is measured
 const FRAME_MARGIN := 1.06   # breathing room around the whole estate
 const ESTATE_HALF := Vector2(5 * 4.6 * .5 + 1.0, 6 * 4.6 * .5 + 1.0)
 const ESTATE_TOP := 5.2      # highest finial on a domed district
 const FOCUS_HEIGHT := 0.72
-const WALK_SPEED := 2.6
+const WALK_SPEED := 3.15
+const WALK_MAX_SPEED := 5.2
 
 # Same layout as saina-estate.gd CELLS (Vector2i list, 23 districts).
 const CELLS := [Vector2i(2,4),Vector2i(2,2),Vector2i(1,1),Vector2i(3,1),Vector2i(0,1),Vector2i(4,3),Vector2i(3,2),Vector2i(1,2),Vector2i(0,0),Vector2i(4,4),Vector2i(1,0),Vector2i(3,0),Vector2i(4,0),Vector2i(0,3),Vector2i(4,1),Vector2i(0,2),Vector2i(0,4),Vector2i(1,3),Vector2i(2,0),Vector2i(3,4),Vector2i(2,5),Vector2i(4,5),Vector2i(2,3)]
@@ -63,6 +65,7 @@ var walking := false
 var route_points: Array[Vector3] = []
 var route_index := 0
 var route_done: Callable
+var passages := Passages.new()
 # 30 degrees of yaw keeps both wings readable; a 45 degree elevation lets the eye
 # look into the rooms instead of bouncing off the 2.4 m back walls, and it needs
 # less vertical room on a 900x500 window than a steeper view.
@@ -99,7 +102,6 @@ func _ready() -> void:
 	surface.transparent_bg = true
 	surface.own_world_3d = true
 	surface.msaa_3d = Viewport.MSAA_2X
-	surface.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	# Render on demand: the estate is static most of the time, and a 1280x760 MSAA
 	# viewport at 60 fps is exactly the kind of cost that drains a phone battery.
 	surface.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -123,6 +125,15 @@ func _ready() -> void:
 
 	ground = GROUND.instantiate()
 	stage.add_child(ground)
+	# An untextured imported base can ignore its baked vertex palette, which
+	# otherwise leaves all gaps between masonry pure white.
+	for mesh in _all_meshes(ground):
+		for i in mesh.mesh.get_surface_count():
+			var base := mesh.mesh.surface_get_material(i) as StandardMaterial3D
+			if base != null and base.resource_name == "sand" and not base.vertex_color_use_as_albedo:
+				var shaded := base.duplicate() as StandardMaterial3D
+				shaded.albedo_color = Color("#a77b51")
+				mesh.set_surface_override_material(i, shaded)
 	districts = DISTRICTS.instantiate()
 	stage.add_child(districts)
 	prop_layer = Node3D.new()
@@ -286,7 +297,7 @@ func _build_environment() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color = Color("#ffe6bd")
-	env.ambient_light_energy = .78
+	env.ambient_light_energy = .52
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	# SSAO is desktop-only and unsupported on Compatibility; keep it off and let
 	# the directional shadow do the grounding work.
@@ -300,15 +311,15 @@ func _build_environment() -> void:
 	env.fog_density = .006
 	env.fog_sky_affect = .25
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.08
-	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.02
+	env.adjustment_contrast = 1.09
 	world.environment = env
 	estate_environment = env
 	stage.add_child(world)
 
 	sun = DirectionalLight3D.new()
 	sun.light_color = Color("#ffe1b0")
-	sun.light_energy = 1.42
+	sun.light_energy = .78
 	sun.rotation_degrees = Vector3(-52, -38, 0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 60.0
@@ -316,12 +327,12 @@ func _build_environment() -> void:
 	stage.add_child(sun)
 	fill = DirectionalLight3D.new()
 	fill.light_color = Color("#bcd8ff")
-	fill.light_energy = .55
+	fill.light_energy = .26
 	fill.rotation_degrees = Vector3(-18, 132, 0)
 	stage.add_child(fill)
 	rim = DirectionalLight3D.new()
 	rim.light_color = Color("#ffc98a")
-	rim.light_energy = .75
+	rim.light_energy = .21
 	rim.rotation_degrees = Vector3(-30, 155, 0)
 	stage.add_child(rim)
 
@@ -354,31 +365,27 @@ func _build_avatar() -> void:
 
 func place_home_avatar(room: int) -> void:
 	if is_instance_valid(avatar) and room >= 0 and room < CELLS.size() and not walking:
-		avatar.position = district_origin(room) + Vector3(0, AVATAR_FOOT, 1.0)
+		avatar.position = Passages.room_stop(CELLS[room]) + Vector3.UP * AVATAR_FOOT
 		refresh_render()
 
 # ------------------------------------------------------------------ districts
 func _place_districts() -> void:
 	room_nodes.clear()
+	var by_prefix: Dictionary = {}
+	for node: Node3D in districts.get_children():
+		# The importer keeps the authoring name (e.g. district_01_hall),
+		# rather than naming the node after the mesh resource (district_01).
+		by_prefix[String(node.name).left(11)] = node
 	for index in CELLS.size():
-		var source: Node3D = districts.get_node_or_null("district_%02d" % index)
-		if source == null:
-			room_nodes.append(null)
-			continue
-		# The GLB holds one node per district; clone so each can be lit separately.
-		var holder := Node3D.new()
-		holder.name = "Room%02d" % index
-		var copy := source.duplicate()
-		holder.add_child(copy)
-		holder.position = district_origin(index)
-		stage.add_child(holder)
-		room_nodes.append(holder)
-	districts.visible = false
+		var room: Node3D = by_prefix.get("district_%02d" % index)
+		if room != null:
+			room.position = district_origin(index)
+		else:
+			push_error("Estate district %02d is missing its imported geometry" % index)
+		room_nodes.append(room)
 
 func district_origin(index: int) -> Vector3:
-	var cell: Vector2i = CELLS[index]
-	# Generator grid: x = col * CELL, z = (row - .5) * CELL, centred on the estate.
-	return Vector3((cell.x - 2) * CELL, 0.0, (cell.y - 2.5) * CELL)
+	return Passages.room_origin(CELLS[index])
 
 func district_center(index: int) -> Vector3:
 	return district_origin(index) + Vector3(0, FOCUS_HEIGHT, 0)
@@ -509,13 +516,13 @@ func _build_lanterns() -> void:
 			continue
 		var lamp := OmniLight3D.new()
 		lamp.light_color = Color("#ffc479")
-		lamp.light_energy = 1.5
+		lamp.light_energy = .37
 		lamp.omni_range = 3.6
 		lamp.position = district_origin(index) + Vector3(0, 1.85, 0)
 		lanterns.add_child(lamp)
 	var pool := OmniLight3D.new()
 	pool.light_color = Color("#8fd6e8")
-	pool.light_energy = 1.1
+	pool.light_energy = .35
 	pool.omni_range = 5.0
 	pool.position = Vector3(0, 1.0, 0)
 	lanterns.add_child(pool)
@@ -530,8 +537,7 @@ func set_room_light(amount: float, room: int) -> void:
 	var holder := room_nodes[room]
 	if holder == null:
 		return
-	for child in holder.get_children():
-		_set_darkness(child, amount)
+	_set_darkness(holder, amount)
 
 func _set_darkness(node: Node, amount: float) -> void:
 	# Every surface needs its own override material because the imported GLB
@@ -615,9 +621,9 @@ func _apply_zone_visibility() -> void:
 	estate_environment.glow_enabled = not active
 	estate_environment.adjustment_enabled = not active
 	estate_environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR if active else Environment.TONE_MAPPER_FILMIC
-	estate_environment.ambient_light_energy = .44 if active else .78
-	sun.light_energy = .77 if active else 1.42
-	fill.light_energy = .36 if active else .55
+	estate_environment.ambient_light_energy = .44 if active else .52
+	sun.light_energy = .77 if active else .78
+	fill.light_energy = .36 if active else .26
 	lanterns.visible = not active
 	if is_instance_valid(avatar):
 		avatar.scale = Vector3.ONE * (ZonePlates.HERO_ACTOR_SCALE if active else 1.0)
@@ -797,41 +803,43 @@ func set_selection(room: int) -> void:
 
 # ------------------------------------------------------------------ walking
 func walk(origin: int, destination: int, done: Callable = Callable()) -> void:
-	if not world_ready:
+	if walking:
+		return
+	if not world_ready or origin < 0 or destination < 0 or origin >= CELLS.size() or destination >= CELLS.size():
+		if done.is_valid():
+			done.call()
 		return
 	route_points = build_route(origin, destination)
 	route_index = 0
 	route_done = done
 	walking = route_points.size() > 1
 	if not walking:
-		if route_done.is_valid():
-			route_done.call()
+		_finish_walk()
 		return
-	avatar.position = route_points[0] + Vector3(0, AVATAR_FOOT, 0)
+	# Keep Saina's exact prior position. Only a genuine gap from the entry
+	# marker is inserted; the first frame must never put her outside the room.
+	if avatar.position.distance_to(route_points[0] + Vector3.UP * AVATAR_FOOT) < .01:
+		route_index = 1
+	var total := 0.0
+	for i in range(1, route_points.size()):
+		total += route_points[i - 1].distance_to(route_points[i])
+	walk_speed = clampf(total / 6.5, WALK_SPEED, WALK_MAX_SPEED)
+	surface.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
-const AVATAR_FOOT := 0.02
+const AVATAR_FOOT := .027
 
 func build_route(origin: int, destination: int) -> Array[Vector3]:
-	var out: Array[Vector3] = []
-	var start := district_origin(origin)
-	var target := district_origin(destination)
-	if origin == destination:
-		return [target + Vector3(0, 0, 1.1)]
-	# Leave the room through the open front edge, then walk the paved lanes.
-	var lane := CELL * .5
-	out.append(start + Vector3(0, 0, ROOM_SIZE * .5 + .3))
-	out.append(start + Vector3(0, 0, ROOM_SIZE * .5 + lane))
-	out.append(Vector3(start.x, 0, start.z + ROOM_SIZE * .5 + lane))
-	out.append(Vector3(target.x, 0, start.z + ROOM_SIZE * .5 + lane))
-	out.append(target + Vector3(0, 0, ROOM_SIZE * .5 + lane))
-	out.append(target + Vector3(0, 0, ROOM_SIZE * .5 + .3))
-	out.append(target + Vector3(0, 0, 1.0))
-	# Collapse duplicates so the tween does not stand still.
-	var clean: Array[Vector3] = []
-	for point in out:
-		if clean.is_empty() or clean[clean.size() - 1].distance_to(point) > .05:
-			clean.append(point)
-	return clean
+	if origin < 0 or destination < 0 or origin >= CELLS.size() or destination >= CELLS.size():
+		return []
+	return passages.route(CELLS[origin], CELLS[destination])
+
+func _finish_walk() -> void:
+	walking = false
+	refresh_render()
+	var finished := route_done
+	route_done = Callable()
+	if finished.is_valid():
+		finished.call()
 
 func is_walking() -> bool:
 	return walking
@@ -849,23 +857,27 @@ func _process(delta: float) -> void:
 	# Walking is the one time the estate animates, so keep the on-demand viewport
 	# awake for the whole route instead of ticking it manually per step.
 	surface.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	if route_index >= route_points.size():
-		walking = false
-		_wake_time = 0.0
-		refresh_render()
-		if route_done.is_valid():
-			route_done.call()
-			route_done = Callable()
-		return
-	var target := route_points[route_index] + Vector3(0, AVATAR_FOOT, 0)
-	var flat_target := Vector3(target.x, avatar.position.y, target.z)
-	if avatar.position.distance_to(flat_target) < .06:
-		route_index += 1
-		return
-	var direction := (flat_target - avatar.position).normalized()
-	avatar.position += direction * WALK_SPEED * delta
-	if direction.length_squared() > .001:
-		avatar.rotation.y = atan2(direction.x, direction.z)
-	# Keep the camera loosely with Saina while she crosses the estate.
-	if overview_zoom > 1.25:
-		follow(avatar.position)
+	var remaining := walk_speed * delta
+	while remaining > .0001 and route_index < route_points.size():
+		var target := route_points[route_index] + Vector3.UP * AVATAR_FOOT
+		var step := target - avatar.position
+		var length := step.length()
+		if length > .001:
+			avatar.rotation.y = atan2(step.x, step.z)
+		if length <= remaining:
+			avatar.position = target
+			route_index += 1
+			remaining -= length
+		else:
+			avatar.position = avatar.position.move_toward(target, remaining)
+			remaining = 0.0
+	# One fixed camera orientation, centred on Saina. Hold that framing on
+	# arrival; manual scrolling/zoom is available again when she stops.
+	frame_bias = 0.0
+	overview_zoom = lerpf(overview_zoom, 2.35, 1.0 - exp(-delta * 7.0))
+	var point := avatar.position
+	var aim := Vector3(point.x, FOCUS_HEIGHT, point.z)
+	focus = focus.lerp(aim, 1.0 - exp(-delta * 12.0))
+	apply_camera()
+	if route_index == route_points.size():
+		_finish_walk()

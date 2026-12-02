@@ -132,7 +132,7 @@ func _ready() -> void:
 		add_child(audio)
 		audio.settings(progress.options)
 	go_home()
-	if not test_mode and checkpoint.is_empty() and int(progress.level) == 0 and not progress.visited.has(0):
+	if not test_mode and checkpoint.is_empty() and not progress.visited.has(current_room()):
 		call_deferred("begin_intro")
 
 func load_progress() -> void:
@@ -306,6 +306,23 @@ func button(parent: Control, rect: Rect2, text: String, action: Callable, accent
 	node.text_direction = Control.TEXT_DIRECTION_AUTO
 	node.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	node.add_theme_font_size_override("font_size", 16)
+	style_button(node, accent)
+	var focus := box(Color.TRANSPARENT, Color("#ffe4a0"), 10)
+	focus.set_border_width_all(2)
+	focus.set_expand_margin_all(1)
+	node.add_theme_stylebox_override("focus", focus)
+	node.add_theme_stylebox_override("disabled", box(Color("#e8d6bd"), Color("#b49a89"), 12))
+	node.add_theme_color_override("font_disabled_color", Color("#5d4a49"))
+	if action.is_valid():
+		node.pressed.connect(action)
+	place(node, parent, rect)
+	return node
+
+func style_button(node: Button, accent: bool) -> void:
+	for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		node.remove_theme_color_override(key)
+	node.remove_theme_color_override("font_outline_color")
+	node.remove_theme_constant_override("outline_size")
 	if accent:
 		node.add_theme_stylebox_override("normal", menu_face(Color("#edcb8d")))
 		node.add_theme_stylebox_override("hover", menu_face(Color("#ffe3a9")))
@@ -318,16 +335,6 @@ func button(parent: Control, rect: Rect2, text: String, action: Callable, accent
 		node.add_theme_stylebox_override("pressed", menu_face(Color("#153b34")))
 		node.add_theme_color_override("font_outline_color", Color("#17404a"))
 		node.add_theme_constant_override("outline_size", 2)
-	var focus := box(Color.TRANSPARENT, Color("#ffe4a0"), 10)
-	focus.set_border_width_all(2)
-	focus.set_expand_margin_all(1)
-	node.add_theme_stylebox_override("focus", focus)
-	node.add_theme_stylebox_override("disabled", box(Color("#e8d6bd"), Color("#b49a89"), 12))
-	node.add_theme_color_override("font_disabled_color", Color("#5d4a49"))
-	if action.is_valid():
-		node.pressed.connect(action)
-	place(node, parent, rect)
-	return node
 
 func menu_icon(node: Button, name: String) -> void:
 	node.icon = texture_asset("ui-" + name + ".png")
@@ -586,13 +593,15 @@ func go_home(placed_item: int = -1) -> void:
 			if node != null:
 				prop_nodes[index] = node
 				node.set_meta("room", zone)
-	# Room hotspots float over the 3D stage and keep the old button behaviour.
+	# Compact locked markers leave the architecture visible. Every room is
+	# still selectable here or by its full name in «بخش‌ها».
 	for zone in ROOMS.size():
-		var screen_point := estate_screen_point(zone)
-		var tag := button(mansion_scene, Rect2(screen_point - Vector2(55,16), Vector2(110,32)), ROOMS[zone]+("" if room_unlocked(zone) else " ◇"), func(): pick_room(zone), zone==room)
-		tag.add_theme_font_size_override("font_size",12)
+		var tag := button(mansion_scene, Rect2(0, 0, 102, 27), "", func(): pick_room(zone))
+		tag.add_theme_font_size_override("font_size", 11)
+		tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		tag.z_index = 2
 		map_tags.append(tag)
+	refresh_room_tag_styles(room)
 	estate3d.restore_overview()
 	if prefer_zone_art and room_unlocked(room) and estate3d.show_zone_plate(room, progress.fixed.has(room), cleared(room)):
 		if not was_same_zone:
@@ -725,13 +734,15 @@ func build_mansion_menus(room: int) -> void:
 	var zoom_y := 269.0 if has_zone_view else 220.0
 	left_menu = panel(mansion_scene, Rect2(0, 0, 132, zoom_y + 61), Color("#193b34e7"), Color("#bfa16c"), 14)
 	right_menu = panel(mansion_scene, Rect2(0, 0, 142, 325), Color("#193b34e7"), Color("#bfa16c"), 14)
+	left_menu.z_index = 3
+	right_menu.z_index = 3
 	button(left_menu, Rect2(10, 10, 112, 42), "بخش‌ها", room_directory)
 	button(left_menu, Rect2(10, 59, 112, 42), "جوایز", reward_menu)
 	button(left_menu, Rect2(10, 108, 112, 42), "تنظیمات", audio_menu)
 	button(left_menu, Rect2(10, 157, 112, 42), "راهنما", help)
 	if has_zone_view:
 		zone_view_button = button(left_menu, Rect2(10, 206, 112, 42), "نمای نزدیک", toggle_zone_art)
-		zone_view_button.tooltip_text = "بین نمای نزدیک این بخش و نقشهٔ عمارت جابه‌جا شوید"
+		zone_view_button.tooltip_text = "نمای نزدیک یا مسیرهای پیادهٔ عمارت"
 	var zoom_out := button(left_menu, Rect2(10, zoom_y, 34, 41), "−", func(): change_map_zoom(-.12))
 	zoom_out.tooltip_text = "دور کردن نما"
 	var zoom_in := button(left_menu, Rect2(49, zoom_y, 34, 41), "+", func(): change_map_zoom(.12))
@@ -777,9 +788,31 @@ func prop_3d_index(item: int) -> int:
 	# data.json can pin a library model; otherwise the item order is the mapping.
 	return int(content.projects[item].get("model", item))
 
-func _on_room_arrived(room: int, origin: int) -> void:
+func _on_room_arrived() -> void:
 	travelling = false
-	estate3d.set_room_light(0.0, room)
+
+func refresh_arrival(room: int) -> void:
+	# Swap only the HUD, not the level or camera. Exploration remains in the
+	# same physical map after a walk, even for rooms with close-up artwork.
+	for menu in [left_menu, right_menu]:
+		mansion_scene.remove_child(menu)
+		menu.queue_free()
+	map_tools.clear()
+	zone_view_button = null
+	build_mansion_menus(room)
+	estate3d.set_selection(room)
+	refresh_room_tag_styles(room)
+	layout_screen()
+
+func refresh_room_tag_styles(room: int) -> void:
+	for i in map_tags.size():
+		var tag: Button = map_tags[i]
+		var unlocked := room_unlocked(i)
+		tag.text = ROOMS[i] if unlocked else "◇"
+		tag.tooltip_text = ROOMS[i] + ("" if unlocked else " / قفل")
+		tag.custom_minimum_size.x = 102.0 if unlocked else 26.0
+		tag.size = Vector2(tag.custom_minimum_size.x, 25)
+		style_button(tag, i == room)
 
 func minimum_map_zoom() -> float:
 	return .55
@@ -796,7 +829,7 @@ func apply_map_view() -> void:
 		map_tools[1].disabled = travelling or map_zoom >= 3.4 - .001
 		map_tools[2].disabled = travelling
 	if is_instance_valid(zone_view_button):
-		zone_view_button.text = "نمای کامل" if estate3d.zone_plate_room >= 0 else "نمای نزدیک"
+		zone_view_button.text = "مسیرهای عمارت" if estate3d.zone_plate_room >= 0 else "نمای نزدیک"
 		zone_view_button.disabled = travelling
 	refresh_room_tags()
 
@@ -817,10 +850,11 @@ func refresh_room_tags() -> void:
 		if not is_instance_valid(tag):
 			continue
 		var point := estate_screen_point(room)
-		var on_screen := estate3d.zone_plate_room < 0 and bounds.has_point(point)
-		tag.visible = on_screen
-		if on_screen:
-			tag.position = point - Vector2(55, 16)
+		var at := point - Vector2(tag.size.x * .5, tag.size.y + 4)
+		var tag_rect := Rect2(at, tag.size)
+		var behind_menus := tag_rect.intersects(Rect2(left_menu.position, left_menu.size).grow(4)) or tag_rect.intersects(Rect2(right_menu.position, right_menu.size).grow(4))
+		tag.visible = not travelling and estate3d.zone_plate_room < 0 and bounds.encloses(tag_rect) and not behind_menus
+		tag.position = at
 
 
 func zoom_map_at(zoom: float, previous_anchor: Vector2, next_anchor: Vector2) -> void:
@@ -952,7 +986,7 @@ func arrive(node: Control) -> void:
 	tween.tween_property(node, "modulate:a", 1.0, .28)
 
 func pick_room(room: int) -> void:
-	if travelling:
+	if travelling or room < 0 or room >= ROOMS.size():
 		return
 	if room == current_room():
 		toggle_zone_art()
@@ -961,18 +995,29 @@ func pick_room(room: int) -> void:
 		show_dialog(ROOMS[room]+" قفل است","مرحلهٔ "+fa(ROOM_UNLOCK[room])+" و چیدمان بخش قبلی را تمام کن.","فهمیدم",close_dialog)
 		return
 	var origin := current_room()
-	if is_instance_valid(estate3d) and estate3d.zone_plate_room >= 0:
-		restore_overview() # Walk between rooms on the full 3D map.
-	if not rapid and is_instance_valid(estate3d):
+	if not is_instance_valid(estate3d):
+		return
+	if estate3d.zone_plate_room >= 0:
+		restore_overview() # The close-up art is optional, not the traversal map.
+	prefer_zone_art = false
+	map_touches.clear()
+	map_mouse_down = false
+	if not rapid:
 		travelling = true
-		estate3d.animate_for(60.0)   # route lengths vary; the walk tidies up after itself
-		estate3d.walk(origin, room, _on_room_arrived.bind(room, origin))
+		for menu in [left_menu, right_menu]:
+			for child in menu.get_children():
+				if child is Button:
+					child.disabled = true
+		apply_map_view()
+		estate3d.walk(origin, room, _on_room_arrived)
 		while travelling:
 			await get_tree().process_frame
+		map_zoom = estate3d.overview_zoom
+	else:
+		estate3d.place_home_avatar(room)
 	progress.room = room
-	prefer_zone_art = true
 	save_progress()
-	go_home()
+	refresh_arrival(room)
 	if not progress.visited.has(room):
 		if not rapid and is_instance_valid(estate3d):
 			travelling = true
@@ -1064,14 +1109,38 @@ func story_page(page: int) -> void:
 		return
 	if screen != "home":
 		go_home()
-	var chapter: Dictionary = content.chapters[current_room()]
-	var last: bool = page == chapter.lines.size() - 1
-	var speakers: Array = chapter.get("speakers", [])
-	var speaker: String = speakers[page] if page < speakers.size() else "ساینا"
-	show_scene_line(str(chapter.title), str(chapter.lines[page]), "بازگشت به عمارت" if last else "ادامهٔ داستان",
-		func(): close_dialog() if last else story_page(page+1), speaker)
+	var room := current_room()
+	var chapter: Dictionary = content.chapters[room]
+	var caption := "بازگشت به عمارت"
+	var after := Callable(self, "close_dialog")
+	if room == ROOMS.size() - 1 and next_item(room) < 0 and content.has("epilogue"):
+		caption = "خواندن پایان داستان"
+		after = epilogue_page.bind(0)
+	elif not progress.fixed.has(room) or not cleared(room) or next_item(room) >= 0:
+		caption = "ادامهٔ کار در " + ROOMS[room]
+		after = story_task
+	_show_chapter_page(chapter, page, story_page, caption, after)
 
-func show_scene_line(heading: String, body: String, action_text: String, action: Callable, speaker: String = "ساینا") -> void:
+func epilogue_page(page: int) -> void:
+	if travelling or not content.has("epilogue") or current_room() != ROOMS.size() - 1 or next_item(current_room()) >= 0:
+		return
+	_show_chapter_page(content.epilogue, page, epilogue_page, "بازگشت به عمارت", close_dialog)
+
+func _show_chapter_page(chapter: Dictionary, page: int, open_page: Callable, caption: String, after: Callable) -> void:
+	var lines: Array = chapter.get("lines", [])
+	if lines.is_empty():
+		return
+	page = clampi(page, 0, lines.size() - 1)
+	var last := page == lines.size() - 1
+	var speakers: Array = chapter.get("speakers", [])
+	var speaker: String = str(speakers[page]) if page < speakers.size() else "ساینا"
+	var previous := open_page.bind(page - 1) if page > 0 else Callable()
+	var fraction := fa(page + 1) + " از " + fa(lines.size())
+	show_scene_line(str(chapter.title), str(lines[page]), caption if last else "ادامهٔ داستان",
+		after if last else open_page.bind(page + 1), speaker, previous, fraction)
+
+func show_scene_line(heading: String, body: String, action_text: String, action: Callable, speaker: String = "ساینا",
+		previous: Callable = Callable(), page_number: String = "") -> void:
 	close_dialog(false)
 	map_touches.clear()
 	map_mouse_down = false
@@ -1082,14 +1151,18 @@ func show_scene_line(heading: String, body: String, action_text: String, action:
 	layout_screen()
 	view.process_mode = Node.PROCESS_MODE_DISABLED
 	if speaker == "ساینا":
-		picture(overlay, Rect2(682, 142, 186, 239), "saina.webp")
-	var dialogue := panel(overlay, Rect2(30, 353, 840, 135), Color("#fff3dc"), Color("#ba9657"), 17)
-	var title := label(dialogue, Rect2(50, 8, 737, 28), speaker + "  ·  " + heading, 17, Color("#775017"))
+		picture(overlay, Rect2(682, 121, 186, 239), "saina.webp")
+	var dialogue := panel(overlay, Rect2(30, 328, 840, 160), Color("#fff3dc"), Color("#ba9657"), 17)
+	var title := label(dialogue, Rect2(48, 9, 769, 27), speaker + "  ·  " + heading, 17, Color("#775017"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var line := wrap_label(dialogue, Rect2(50, 32, 737, 49), body, 17, Color("#20382f"))
+	var line := wrap_label(dialogue, Rect2(24, 37, 790, 64), body, 16, Color("#20382f"))
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	button(dialogue, Rect2(14, 86, 109, 35), "رد کردن", close_dialog)
-	button(dialogue, Rect2(650, 83, 171, 41), action_text, action, true)
+	button(dialogue, Rect2(14, 111, 96, 34), "رد کردن", close_dialog)
+	if previous.is_valid():
+		button(dialogue, Rect2(115, 111, 87, 34), "صفحهٔ قبل", previous)
+	if not page_number.is_empty():
+		label(dialogue, Rect2(364, 111, 112, 34), page_number, 13, Color("#775017"))
+	button(dialogue, Rect2(570, 106, 252, 43), action_text, action, true)
 
 func stage_brief(index: int, starter: int = 0) -> void:
 	if travelling or index != int(progress.level) or index < 0:
@@ -1171,7 +1244,10 @@ func cleanup_room(room: int) -> void:
 		return
 	var price := 30
 	var affordable := int(progress.coins) >= price
-	show_scene_line("خروج وسایل کهنه","هزینهٔ جمع‌آوری "+fa(price)+" سکه است.","پرداخت و جمع‌آوری" if affordable else "بازی برای کسب سکه",func():
+	var cleanup: Dictionary = content.renovations[room].get("cleanup", {})
+	var cost_line := "هزینهٔ جمع‌آوری " + fa(price) + " سکه است."
+	show_scene_line("خروج وسایل کهنه", str(cleanup.get("discover", "")) + " " + cost_line,
+		"پرداخت و جمع‌آوری" if affordable else "بازی برای کسب سکه", func():
 		if affordable:
 			await perform_room_work(room,false)
 		else:
@@ -1228,7 +1304,10 @@ func perform_room_work(room: int, repair: bool) -> void:
 				await motion.finished
 	go_home()
 	travelling = false
-	show_scene_line("تعمیر انجام شد" if repair else "اتاق خالی شد","حالا وسایل کهنه را بیرون می‌بریم." if repair else "وقت چیدن وسایل تازه است.","ادامهٔ داستان",story_task)
+	var renovation: Dictionary = content.renovations[room]
+	var cleanup: Dictionary = renovation.get("cleanup", {})
+	var reveal := str(renovation.get("line", "حالا وسایل کهنه را بیرون می‌بریم.")) if repair else str(cleanup.get("line", "وقت چیدن وسایل تازه است."))
+	show_scene_line("تعمیر انجام شد" if repair else "اتاق آمادهٔ چیدمان شد", reveal, "ادامهٔ داستان", story_task)
 
 
 func prop_preview_3d(parent: Control, rect: Rect2, index: int, tint: Color) -> Control:
@@ -1309,7 +1388,9 @@ func placement_story(room: int, line: String) -> void:
 		var unlock: int = ROOM_UNLOCK[room+1]
 		show_scene_line(ROOMS[room]+" آماده شد",line+" برای بازکردن "+ROOMS[room+1]+" باید به پایان مرحلهٔ "+fa(unlock)+" برسم.","رفتن به جورچین",func(): stage_brief(next_level()))
 	else:
-		show_scene_line("عمارت آماده شد",line,"دیدن عمارت",close_dialog)
+		var has_ending: bool = content.has("epilogue")
+		show_scene_line("عمارت آماده شد", line, "خواندن پایان داستان" if has_ending else "دیدن عمارت",
+			epilogue_page.bind(0) if has_ending else close_dialog)
 
 func difficulty_name(index: int) -> String:
 	return {"normal":"معمولی", "hard":"سخت", "expert":"فوق‌سخت"}.get(level_data(index).get("difficulty", "normal"), "معمولی")
@@ -1470,6 +1551,8 @@ func minutes_to_life() -> int:
 	return ceili(maxi(0, Rewards.REFILL_SECONDS - elapsed)/60.0)
 
 func reward_menu() -> void:
+	if travelling:
+		return
 	sync_rewards()
 	save_progress()
 	var state: Dictionary = progress.events
@@ -1526,6 +1609,8 @@ func play_audio(kind: String) -> void:
 		audio.cue(kind, progress.options)
 
 func audio_menu() -> void:
+	if travelling:
+		return
 	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 343)
 	for i in 3:
 		var key: String = ["music", "sound", "haptic"][i]
@@ -1959,18 +2044,26 @@ func complete_stage() -> void:
 	var room := current_room()
 	var has_project: bool = not progress.fixed.has(room) or not cleared(room) or next_item(room) >= 0
 	var offer_restoration: bool = first and has_project
-	var card := show_dialog("مرحله کامل شد", "", "برگشت به عمارت", go_home, go_home, 372 if offer_restoration else 330)
+	var next_room := room + 1
+	var offer_next_room: bool = first and not has_project and next_room < ROOMS.size() and room_unlocked(next_room) and not progress.visited.has(next_room)
+	var has_story_action: bool = offer_restoration or offer_next_room
+	var card := show_dialog("مرحله کامل شد", "", "برگشت به عمارت", go_home, go_home, 372 if has_story_action else 330)
 	var medallion := panel(card, Rect2(42, 63, 288, 79), Color("#153f38"), Color("#cfa65b"), 18)
 	var star := label(medallion, Rect2(0, 0, 288, 79), "★".repeat(stars)+"☆".repeat(3-stars), 45, GOLD)
 	arrive(star)
 	label(card, Rect2(20, 148, 332, 35), "امتیاز "+fa(score)+"  ·  حرکت مانده "+fa(moves), 16)
 	var details := fa(stars)+" ستاره و "+fa(reward(active_level)+maxi(0,moves)*MOVE_REWARD)+" سکه گرفتی (شامل پاداش حرکت‌ها)." if first else "امتیاز مرحله ثبت شد."
-	wrap_label(card, Rect2(25, 190, 322, 50 if offer_restoration else 58), details, 15)
+	wrap_label(card, Rect2(25, 190, 322, 50 if has_story_action else 58), details, 15)
 	if offer_restoration:
 		button(card, Rect2(22, 245, 328, 42), "ادامهٔ مرمت · " + str(ROOMS[room]), func():
 			close_dialog(false)
 			await go_home()
 			story_task(), true)
+	elif offer_next_room:
+		button(card, Rect2(22, 245, 328, 42), "ادامهٔ داستان · " + str(ROOMS[next_room]), func():
+			close_dialog(false)
+			await go_home()
+			pick_room(next_room), true)
 
 func tile_center(index: int) -> Vector2:
 	return tiles[index].position + Vector2.ONE * (TILE_SIZE * .5)
@@ -2176,10 +2269,7 @@ func handle_map_input(event: InputEvent) -> void:
 			var anchor: Vector2 = mansion_scene.get_global_transform().affine_inverse() * event.position
 			var amount := .12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -.12
 			if is_instance_valid(estate3d):
-				if event.ctrl_pressed or event.shift_pressed:
-					orbit_estate(amount * 9.0, 0.0)
-				else:
-					change_map_zoom(amount)
+				change_map_zoom(amount)
 			else:
 				zoom_map_at(map_zoom + amount, anchor, anchor)
 			get_viewport().set_input_as_handled()

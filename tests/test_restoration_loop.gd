@@ -46,6 +46,27 @@ func run() -> void:
 	if find_button(game.overlay, "ادامهٔ مرمت") != null or int(game.progress.coins) != before:
 		fail("A replay may not grant the first-win reward or restoration shortcut.")
 		return
+	# When the last required puzzle opens the next room, its story is one tap
+	# away. No next-room shortcut exists before all five objects are placed.
+	game.close_dialog(false)
+	game.progress.fixed[0] = true
+	game.progress.cleared[0] = true
+	for item in game.room_items(0):
+		game.progress.items[item] = 0
+	var threshold: int = game.ROOM_UNLOCK[1]
+	game.progress.level = threshold - 1
+	game.start_level(threshold - 1, 0, false)
+	game.complete_stage()
+	var chapter := find_button(game.overlay, "ادامهٔ داستان")
+	if chapter == null or not game.room_unlocked(1):
+		fail("The puzzle that unlocks the room should offer the next story.")
+		return
+	chapter.pressed.emit()
+	for i in 8:
+		await process_frame
+	if game.current_room() != 1 or not game.progress.visited.has(1) or find_button(game.overlay, "ادامهٔ داستان") == null:
+		fail("The story shortcut must open the newly unlocked chapter.")
+		return
 	print("RESTORATION LOOP PASS")
 	quit()
 

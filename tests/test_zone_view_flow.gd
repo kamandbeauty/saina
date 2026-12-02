@@ -52,10 +52,15 @@ func run() -> void:
 	game.progress.visited[1] = true
 	var owned_index: int = game.room_items(1)[0]
 	game.progress.items[owned_index] = 0
+	# Persisted purchases load on home construction, not while walking.
+	await game.go_home()
+	estate = game.estate3d
 	await game.pick_room(1)
 	await process_frame
-	estate = game.estate3d
-	if not check(game.current_room() == 1 and estate.zone_plate_room == 1 and estate.zone_plate.texture != null, "Unlocked reception uses a separate art plate"):
+	if not check(game.estate3d == estate and game.current_room() == 1 and estate.zone_plate_room == -1, "Room selection keeps exploration on one map"):
+		return
+	game.toggle_zone_art()
+	if not check(estate.zone_plate_room == 1 and estate.zone_plate.texture != null, "Unlocked reception still has its separate close-up art"):
 		return
 	var purchased: Node3D = game.prop_nodes.get(owned_index)
 	var avatar_offset: Vector3 = estate.avatar.position - estate.district_origin(1)
