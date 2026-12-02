@@ -356,7 +356,7 @@ func _place_districts() -> void:
 	districts.visible = false
 
 func district_origin(index: int) -> Vector3:
-	var cell := CELLS[index]
+	var cell: Vector2i = CELLS[index]
 	# Generator grid: x = col * CELL, z = (row - .5) * CELL, centred on the estate.
 	return Vector3((cell.x - 2) * CELL, 0.0, (cell.y - 2.5) * CELL)
 
@@ -437,7 +437,8 @@ func prop_spot(room: int, slot: int) -> Vector3:
 func prop_scale(prop_index: int) -> float:
 	# Every prop was authored close to life size on a 4 unit room. Floor pieces stay
 	# flat; furniture taller than the room wall gets pulled down a little.
-	var info: Dictionary = PROP_INFO.get(str(prop_index), {})
+	var props: Dictionary = PROP_INFO.data
+	var info: Dictionary = props.get(str(prop_index), {})
 	var height := float(info.get("height", 1.0))
 	if height < .1:
 		return 1.6      # rugs and tiles read better slightly oversized
