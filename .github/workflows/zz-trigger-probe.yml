@@ -1,9 +1,9 @@
 name: Trigger probe
-on: workflow_dispatch
+on: push
 permissions:
   contents: read
 jobs:
   probe:
     runs-on: ubuntu-24.04
     steps:
-      - run: echo probe
+      - run: echo "push triggers work"
