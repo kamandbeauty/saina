@@ -93,6 +93,7 @@ var right_menu: Control
 # estate is the 3D stage, because the Compatibility renderer cannot mix them.
 const Estate = preload("res://saina-estate.gd")
 const Estate3D = preload("res://saina-estate-3d.gd")
+const PhotoFurniture = preload("res://saina-photo-furniture.gd")
 var estate3d: Estate3D
 const MAP_ART := Rect2(-230, 0, 3900, 2200)  # legacy flat-map bounds, kept for save/route maths
 var map_world: Control
@@ -515,6 +516,9 @@ func room_texture(room: int) -> String:
 	return "iso-chapter-%d.webp" % room
 
 func prop_texture(index: int) -> String:
+	var plate := PhotoFurniture.relative_path(prop_3d_index(index))
+	if not plate.is_empty():
+		return plate
 	if index in [3,4,5,11,12]:
 		return "hall-%d.svg" % index
 	if index in [0,1,2,9,10]:
@@ -1189,6 +1193,11 @@ func perform_room_work(room: int, repair: bool) -> void:
 
 
 func prop_preview_3d(parent: Control, rect: Rect2, index: int, tint: Color) -> Control:
+	var plate := PhotoFurniture.relative_path(prop_3d_index(index))
+	if not plate.is_empty():
+		var preview_plate := picture(parent, rect, plate)
+		preview_plate.modulate = tint
+		return preview_plate
 	# A tiny 3D turntable for the shop/completion dialogues: same models as the
 	# estate, so what you buy is exactly what appears on the map. The preview sits
 	# on top of the style button and must stay transparent to input.

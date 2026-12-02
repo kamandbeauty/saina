@@ -16,6 +16,7 @@ extends Control
 const GROUND := preload("res://assets/3d/estate-ground.glb")
 const DISTRICTS := preload("res://assets/3d/estate-districts.glb")
 const PROPS := preload("res://assets/3d/estate-props.glb")
+const PhotoFurniture := preload("res://saina-photo-furniture.gd")
 const PROP_INFO := preload("res://assets/3d/estate-props.json")
 const AVATAR_MODEL := preload("res://assets/saina-3d.glb")
 
@@ -385,19 +386,22 @@ func prop_source(index: int) -> Node3D:
 	return null
 
 func add_prop(room: int, slot: int, prop_index: int, tint := 0.0) -> Node3D:
-	var source := prop_source(prop_index)
-	if source == null:
+	var plate := PhotoFurniture.supports(prop_index)
+	var source := prop_source(prop_index) if not plate else null
+	if source == null and not plate:
 		return null
 	var node := Node3D.new()
 	node.name = "Prop%d_%d" % [room, slot]
-	var mesh := source.duplicate()
-	node.add_child(mesh)
-	var spot := prop_spot(room, slot)
-	node.position = district_origin(room) + spot + Vector3(0, 0, 0)
-	node.scale = Vector3.ONE * prop_scale(prop_index)
+	if plate:
+		node.add_child(PhotoFurniture.make_shadow(prop_index))
+		node.add_child(PhotoFurniture.make_sprite(prop_index, tint))
+	else:
+		node.add_child(source.duplicate())
+		node.scale = Vector3.ONE * prop_scale(prop_index)
+		if not is_zero_approx(tint):
+			_tint_mesh(node, tint)
+	node.position = district_origin(room) + prop_spot(room, slot)
 	prop_layer.add_child(node)
-	if not is_zero_approx(tint):
-		_tint_mesh(node, tint)
 	refresh_render()
 	return node
 
