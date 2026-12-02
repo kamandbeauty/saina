@@ -1,4 +1,5 @@
 extends Control
+
 # Three-dimensional home screen for the estate.
 #
 # The project runs on the GL Compatibility renderer, which cannot draw 3D over
@@ -30,13 +31,16 @@ const CELL := Passages.CELL            # world distance between district origins
 const ROOM_SIZE := Passages.ROOM_SIZE
 const SPACE_SCALE := Passages.SPACE_SCALE
 const FLOOR_SCALE := Vector3(SPACE_SCALE, 1.0, SPACE_SCALE)
-const PHONE_WIDTHS_PER_ROOM := 2.0
+const SCREEN_WIDTHS_PER_ROOM := .92
 const WALL_HEIGHT := 2.4
-const DETAIL_MULTIPLIER := 1.45
+const DETAIL_WIDTHS_PER_ROOM := 2.9
 const PLATE_MAX_ZOOM := 3.4
 const ORTHO_SIZE := 33.0     # fallback vertical span before the estate is measured
 const FRAME_MARGIN := 1.06   # breathing room around the whole estate
 const ESTATE_HALF := Vector2(5 * CELL * .5 + SPACE_SCALE, 6 * CELL * .5 + SPACE_SCALE)
+const ESTATE_AMBIENT := .37
+const ESTATE_SUN := .73
+const ESTATE_FILL := .28
 const ESTATE_TOP := 5.2      # highest finial on a domed district
 const FOCUS_HEIGHT := 0.72
 const WALK_SPEED := 3.15
@@ -301,8 +305,8 @@ func _build_environment() -> void:
 	sky.sky_material = pan
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#f0deca")
-	env.ambient_light_energy = .31
+	env.ambient_light_color = Color("#f0e5d7")
+	env.ambient_light_energy = ESTATE_AMBIENT
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	# SSAO is desktop-only and unsupported on Compatibility; keep it off and let
 	# the directional shadow do the grounding work.
@@ -316,23 +320,23 @@ func _build_environment() -> void:
 	env.fog_density = .00055
 	env.fog_sky_affect = .25
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.04
-	env.adjustment_contrast = 1.13
+	env.adjustment_saturation = 1.09
+	env.adjustment_contrast = 1.07
 	world.environment = env
 	estate_environment = env
 	stage.add_child(world)
 
 	sun = DirectionalLight3D.new()
-	sun.light_color = Color("#ffe1bc")
-	sun.light_energy = .71
+	sun.light_color = Color("#ffe8ca")
+	sun.light_energy = ESTATE_SUN
 	sun.rotation_degrees = Vector3(-52, -38, 0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = distance + 36.0
 	sun.directional_shadow_blend_splits = true
 	stage.add_child(sun)
 	fill = DirectionalLight3D.new()
-	fill.light_color = Color("#c8d6e0")
-	fill.light_energy = .26
+	fill.light_color = Color("#c8deed")
+	fill.light_energy = ESTATE_FILL
 	fill.rotation_degrees = Vector3(-18, 132, 0)
 	stage.add_child(fill)
 	rim = DirectionalLight3D.new()
@@ -674,9 +678,9 @@ func _apply_zone_visibility() -> void:
 	estate_environment.adjustment_enabled = not active
 	estate_environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR if active else Environment.TONE_MAPPER_FILMIC
 	estate_environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if active else Environment.AMBIENT_SOURCE_COLOR
-	estate_environment.ambient_light_energy = .44 if active else .31
-	sun.light_energy = .77 if active else .71
-	fill.light_energy = .36 if active else .26
+	estate_environment.ambient_light_energy = .44 if active else ESTATE_AMBIENT
+	sun.light_energy = .77 if active else ESTATE_SUN
+	fill.light_energy = .36 if active else ESTATE_FILL
 	lanterns.visible = not active
 	if is_instance_valid(avatar):
 		avatar.scale = Vector3.ONE * (ZonePlates.HERO_ACTOR_SCALE if active else 1.0)
@@ -791,11 +795,11 @@ func apply_camera() -> void:
 func room_zoom() -> float:
 	var aspect := size.x / maxf(size.y, 1.0)
 	var floor_width := ROOM_SIZE * (absf(cos(view_yaw)) + absf(sin(view_yaw)))
-	return base_ortho * aspect * PHONE_WIDTHS_PER_ROOM / floor_width
+	return base_ortho * aspect * SCREEN_WIDTHS_PER_ROOM / floor_width
 
 
 func maximum_zoom() -> float:
-	return PLATE_MAX_ZOOM if zone_plate_room >= 0 else room_zoom() * DETAIL_MULTIPLIER
+	return PLATE_MAX_ZOOM if zone_plate_room >= 0 else room_zoom() * DETAIL_WIDTHS_PER_ROOM / SCREEN_WIDTHS_PER_ROOM
 
 
 func set_zoom(value: float) -> void:

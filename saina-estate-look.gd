@@ -63,13 +63,13 @@ static func _pattern(key: String, room: int) -> Array:
 	# [image, repeats per world metre, tint, ignore mesh colour]. Inlays retain
 	# the artist's vertex colours; only neutral substrates replace that colour.
 	if key == "water":
-		return [POOL, .44, Color("#74a5a1"), true]
+		return [POOL, .44, Color("#61b6ac"), true]
 	if key in ["cloth", "carpet"]:
 		return [WEAVE, .72, Color("#dfd5d1"), false]
 	if room == -2 and key in ["ceramic", "ceramic_blue", "leaf"]:
 		return [LIME, .56, Color("#f3ede5"), false]
 	if key == "sand":
-		return [GRASS, .34, Color("#839d62"), true]
+		return [GRASS, .34, Color("#85a866"), true]
 	if key == "floor_tiles":
 		if room in WOOD_ROOMS:
 			return [WALNUT, .38, Color("#d8bfab"), false]
@@ -96,7 +96,7 @@ static func _pattern(key: String, room: int) -> Array:
 static func build_context() -> Node3D:
 	var terrain := Node3D.new()
 	terrain.name = &"NeighbourhoodTerrain"
-	_add_ground(terrain, "Meadow", Vector2(144, 144), Vector3(0, -.105, 0), GRASS, .29, Color("#94ad73"))
+	_add_ground(terrain, "Meadow", Vector2(144, 144), Vector3(0, -.105, 0), GRASS, .29, Color("#99b878"))
 	_add_ground(terrain, "SouthLane", Vector2(94, 3.9), Vector3(0, -.091, 18.37), ROAD, .27, Color("#989b95"))
 	_add_ground(terrain, "SouthWalk", Vector2(94, .94), Vector3(0, -.080, 16.00), STONE, .39, Color("#f1dfbe"))
 	_add_ground(terrain, "OppositeVerge", Vector2(94, .55), Vector3(0, -.079, 20.58), STONE, .40, Color("#c5b290"))

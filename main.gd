@@ -89,6 +89,7 @@ var test_mode := false
 var mansion_scene: Control
 var left_menu: Control
 var right_menu: Control
+var estate_status: Panel
 var open_drawer := ""
 const Album = preload("res://saina-album.gd")
 # The flat `Estate` projection is kept only for coordinates/routes; the visible
@@ -327,7 +328,7 @@ func button(parent: Control, rect: Rect2, text: String, action: Callable, accent
 	node.add_theme_stylebox_override("focus", focus)
 	node.add_theme_stylebox_override("disabled", box(Color("#e8d6bd"), Color("#b49a89"), 12))
 	node.add_theme_color_override("font_disabled_color", Color("#5d4a49"))
-	if screen == "home":
+	if screen == "home" or parent.has_meta("paper_menu"):
 		album_style(node, accent, parent.has_meta("paper_menu"))
 	if action.is_valid():
 		node.pressed.connect(action)
@@ -358,44 +359,6 @@ func menu_icon(node: Button, name: String) -> void:
 	node.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	node.add_theme_constant_override("icon_max_width", 21)
 	node.add_theme_constant_override("h_separation", 6)
-
-func palace_control(parent: Control, rect: Rect2, caption: String, icon: String, action: Callable, golden: bool = false) -> Button:
-	var node := button(parent, rect, caption, action)
-	var fill := Color("#72502c") if golden else Color("#214c42")
-	var face := box(fill, Color("#d9b670"), 13, true)
-	face.set_border_width_all(2)
-	face.content_margin_top = 30 if not caption.is_empty() else 0
-	face.content_margin_bottom = 4
-	node.add_theme_stylebox_override("normal", face)
-	var hover := face.duplicate() as StyleBoxFlat
-	hover.bg_color = fill.lightened(.18)
-	node.add_theme_stylebox_override("hover", hover)
-	var pressed := face.duplicate() as StyleBoxFlat
-	pressed.bg_color = fill.darkened(.19)
-	pressed.shadow_size = 0
-	node.add_theme_stylebox_override("pressed", pressed)
-	var disabled := face.duplicate() as StyleBoxFlat
-	disabled.bg_color = Color("#40524a")
-	node.add_theme_stylebox_override("disabled", disabled)
-	node.add_theme_font_size_override("font_size", 12)
-	node.add_theme_color_override("font_color", CREAM)
-	node.add_theme_color_override("font_outline_color", Color("#102b25"))
-	var art_size := 30.0 if not caption.is_empty() else 32.0
-	picture(node, Rect2((rect.size.x - art_size) * .5, 6, art_size, art_size), "palace-ui-" + icon + ".png")
-	return node
-
-func palace_finial(parent: Control, center: Vector2, width: float) -> void:
-	var tip := Polygon2D.new()
-	tip.position = center
-	tip.polygon = PackedVector2Array([Vector2(-width*.5,0), Vector2(width*.5,0), Vector2(width*.36,11), Vector2(0,22), Vector2(-width*.36,11)])
-	tip.color = Color("#ffc854")
-	parent.add_child(tip)
-	var fill := Polygon2D.new()
-	fill.position = Vector2(0,2)
-	fill.polygon = PackedVector2Array([Vector2(-width*.42,0), Vector2(width*.42,0), Vector2(width*.28,8), Vector2(0,16), Vector2(-width*.28,8)])
-	fill.color = Color("#8b225a")
-	tip.add_child(fill)
-	label(parent, Rect2(center.x-9, center.y-2, 18, 19), "◆", 9, Color("#ffe090"))
 
 func picture(parent: Control, rect: Rect2, file: String, crop: bool = false) -> TextureRect:
 	var node := TextureRect.new()
@@ -431,6 +394,7 @@ func layout_screen() -> void:
 		var margin := estate_safe_margins()
 		left_menu.position = Vector2(margin.x, (size.y - left_menu.size.y) * .5)
 		right_menu.position = Vector2(size.x - right_menu.size.x - margin.y, (size.y - right_menu.size.y) * .5)
+		estate_status.position = Vector2((size.x - estate_status.size.x) * .5, 14)
 		if travelling:
 			follow_avatar()
 		else:
@@ -458,21 +422,12 @@ func new_view() -> void:
 	backdrop = null
 	if screen == "board":
 		backdrop = picture(view, Rect2(0, 0, WIDTH, HEIGHT), "candy-palace.jpg", true)
-		flat(view, Rect2(0, 0, WIDTH, HEIGHT), Color("#0d232040"))
+		backdrop.modulate = Color("#98877b")
 	layout_screen()
 
 func update_wallet() -> void:
 	if is_instance_valid(wallet):
 		wallet.text = "◈  " + fa(int(progress.coins))
-
-func wordmark(parent: Control, at: Vector2) -> void:
-	var name := label(parent, Rect2(at + Vector2(0, -4), Vector2(102, 47)), "ساینا", 35, Color("#ffd97d"))
-	var descriptor := label(parent, Rect2(at + Vector2(104, 3), Vector2(64, 34)), "عمارت", 20, Color("#fff1d2"))
-	for part in [name, descriptor]:
-		part.add_theme_color_override("font_outline_color", Color("#402138"))
-		part.add_theme_constant_override("outline_size", 4)
-	panel(parent, Rect2(at + Vector2(19, 40), Vector2(65, 2)), Color("#e6aa51"), Color.TRANSPARENT, 1)
-	label(parent, Rect2(at + Vector2(88, 27), Vector2(13, 16)), "◆", 9, Color("#ffd47f"))
 
 func owns(index: int) -> bool:
 	return progress.items.has(index)
@@ -637,84 +592,6 @@ func ornamented_rail(parent: Control, rect: Rect2) -> Panel:
 			inlay.rotation_degrees = 45
 	return frame
 
-func art_frame(parent: Control, rect: Rect2, file: String, crest := "") -> Control:
-	# Painted frame (assets/ui-panel-*.png) instead of a flat rounded panel: the
-	# board screen is the most-seen screen in the game, and hand-drawn frames read
-	# far better than StyleBox rectangles against the painted backdrop.
-	# The crest overshoots the panel rect on purpose, so clipping stays off and the
-	# children are added in drawing order: art first, then buttons, then crest.
-	var frame := Control.new()
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.clip_contents = false
-	place(frame, parent, rect)
-	var art := picture(frame, Rect2(Vector2.ZERO, rect.size), file, true)
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_SCALE
-	# The painted border is thick: children should land on the velvet, not on the
-	# wood. These insets are measured from the artwork (12.7% sides, 3.2% top/bottom).
-	var inset_x := rect.size.x * .127
-	var inset_y := rect.size.y * .032
-	frame.set_meta("content", Rect2(inset_x, inset_y, rect.size.x - inset_x * 2.0, rect.size.y - inset_y * 2.0))
-	if not crest.is_empty():
-		frame.set_meta("crest", crest)
-		frame.set_meta("crest_width", minf(rect.size.x * 1.22, rect.size.x + 32.0))
-		frame.set_meta("crest_height", rect.size.x * .285)
-	return frame
-
-func frame_content(frame: Control) -> Rect2:
-	if frame != null and frame.has_meta("content"):
-		return frame.get_meta("content")
-	return Rect2(Vector2.ZERO, frame.size if frame != null else Vector2.ONE)
-
-func add_crest(frame: Control) -> void:
-	# Called after the frame's buttons exist so the ornament overlaps the top row
-	# instead of being hidden behind it.
-	if frame == null or not frame.has_meta("crest"):
-		return
-	var width: float = frame.get_meta("crest_width")
-	var height: float = frame.get_meta("crest_height")
-	var crown := picture(frame, Rect2((frame.size.x - width) * .5, -height * .94, width, height),
-		str(frame.get_meta("crest")), true)
-	crown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	crown.stretch_mode = TextureRect.STRETCH_SCALE
-	frame.remove_meta("crest")
-
-func art_button(parent: Control, rect: Rect2, caption: String, action: Callable, icon: String = "", accent: bool = false) -> Button:
-	# Button dressed with the painted enamel plate through StyleBoxTexture, so the
-	# real Button still draws its icon and text on top (an overlaid TextureRect
-	# would swallow the icon).
-	var node := button(parent, rect, caption, action, accent)
-	var plate := StyleBoxTexture.new()
-	plate.texture = texture_asset("ui-board-button.png")
-	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
-		plate.set_texture_margin(side, 22)
-		plate.set_content_margin(side, 8)
-	plate.set_content_margin(SIDE_TOP, 2)
-	plate.set_content_margin(SIDE_BOTTOM, 2)
-	var hover := plate.duplicate() as StyleBoxTexture
-	hover.modulate_color = Color(1.12, 1.1, 1.04)
-	var pressed := plate.duplicate() as StyleBoxTexture
-	pressed.modulate_color = Color(.82, .9, .86)
-	var disabled := plate.duplicate() as StyleBoxTexture
-	disabled.modulate_color = Color(.62, .7, .68)
-	node.add_theme_stylebox_override("normal", plate)
-	node.add_theme_stylebox_override("hover", hover)
-	node.add_theme_stylebox_override("pressed", pressed)
-	node.add_theme_stylebox_override("disabled", disabled)
-	node.add_theme_font_size_override("font_size", 14)
-	node.add_theme_color_override("font_color", CREAM)
-	node.add_theme_color_override("font_hover_color", Color("#fff6dd"))
-	node.add_theme_color_override("font_pressed_color", Color("#ffe9b8"))
-	node.add_theme_color_override("font_disabled_color", Color("#b9c9c2"))
-	node.add_theme_color_override("font_outline_color", Color("#123029"))
-	node.add_theme_constant_override("outline_size", 3)
-	node.add_theme_constant_override("h_separation", 3)
-	if not icon.is_empty():
-		node.icon = texture_asset(icon)
-		node.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		node.add_theme_constant_override("icon_max_width", 18)
-	return node
-
 func rail_button(parent: Control, rect: Rect2, caption: String, action: Callable, icon: String = "", accent: bool = false) -> Button:
 	var control := button(parent, rect, caption, action, accent)
 	var base := Color("#e5be77") if accent else Color("#1a4c46")
@@ -751,7 +628,7 @@ func album_corners(parent: Control, rect: Rect2) -> void:
 
 
 func album_style(node: Button, accent: bool, paper: bool = false) -> void:
-	var fill := Album.BERRY if accent else (Album.LINEN if paper else Album.WALNUT)
+	var fill := Album.TEAL if accent else (Album.LINEN if paper else Album.WALNUT)
 	var ink := Album.INK if paper and not accent else Album.LINEN
 	for state in ["normal", "hover", "pressed"]:
 		var color := fill
@@ -759,7 +636,8 @@ func album_style(node: Button, accent: bool, paper: bool = false) -> void:
 			color = fill.lightened(.12)
 		elif state == "pressed":
 			color = fill.darkened(.19)
-		var face := box(color, Album.BRASS if accent or not paper else Color("#c7ab85"), 8)
+		var face := box(color, Album.BRASS if accent or not paper else Color("#c7ab85"), 11, state == "normal")
+		face.border_width_bottom = 3 if state != "pressed" else 1
 		face.content_margin_left = 7
 		face.content_margin_right = 7
 		node.add_theme_stylebox_override(state, face)
@@ -810,8 +688,9 @@ func drawer_shell(side: String, width: float, height: float) -> Control:
 	shell.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shell.z_index = 3
 	var play_tab := not left and not expanded
-	place(shell, mansion_scene, Rect2(0, 0, width + 47 if expanded else 46, height if expanded else (104 if play_tab else 48)))
-	var tab_x := 0.0 if left or not expanded else width + 1
+	var closed_width := 154 if play_tab else 46
+	place(shell, mansion_scene, Rect2(0, 0, width + 47 if expanded else closed_width, height if expanded else (104 if play_tab else 48)))
+	var tab_x := width + 1 if not left and expanded else (closed_width - 46.0 if play_tab else 0.0)
 	var tab_y := (height - 46.0) * .5 if expanded else 0.0
 	var title := "بخش‌های عمارت" if left else "دفتر کارهای عمارت"
 	var tab := album_button(shell, Rect2(tab_x, tab_y, 46, 46), "", set_drawer.bind(side),
@@ -833,15 +712,28 @@ func build_mansion_menus(room: int) -> void:
 	var has_zone_view := room_unlocked(room) and is_instance_valid(estate3d) and estate3d.has_zone_plate(room)
 	var left_height := 358.0 if has_zone_view else 310.0
 	left_menu = drawer_shell("left", 194, left_height)
-	right_menu = drawer_shell("right", 230, 349)
-	wallet = null
-	life_label = null
+	right_menu = drawer_shell("right", 230, 330)
+	estate_status = panel(mansion_scene, Rect2(0, 0, 348, 45), Color("#183732f0"), Album.BRASS, 13)
+	estate_status.z_index = 2
+	var room_name := label(estate_status, Rect2(163, 2, 173, 41), ROOMS[room], 15)
+	room_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	room_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	flat(estate_status, Rect2(158, 12, 1, 21), Album.BRASS)
+	wallet = label(estate_status, Rect2(73, 2, 82, 41), "", 14, GOLD)
+	life_label = label(estate_status, Rect2(6, 2, 65, 41), "", 13)
+	update_wallet()
+	refresh_life_display()
 	var resume_index := int(checkpoint.get("level", -1))
 	var has_resume: bool = resume_index == int(progress.level)
 	var index := resume_index if has_resume else next_level()
-	var caption := ("ادامهٔ مرحلهٔ " if has_resume else "بازی  ·  مرحلهٔ ") + fa(index + 1)
+	var caption := ("ادامهٔ مرحلهٔ " if has_resume else "بازی · مرحلهٔ ") + fa(index + 1)
+	var play := func():
+		if has_resume:
+			enter_stage(index)
+		else:
+			stage_brief(index)
 	if open_drawer != "right":
-		var quick_play := album_button(right_menu, Rect2(0, 56, 46, 46), "", func(): enter_stage(index), "play", true)
+		var quick_play := album_button(right_menu, Rect2(0, 56, 154, 48), caption, play, "play", true)
 		quick_play.tooltip_text = caption
 		quick_play.accessibility_name = caption
 	if open_drawer == "left":
@@ -864,14 +756,12 @@ func build_mansion_menus(room: int) -> void:
 		overview.tooltip_text = "نمای کامل عمارت"
 		map_tools.assign([zoom_out, zoom_in, overview])
 	if open_drawer == "right":
-		var page := drawer_page(right_menu, Rect2(0, 0, 230, 349))
+		var page := drawer_page(right_menu, Rect2(0, 0, 230, 330))
 		label(page, Rect2(13, 9, 204, 34), ROOMS[room], 20)
 		var stars := 0
 		for i in int(progress.level):
 			stars += clampi(int(progress.stars.get(i, 1)), 1, 3)
-		label(page, Rect2(22, 41, 90, 29), "★ " + fa(stars), 15, GOLD)
-		wallet = label(page, Rect2(114, 41, 94, 29), "", 15, GOLD)
-		update_wallet()
+		label(page, Rect2(21, 41, 188, 29), "★ " + fa(stars) + " ستاره", 15, GOLD)
 		var items := room_items(room)
 		var count := 0
 		for index_owned: int in items:
@@ -883,9 +773,7 @@ func build_mansion_menus(room: int) -> void:
 			task.text = "✓  مرمت کامل شد"
 		album_button(page, Rect2(13, 138, 204, 42), "دفتر کارها", quest_book, "book")
 		album_button(page, Rect2(13, 187, 204, 42), "فروشگاه", shop, "gift")
-		life_label = label(page, Rect2(20, 232, 190, 46), "", 13, GOLD)
-		refresh_life_display()
-		album_button(page, Rect2(13, 285, 204, 47), caption, func(): enter_stage(index), "play", true)
+		album_button(page, Rect2(13, 253, 204, 51), caption, play, "play", true)
 
 
 # 3D helpers ---------------------------------------------------------------
@@ -901,7 +789,7 @@ func _on_room_arrived() -> void:
 func refresh_arrival(room: int) -> void:
 	# Swap only the HUD, not the level or camera. Exploration remains in the
 	# same physical map after a walk, even for rooms with close-up artwork.
-	for menu in [left_menu, right_menu]:
+	for menu in [left_menu, right_menu, estate_status]:
 		mansion_scene.remove_child(menu)
 		menu.queue_free()
 	map_tools.clear()
@@ -1165,24 +1053,20 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	panel(overlay, Rect2(bounds.position + Vector2(0, 6), bounds.size), Color("#081d19a0"), Color.TRANSPARENT, 15)
 	var card := panel(overlay, bounds, Color("#fff3dc"), Color("#ba9657"), 17)
 	card.set_meta("paper_menu", true)
-	if screen == "home":
-		card.add_theme_stylebox_override("panel", box(Album.PAPER, Album.BRASS, 12, true))
-		album_corners(card, Rect2(Vector2.ZERO, bounds.size))
-		var ribbon := panel(card, Rect2(63, 10, width - 81, 41), Album.WALNUT, Album.BRASS, 7)
-		var heading := label(ribbon, Rect2(8, 0, width - 97, 40), title, 18, Album.LINEN)
-		heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		if closable:
-			var dismiss := album_button(card, Rect2(14, 12, 39, 38), "", close_dialog, "close")
-			dismiss.accessibility_name = "بستن"
-	else:
-		var ribbon := panel(card, Rect2(53, 8, width-70, 43), Color("#17443c"), Color("#bfa16c"), 10)
-		label(ribbon, Rect2(7, 0, width-84, 42), title, 19, CREAM)
-		if closable:
-			button(card, Rect2(11, 13, 34, 34), "×", close_dialog)
+	card.add_theme_stylebox_override("panel", box(Album.PAPER, Album.BRASS, 13, true))
+	album_corners(card, Rect2(Vector2.ZERO, bounds.size))
+	var header_left := 61.0 if closable else 18.0
+	var header_width := width - header_left - 18.0
+	var ribbon := panel(card, Rect2(header_left, 10, header_width, 41), Album.TEAL, Album.BRASS, 9)
+	var heading := label(ribbon, Rect2(8, 0, header_width - 16, 40), title, 18)
+	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if closable:
+		var dismiss := album_button(card, Rect2(14, 11, 39, 39), "", close_dialog, "close")
+		dismiss.accessibility_name = "بستن"
 	if not body.is_empty():
-		wrap_label(card, Rect2(24, 66, 324, 76), body, 16)
+		wrap_label(card, Rect2(24, 66, width - 48, 76), body, 16)
 	if not action_text.is_empty():
-		var act := button(card, Rect2(22, height - 61, width - 44 if screen == "home" else 328, 43), action_text, func():
+		var act := button(card, Rect2(22, height - 61, width - 44, 43), action_text, func():
 			close_dialog(false)
 			if action.is_valid():
 				action.call(), true)
@@ -1259,11 +1143,11 @@ func show_scene_line(heading: String, body: String, action_text: String, action:
 	view.process_mode = Node.PROCESS_MODE_DISABLED
 	if speaker == "ساینا":
 		picture(overlay, Rect2(682, 121, 186, 239), "saina.webp")
-	var dialogue := panel(overlay, Rect2(30, 328, 840, 160), Color("#fff3dc"), Color("#ba9657"), 17)
-	if screen == "home":
-		dialogue.add_theme_stylebox_override("panel", box(Album.PAPER, Album.BRASS, 12, true))
-		dialogue.set_meta("paper_menu", true)
-		album_corners(dialogue, Rect2(0, 0, 840, 160))
+	var dialogue := panel(overlay, Rect2(30, 328, 840, 160), Album.PAPER, Album.BRASS, 13)
+	dialogue.add_theme_stylebox_override("panel", box(Album.PAPER, Album.BRASS, 13, true))
+	dialogue.set_meta("paper_menu", true)
+	album_corners(dialogue, Rect2(0, 0, 840, 160))
+	flat(dialogue, Rect2(24, 103, 790, 1), Color("#d0b28a"))
 	var title := label(dialogue, Rect2(48, 9, 769, 27), speaker + "  ·  " + heading, 17, Color("#775017"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	# Enable wrapping before assigning the dialogue; the unwrapped text's
@@ -1602,36 +1486,27 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	target_signature.clear()
 	save_checkpoint()
 
-	art_frame(view, Rect2(348, 10, 204, 54), "ui-board-title.png")
-	wordmark(view, Vector2(368, 16))
-	back_button = palace_control(view, Rect2(65, 439, 48, 48), "", "back", confirm_leave_stage, true)
-	back_button.tooltip_text = "بازگشت به عمارت"
-	var guide := palace_control(view, Rect2(786, 439, 48, 48), "", "help", help, true)
-	guide.tooltip_text = "راهنمای بازی"
-	art_frame(view, Rect2(712, 14, 156, 46), "ui-board-title.png")
+	var stage_header := ornamented_rail(view, Rect2(318, 14, 264, 54))
+	label(stage_header, Rect2(10, 4, 244, 28), "مرحلهٔ " + fa(index + 1), 19)
 	var best_stars := clampi(int(progress.stars.get(index, 1 if progress.scores.has(index) else 0)), 0, 3)
-	label(view, Rect2(712, 14, 156, 46), "★".repeat(best_stars)+"☆".repeat(3-best_stars), 22, Color("#ffd97d"))
-	var objectives := art_frame(view, Rect2(73, 100, 146, 326), "ui-panel-frame.png", "ui-panel-crest.png")
-	var content := frame_content(objectives)
-	var inner_w := content.size.x
-	var inner_x := content.position.x
-	var stage := art_frame(objectives, Rect2(inner_x, content.position.y + 2, inner_w, 30), "ui-board-title.png")
-	label(stage, Rect2(0, 0, inner_w, 30), "مرحلهٔ " + fa(index + 1), 14, Color("#ffe9b8"))
-	var countdown := panel(objectives, Rect2(inner_x, content.position.y + 38, inner_w, 74), Color("#0a2528c9"), Color("#678674"), 12)
-	moves_label = label(countdown, Rect2(0, 0, inner_w, 46), "", 34, GOLD)
-	label(countdown, Rect2(0, 46, inner_w, 22), "حرکت باقی‌مانده", 11, CREAM)
-	label(objectives, Rect2(inner_x, content.position.y + 117, inner_w, 22), "هدف‌ها", 13, GOLD)
+	label(stage_header, Rect2(10, 29, 244, 20), "★".repeat(best_stars) + "☆".repeat(3 - best_stars), 16, GOLD)
+
+	var objectives := ornamented_rail(view, Rect2(685, 92, 161, 326))
+	var countdown := panel(objectives, Rect2(13, 15, 135, 80), Color("#183f39"), Album.BRASS, 12)
+	moves_label = label(countdown, Rect2(0, 3, 135, 46), "", 36, GOLD)
+	label(countdown, Rect2(0, 49, 135, 24), "حرکت باقی‌مانده", 13)
+	label(objectives, Rect2(14, 105, 133, 31), "هدف‌ها", 17)
 	target_strip = GridContainer.new()
 	target_strip.columns = 2
-	target_strip.add_theme_constant_override("h_separation", 4)
-	target_strip.add_theme_constant_override("v_separation", 5)
+	target_strip.add_theme_constant_override("h_separation", 6)
+	target_strip.add_theme_constant_override("v_separation", 8)
 	target_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(target_strip, objectives, Rect2(inner_x, content.position.y + 143, inner_w, 108))
-	var score_chip := panel(objectives, Rect2(inner_x, content.position.y + 258, inner_w, 26), Color("#0a2528c9"), Color("#678674"), 8)
-	score_label = label(score_chip, Rect2(0, 0, inner_w, 26), "", 11, GOLD)
+	place(target_strip, objectives, Rect2(17, 143, 126, 118))
+	score_label = label(objectives, Rect2(12, 276, 137, 34), "", 15, GOLD)
+
 	if board.blocked.is_empty():
-		panel(view, Rect2(GRID_X - 8, GRID_Y - 8, GRID_SIZE + 12, GRID_SIZE + 12), Color("#e09616"), Color("#ffec84"), 15)
-		panel(view, Rect2(GRID_X - 4, GRID_Y - 4, GRID_SIZE + 4, GRID_SIZE + 4), Color("#9a4f25"), Color("#ffe5a0"), 10)
+		var bed := panel(view, Rect2(GRID_X - 9, GRID_Y - 9, GRID_SIZE + 15, GRID_SIZE + 15), Color("#351f22"), Album.BRASS, 17)
+		bed.add_theme_stylebox_override("panel", box(Color("#351f22"), Album.BRASS, 17, true))
 	tiles.clear()
 	gems.clear()
 	frosts.clear()
@@ -1642,7 +1517,7 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 		var x: float = GRID_X + (i % Board.SIDE) * STEP
 		var y: float = GRID_Y + (i / Board.SIDE) * STEP
 		if not board.blocked.is_empty() and not board.blocked.has(i):
-			panel(view, Rect2(x-2, y-2, STEP, STEP), Color("#f5b534"), Color("#ffeb98"), 9)
+			panel(view, Rect2(x-2, y-2, STEP, STEP), Color("#58373b"), Album.BRASS, 9)
 		var tile := button(view, Rect2(x, y, TILE_SIZE, TILE_SIZE), "", func(): choose(i))
 		tile.visible = not board.blocked.has(i)
 		tiles.append(tile)
@@ -1659,20 +1534,16 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	sugar_layer = Control.new()
 	sugar_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(sugar_layer, view, Rect2(0, 0, WIDTH, HEIGHT))
-	var tools := art_frame(view, Rect2(694, 100, 146, 326), "ui-panel-frame.png", "ui-panel-crest.png")
-	var tools_content := frame_content(tools)
-	var tools_w := tools_content.size.x
-	var tools_x := tools_content.position.x
-	var tools_title := art_frame(tools, Rect2(tools_x, tools_content.position.y + 2, tools_w, 30), "ui-board-title.png")
-	label(tools_title, Rect2(0, 0, tools_w, 30), "ابزارها", 14, Color("#ffe9b8"))
-	hammer_button = art_button(tools, Rect2(tools_x, tools_content.position.y + 40, tools_w, 42), "چکش ۱", toggle_hammer, "palace-ui-hammer.png")
-	hint_button = art_button(tools, Rect2(tools_x, tools_content.position.y + 88, tools_w, 42), "سرنخ", show_hint, "palace-ui-hand.png")
-	tool_button = art_button(tools, Rect2(tools_x, tools_content.position.y + 136, tools_w, 42), "ابزار بیشتر", show_tools, "palace-ui-chest.png")
+	var tools := ornamented_rail(view, Rect2(54, 92, 161, 326))
+	label(tools, Rect2(14, 13, 133, 31), "ابزارها", 17)
+	hammer_button = rail_button(tools, Rect2(13, 53, 135, 45), "چکش ۱", toggle_hammer, "palace-ui-hammer.png")
+	hint_button = rail_button(tools, Rect2(13, 106, 135, 45), "سرنخ", show_hint, "palace-ui-hand.png")
+	tool_button = rail_button(tools, Rect2(13, 159, 135, 45), "ابزار بیشتر", show_tools, "palace-ui-chest.png")
 	tool_button.tooltip_text = "ابزارهای کمکی و راهنما"
-	var tip := panel(tools, Rect2(tools_x, tools_content.position.y + 190, tools_w, 74), Color("#0a2528c9"), Color("#678674"), 9)
-	notice = wrap_label(tip, Rect2(7, 3, tools_w - 14, 68), "", 11, CREAM)
-	add_crest(objectives)
-	add_crest(tools)
+	var tip := panel(tools, Rect2(13, 218, 135, 92), Color("#163833"), Color("#678674"), 10)
+	notice = wrap_label(tip, Rect2(8, 3, 119, 86), "", 13)
+	back_button = rail_button(view, Rect2(54, 435, 161, 48), "بازگشت به عمارت", confirm_leave_stage, "palace-ui-back.png")
+	rail_button(view, Rect2(685, 435, 161, 48), "راهنمای بازی", help, "palace-ui-help.png")
 	render_board()
 	message("کنار بلوک‌های کاخ مهره‌ها را جور کن تا بشکنند." if board.bricks.size() else "برای جورکردن، یک مهره را به کنار بکش.")
 	if moves == 0:
@@ -1838,7 +1709,7 @@ func render_board() -> void:
 		var obstacle: Dictionary = board.obstacles.get(i, {})
 		var obstacle_kind: String = obstacle.get("kind", "tray" if tray else "")
 		var selected_now := i == selected or hints.has(i)
-		var tint := Color("#fff2a1") if selected_now else (Color("#ffe2b7") if i % 2 == 0 else Color("#efbd87"))
+		var tint := Color("#fff2a1") if selected_now else (Color("#f5d6b0") if i % 2 == 0 else Color("#dfae92"))
 		var style_key := str(tint)
 		if not tile_styles.has(style_key):
 			tile_styles[style_key] = [box(tint, Color("#edce7f") if selected_now else Color("#ecdfeb"), 8), box(tint.lightened(.12), GOLD, 8), box(tint, GOLD, 8)]
@@ -1874,12 +1745,12 @@ func add_target(file: String, left: int) -> void:
 	target.custom_minimum_size = Vector2(58, 28)
 	target.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	target_strip.add_child(target)
-	panel(target, Rect2(0, 0, 52, 26), Color("#193f38c9"), Color("#668273"), 7)
+	panel(target, Rect2(0, 0, 58, 28), Color("#193f38"), Color("#668273"), 7)
 	if file.is_empty():
 		label(target, Rect2(0, 0, 24, 27), "❄", 18, Color("#b1ecff"))
 	else:
 		picture(target, Rect2(2, 1, 24, 24), file)
-	label(target, Rect2(26, 0, 24, 26), "✓" if left == 0 else fa(left), 14, GOLD)
+	label(target, Rect2(25, 0, 31, 28), "✓" if left == 0 else fa(left), 15, Color("#b7e5a5") if left == 0 else GOLD)
 
 func message(text: String) -> void:
 	if is_instance_valid(notice):
@@ -2364,7 +2235,7 @@ func _input(event: InputEvent) -> void:
 				exchange(from, target)
 
 func map_gesture_area(point: Vector2) -> bool:
-	if not mansion_scene.get_global_rect().has_point(point):
+	if not mansion_scene.get_global_rect().has_point(point) or estate_status.get_global_rect().has_point(point):
 		return false
 	for drawer in [left_menu, right_menu]:
 		for child in drawer.get_children():

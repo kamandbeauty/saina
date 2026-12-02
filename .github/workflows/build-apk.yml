@@ -16,10 +16,11 @@ name: Build test APK
 on:
   workflow_dispatch:
   push:
-    branches: [arena/6ced0443-saina]
+    branches: [arena/6ced0443-saina, feat/saina-family-story]
     paths:
       - 'main.gd'
       - 'saina-estate-3d.gd'
+      - 'saina-estate-look.gd'
       - 'export_presets.cfg'
       - 'project.godot'
       - 'assets/**'
@@ -30,6 +31,7 @@ permissions:
 
 env:
   GODOT_VERSION: 4.7.2-stable
+  EXPORT_PRESET: ${{ github.ref_name == 'feat/saina-family-story' && 'Android Test' || 'Android' }}
 
 jobs:
   apk:
@@ -138,7 +140,7 @@ jobs:
           set -o pipefail
           mkdir -p builds
           /opt/godot/godot --headless --path . \
-            --export-debug "Android" builds/emarat-saina-debug.apk 2>&1 | tee /tmp/export.log
+            --export-debug "$EXPORT_PRESET" builds/emarat-saina-debug.apk 2>&1 | tee /tmp/export.log
           if [ ! -f builds/emarat-saina-debug.apk ]; then
             echo "::error::Export produced no APK"
             tail -80 /tmp/export.log
@@ -181,3 +183,36 @@ jobs:
             /tmp/import.log
             /tmp/export.log
           retention-days: 7
+
+  publish-visual-preview:
+    if: github.ref_name == 'feat/saina-family-story' && github.event_name == 'push'
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-saina-preview-v28
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: ${{ github.sha }}
+      TAG: saina-preview-v28
+      APK: Saina-Mansion-v28-visual-preview-arm64.apk
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: emarat-saina-debug-apk
+          path: builds
+      - name: Publish the signed preview APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            exit 0
+          fi
+          sha256sum --check builds/emarat-saina-debug.apk.sha256
+          mv builds/emarat-saina-debug.apk "$APK"
+          gh release create "$TAG" "$APK" --target "$SOURCE_SHA" --prerelease --latest=false \
+            --title "عمارت ساینا · پیش‌نمایش بصری ۲۸" \
+            --notes "نسخهٔ آزمایشی Android ARM64 برای بازطراحی رابط عمارت و جورچین. این نسخه شناسهٔ نصب جداگانه دارد."

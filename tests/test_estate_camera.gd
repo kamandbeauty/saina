@@ -11,8 +11,8 @@ func run() -> void:
 	var first: Vector3 = estate.district_origin(0) + Vector3(-1, 0, 1) * estate.ROOM_SIZE * .5
 	var last: Vector3 = estate.district_origin(0) + Vector3(1, 0, -1) * estate.ROOM_SIZE * .5
 	var projected_span: float = (estate.screen_point(last).x - estate.screen_point(first).x) / float(estate.surface.size.x)
-	if not is_equal_approx(projected_span, 2.0):
-		push_error("A district floor spans two landscape screens at the normal camera zoom.")
+	if not is_equal_approx(projected_span, estate.SCREEN_WIDTHS_PER_ROOM):
+		push_error("Normal camera zoom must frame the district with space at both sides.")
 		quit(1)
 		return
 	var yaw: float = estate.view_yaw
