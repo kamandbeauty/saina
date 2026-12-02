@@ -19,6 +19,9 @@ const PROPS := preload("res://assets/3d/estate-props.glb")
 const PhotoFurniture := preload("res://saina-photo-furniture.gd")
 const ZonePlates := preload("res://saina-zone-plates.gd")
 const Passages := preload("res://saina-estate-passages.gd")
+const EstateLook := preload("res://saina-estate-look.gd")
+const SetDressing := preload("res://saina-set-dressing.gd")
+const GardenDressing := preload("res://saina-garden-dressing.gd")
 const PROP_INFO := preload("res://assets/3d/estate-props.json")
 const AVATAR_MODEL := preload("res://assets/saina-3d.glb")
 
@@ -53,6 +56,8 @@ var sun: DirectionalLight3D
 var fill: DirectionalLight3D
 var rim: DirectionalLight3D
 var ground: Node3D
+var neighbourhood: Node3D
+var garden_dressing: Node3D
 var districts: Node3D
 var prop_layer: Node3D
 var lanterns: Node3D
@@ -125,15 +130,9 @@ func _ready() -> void:
 
 	ground = GROUND.instantiate()
 	stage.add_child(ground)
-	# An untextured imported base can ignore its baked vertex palette, which
-	# otherwise leaves all gaps between masonry pure white.
-	for mesh in _all_meshes(ground):
-		for i in mesh.mesh.get_surface_count():
-			var base := mesh.mesh.surface_get_material(i) as StandardMaterial3D
-			if base != null and base.resource_name == "sand" and not base.vertex_color_use_as_albedo:
-				var shaded := base.duplicate() as StandardMaterial3D
-				shaded.albedo_color = Color("#a77b51")
-				mesh.set_surface_override_material(i, shaded)
+	EstateLook.paint(ground)
+	neighbourhood = EstateLook.build_context()
+	stage.add_child(neighbourhood)
 	districts = DISTRICTS.instantiate()
 	stage.add_child(districts)
 	prop_layer = Node3D.new()
@@ -154,6 +153,9 @@ func _ready() -> void:
 	set_meta("prop_library", library)
 
 	_place_districts()
+	garden_dressing = GardenDressing.new()
+	stage.add_child(garden_dressing)
+	garden_dressing.populate(CELLS, EstateLook.GARDEN_AREAS, view_yaw)
 	_build_avatar()
 	world_ready = true
 	base_ortho = framing_size()
@@ -228,12 +230,7 @@ func show_prop(index: int, tint: Color = Color.WHITE) -> void:
 		return
 	var node := source.duplicate()
 	preview_pivot.add_child(node)
-	if tint != Color.WHITE:
-		var material := StandardMaterial3D.new()
-		material.vertex_color_use_as_albedo = true
-		material.albedo_color = tint
-		for mesh in _all_meshes(node):
-			mesh.material_override = material
+	EstateLook.paint_furniture(node, tint)
 	_fit_preview(node)
 
 func _fit_preview(node: Node3D) -> void:
@@ -295,31 +292,31 @@ func _build_environment() -> void:
 	pan.sun_curve = .12
 	sky.sky_material = pan
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_color = Color("#ffe6bd")
-	env.ambient_light_energy = .52
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#dceafa")
+	env.ambient_light_energy = .34
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	# SSAO is desktop-only and unsupported on Compatibility; keep it off and let
 	# the directional shadow do the grounding work.
 	env.ssao_enabled = false
-	env.glow_enabled = true
-	env.glow_intensity = .42
+	env.glow_enabled = false
+	env.glow_intensity = .38
 	env.glow_bloom = .06
 	env.glow_hdr_threshold = 1.0
 	env.fog_enabled = true
 	env.fog_light_color = Color("#f3dcb2")
-	env.fog_density = .006
+	env.fog_density = .003
 	env.fog_sky_affect = .25
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.02
-	env.adjustment_contrast = 1.09
+	env.adjustment_saturation = 1.10
+	env.adjustment_contrast = 1.15
 	world.environment = env
 	estate_environment = env
 	stage.add_child(world)
 
 	sun = DirectionalLight3D.new()
 	sun.light_color = Color("#ffe1b0")
-	sun.light_energy = .78
+	sun.light_energy = .76
 	sun.rotation_degrees = Vector3(-52, -38, 0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 60.0
@@ -380,6 +377,10 @@ func _place_districts() -> void:
 		var room: Node3D = by_prefix.get("district_%02d" % index)
 		if room != null:
 			room.position = district_origin(index)
+			EstateLook.paint(room, index)
+			var furnishing := SetDressing.build(index)
+			if furnishing != null:
+				room.add_child(furnishing)
 		else:
 			push_error("Estate district %02d is missing its imported geometry" % index)
 		room_nodes.append(room)
@@ -424,8 +425,8 @@ func add_prop(room: int, slot: int, prop_index: int, tint := 0.0) -> Node3D:
 	else:
 		node.add_child(source.duplicate())
 		node.scale = Vector3.ONE * prop_scale(prop_index)
-		if not is_zero_approx(tint):
-			_tint_mesh(node, tint)
+		var finish := Color.WHITE if is_zero_approx(tint) else Color.from_hsv(fposmod(tint / 360.0, 1.0), .65, 1.0).lerp(Color.WHITE, .50)
+		EstateLook.paint_furniture(node, finish)
 	node.position = district_origin(room) + prop_spot(room, slot)
 	node.set_meta(&"estate_room", room)
 	node.set_meta(&"estate_slot", slot)
@@ -487,17 +488,6 @@ func clear_props() -> void:
 		child.queue_free()
 	refresh_render()
 
-func _tint_mesh(node: Node3D, hue: float) -> void:
-	# Vertex colours carry the palette, so the second style just shifts hue.
-	# A per-instance material keeps the shared imported one untouched.
-	var shift := Color.from_hsv(fposmod(hue / 360.0, 1.0), 1.0, 1.0).lerp(Color.WHITE, .45)
-	for mesh in _all_meshes(node):
-		var material := StandardMaterial3D.new()
-		material.vertex_color_use_as_albedo = true
-		material.albedo_color = shift
-		material.roughness = .82
-		mesh.material_override = material
-
 func _all_meshes(node: Node) -> Array[MeshInstance3D]:
 	var out: Array[MeshInstance3D] = []
 	if node is MeshInstance3D:
@@ -556,7 +546,9 @@ func _set_darkness(node: Node, amount: float) -> void:
 				material.vertex_color_use_as_albedo = true
 				material.roughness = .85
 				mesh_instance.set_surface_override_material(surface, material)
-			(material as StandardMaterial3D).albedo_color = tint
+			var style := material as StandardMaterial3D
+			var original: Color = style.get_meta(&"estate_base_color", Color.WHITE)
+			style.albedo_color = original * tint
 	for child in node.get_children():
 		_set_darkness(child, amount)
 
@@ -612,17 +604,20 @@ func _apply_zone_visibility() -> void:
 	zone_backdrop.visible = active
 	zone_plate.visible = active
 	ground.visible = not active
+	neighbourhood.visible = not active
+	garden_dressing.visible = not active
 	# The transparent live viewport sits in front of the art. Avoid drawing
 	# the 3D sky or old room shells over the art; leave actor, effects and props.
 	estate_environment.background_mode = Environment.BG_CLEAR_COLOR if active else Environment.BG_SKY
 	# Bloom, distance fog and tone mapping are right for the 3D overview, but
 	# bleach the authored colors when compositing a lit actor on transparent art.
 	estate_environment.fog_enabled = not active
-	estate_environment.glow_enabled = not active
+	estate_environment.glow_enabled = false
 	estate_environment.adjustment_enabled = not active
 	estate_environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR if active else Environment.TONE_MAPPER_FILMIC
-	estate_environment.ambient_light_energy = .44 if active else .52
-	sun.light_energy = .77 if active else .78
+	estate_environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if active else Environment.AMBIENT_SOURCE_COLOR
+	estate_environment.ambient_light_energy = .44 if active else .34
+	sun.light_energy = .77 if active else .76
 	fill.light_energy = .36 if active else .26
 	lanterns.visible = not active
 	if is_instance_valid(avatar):
@@ -755,10 +750,20 @@ func restore_overview() -> void:
 
 func pan(offset: Vector2) -> void:
 	var right := Vector3(cos(view_yaw), 0, -sin(view_yaw))
-	var forward := Vector3(-sin(view_yaw), 0, -cos(view_yaw))
-	focus += (right * offset.x + forward * offset.y) / 260.0 / maxf(overview_zoom, .05)
+	var near := Vector3(sin(view_yaw), 0, cos(view_yaw))
+	var world_per_pixel := camera.size / maxf(size.y, 1.0)
+	focus -= world_per_pixel * (right * offset.x + near * offset.y / sin(view_pitch))
+	var centre := district_origin(zone_plate_room) if zone_plate_room >= 0 else Vector3.ZERO
+	var edge := 5.0 if zone_plate_room >= 0 else 16.0
+	focus.x = clampf(focus.x, centre.x - edge, centre.x + edge)
+	focus.z = clampf(focus.z, centre.z - edge, centre.z + edge)
 	focus.y = FOCUS_HEIGHT
 	apply_camera()
+
+func frame_room(zoom: float) -> void:
+	frame_bias = 0.0
+	overview_zoom = zoom
+	follow(walking_position())
 
 func orbit(delta_yaw: float, delta_pitch: float) -> void:
 	if zone_plate_room >= 0:

@@ -337,11 +337,35 @@ def build_district(kit: Kit, index: int, spec: dict):
 
     if not outdoor:
         floor_inlay(kit, hero)
-    # The main reception hall keeps its mosaic rosette visible.
-    if not outdoor and not hero and not spec.get("pool"):
-        P("carpet", "carpet_red").plane((0, 0.012, 0), (2.2, 1.5), c("carpet_red"))
-        P("carpet", "carpet_cream").plane((0, 0.016, 0), (1.7, 1.05), c("carpet_cream"))
-        P("carpet", "carpet_blue").plane((0, 0.02, 0), (1.0, 0.62), c("carpet_blue"))
+    textile = {
+        "grandmother": (-.12,-.37,1.76,1.11,(.32,.16,.27)),
+        "guesthouse": (.23,.15,2.1,1.53,(.32,.11,.15)),
+        "bedroom": (-.06,.36,1.88,1.18,(.16,.25,.33)),
+        "living": (.36,.11,2.33,1.64,(.18,.28,.20)),
+        "teahouse": (.12,.30,2.30,1.45,(.37,.13,.17)),
+        "music": (.14,-.54,1.59,1.27,(.20,.24,.37)),
+    }.get(spec["name"])
+    if textile:
+        x,z,w,d,tint = textile
+        rug = P("carpet", "carpet")
+        gold = (.67,.48,.25)
+        green = (.31,.44,.33)
+        rug.plane((x,.016,z),(w,d),gold)
+        rug.plane((x,.018,z),(w-.072,d-.072),tint)
+        rug.plane((x,.020,z),(w-.20,d-.20),tuple(i*.78 for i in tint))
+        for sign in (-1, 1):
+            for k in range(12):
+                u = x + (k-5.5) * (w-.2)/12
+                zz = z + sign*(d-.14)/2
+                points = [(u-.034,.022,zz), (u,.022,zz+.023), (u+.034,.022,zz), (u,.022,zz-.023)]
+                rug.quad(*points,(0,1,0),gold if k%2 else green)
+        for j in range(4):
+            rx,rz = (w*.27-j*.043),(d*.31-j*.04)
+            if rx <= .06 or rz <= .06:
+                break
+            y = .025+j*.001
+            vertices = [(x,y,z-rz), (x-rx,y,z), (x,y,z+rz), (x+rx,y,z)]
+            rug.quad(*vertices,(0,1,0),[gold,tint,green,gold][j])
 
     if spec.get("pool"):
         P("water", "water").box((0, 0.02, 0), (1.9, 0.04, 1.5), c("water"))
@@ -364,11 +388,6 @@ def build_district(kit: Kit, index: int, spec: dict):
         # low parapet on the back edges only: gives depth without hiding the floor
         P(wall_key or "stone", "stone").box((0, 0.22, -half + .1), (size, .44, .2), c("stone"))
         P(wall_key or "stone", "stone").box((-half + .1, 0.22, 0), (.2, .44, size), c("stone"))
-        # cypress/tree silhouettes
-        if spec.get("cypress") or spec.get("trees"):
-            for (tx, tz, scale) in [(-1.25, -1.25, 1.0), (1.3, -1.3, .85), (-1.35, 1.2, .9)]:
-                P("leaf_dark", "leaf_dark").cylinder((tx, 0.15, tz), .16 * scale, 1.5 * scale, c("leaf_dark"), segments=8, top_radius=.02)
-                P("leaf", "leaf").sphere((tx, 0.5 * scale, tz), .3 * scale, c("leaf"), rings=6, segments=8)
         if spec.get("garden"):
             for sign in (-1, 1):
                 P("leaf", "leaf").box((sign * 1.15, 0.1, 1.4), (1.10, .12, .3), c("leaf"))
@@ -389,16 +408,39 @@ def build_district(kit: Kit, index: int, spec: dict):
     P("stone", "stone").box((half - .07, -0.02, 0), (.14, 0.22, size), c("stone"), top_color=c("tile_cream"))
 
     if not hero:
-        # windows on the back wall
-        for wx in (-1.05, 1.05):
-            P("glass", "glass").arch_window((wx, .95, -half + .2), .7, 1.35, c("glass"), yaw=0.0)
-            P("wood", "wood").box((wx, .9, -half + .185), (.9, .06, .05), c("wood"))
-            P("wood", "wood").box((wx, .9, -half + .185), (.06, 1.5, .05), c("wood"))
-        # door in the middle of the back wall, framed in gold with a carved lintel
-        P("wood_dark", "wood_dark").arch_window((0, .0, -half + .2), .95, 1.7, c("wood_dark"))
-        P("gold", "gold").arch_window((0, .0, -half + .195), 1.12, 1.84, c("gold"))
-        P("gold", "gold").box((0, .02, -half + .2), (1.3, .06, .06), c("gold"))
-        P("gold_light", "gold_light").sphere((0, 1.05, -half + .26), .05, c("gold_light"), rings=4, segments=6)
+        glazing = [(37,63,72), (42,79,85), (89,82,114), (54,48,41), (61,94,70)]
+        tone = tuple(v/255 for v in glazing[index % len(glazing)])
+        simple = spec["name"] in {"garage", "storage", "oilmill", "treasury"}
+        for wx in (-1.09, 1.09):
+            width = .62 if simple else .80
+            sill = 1.07 if simple else .82
+            tall = .83 if simple else 1.25
+            P("plaster_warm", "plaster_warm").arch_window((wx,sill-.07,-1.805),width+.15,tall+.17,c("plaster_warm"),recess=.004)
+            P("wood_dark", "wood_dark").arch_window((wx,sill-.036,-1.794),width+.057,tall+.074,c("wood_dark"),recess=.003)
+            P("glass", "glass").arch_window((wx,sill,-1.78),width,tall,tone,recess=.004)
+            P("stone", "stone").box((wx,sill,-1.745),(width+.20,.064,.15),(.54,.42,.31))
+            for dx in (-width*.23, 0, width*.23):
+                length = tall - width*.40 if dx else tall-.09
+                P("wood_dark", "wood_dark").box((wx+dx,sill+length/2,-1.765),(.028,length,.04),(.26,.18,.13))
+            for dy in (tall*.26,tall*.51,tall*.72):
+                P("wood_dark", "wood_dark").box((wx,sill+dy,-1.765),(width,.027,.04),(.33,.21,.13))
+            if not simple:
+                for j, dx in enumerate((-width*.36,-width*.11,width*.11,width*.36)):
+                    pane = [(.41,.24,.14),(.29,.40,.37),(.33,.26,.40),(.46,.35,.19)][(index+j)%4]
+                    P("glass", "glass").box((wx+dx,sill+tall*.64,-1.771),(width*.17,tall*.15,.007),pane)
+        if not spec.get("shelves") and not spec.get("oven"):
+            if index % 3 == 2:
+                P("tile_teal", "tile_teal").arch_window((0,.17,-1.797),.78,1.37,c("tile_deep"),recess=.003)
+                for y in (.57,1.03):
+                    P("wood_dark", "wood_dark").box((0,y,-1.715),(.75,.041,.21),c("wood_dark"))
+            else:
+                P("plaster_warm", "plaster_warm").arch_window((0,.0,-1.807),1.12,1.90,c("plaster_warm"),recess=.005)
+                P("wood_dark", "wood_dark").arch_window((0,.02,-1.786),.88,1.74,(.26,.14,.085),recess=.005)
+                for x in (-.23,.0,.23):
+                    P("wood", "wood").box((x,.76,-1.762),(.035,1.46,.044),(.32,.19,.11))
+                for y in (.37,1.12):
+                    P("wood_light", "wood_light").box((0,y,-1.744),(.77,.038,.027),(.41,.27,.15))
+                P("gold", "gold").sphere((.21,.89,-1.713),.031,c("gold"),rings=5,segments=8)
 
     if spec.get("columns"):
         for (cx, cz) in [(-1.6, -1.6), (1.6, -1.6)]:
@@ -896,8 +938,6 @@ def build_ground(out_path):
                 P("leaf", "leaf").box((x, .01, z + sign * 1.38), (3.1, .13, .22), c("leaf_dark"), top_color=c("leaf"))
                 P("leaf", "leaf").box((x + sign * 1.44, .01, z), (.23, .13, 2.7), c("leaf_dark"), top_color=c("leaf"))
             P("leaf_dark", "leaf_dark").plane((x, .012, z), (2.68, 2.49), (.24, .27, .12))
-            for i, j in ((-.93, -.80), (.93, -.80), (-.93, .80), (.93, .80)):
-                P("leaf", "leaf").sphere((x+i, .26, z+j), .27, c("leaf"), segments=8, rings=5)
     # A rill in the unbuilt southwest parcel, clear of the walking lanes.
     P("tile_teal", "tile_teal").box((left, .008, front_z[-1] - cell/2), (.65, .1, 3.1), c("tile_teal"))
     P("water", "water").box((left, .01, front_z[-1] - cell/2), (.45, .1, 2.9), c("water"))

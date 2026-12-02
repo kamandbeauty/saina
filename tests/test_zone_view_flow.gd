@@ -14,7 +14,10 @@ func run() -> void:
 	root.add_child(game)
 	await process_frame
 	var estate = game.estate3d
-	if not check(estate.zone_plate_room == 0 and estate.zone_plate.texture != null and not estate.ground.visible, "Home opens interactive courtyard art"):
+	if not check(estate.zone_plate_room == -1 and estate.ground.visible and estate.neighbourhood.visible, "Home opens directly on the seamless map"):
+		return
+	game.toggle_zone_art()
+	if not check(estate.zone_plate_room == 0 and estate.zone_plate.texture != null and not estate.ground.visible, "Close-up opens interactive courtyard art"):
 		return
 	var courtyard_prop: Node3D = estate.add_prop(0, 0, 85)
 	var reception_prop: Node3D = estate.add_prop(1, 0, 85)

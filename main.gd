@@ -104,7 +104,8 @@ var map_mouse_down := false
 var map_tags: Array[Button] = []
 var map_tools: Array[Button] = []
 var zone_view_button: Button
-var prefer_zone_art := true
+var prefer_zone_art := false
+var roam_close := true
 var travelling := false
 var old_layers: Dictionary = {}
 var wear_layers: Dictionary = {}
@@ -582,7 +583,9 @@ func go_home(placed_item: int = -1) -> void:
 	estate3d.set_viewport_size(size)
 	estate3d.place_home_avatar(room)
 	for zone in ROOMS.size():
-		if not room_unlocked(zone) or (zone != 0 and not progress.visited.has(zone)):
+		if not room_unlocked(zone):
+			estate3d.set_room_light(.42, zone)
+		elif zone != 0 and not progress.visited.has(zone):
 			estate3d.set_room_light(.26, zone)
 		for slot in room_items(zone).size():
 			var index: int = room_items(zone)[slot]
@@ -606,6 +609,9 @@ func go_home(placed_item: int = -1) -> void:
 	if prefer_zone_art and room_unlocked(room) and estate3d.show_zone_plate(room, progress.fixed.has(room), cleared(room)):
 		if not was_same_zone:
 			map_zoom = 1.0
+	elif roam_close:
+		map_zoom = maxf(map_zoom, 1.70)
+		estate3d.frame_room(map_zoom)
 	build_mansion_menus(room)
 	layout_screen()
 	if estate3d.zone_plate_room < 0 and map_zoom <= minimum_map_zoom()+.001:
@@ -742,7 +748,7 @@ func build_mansion_menus(room: int) -> void:
 	button(left_menu, Rect2(10, 157, 112, 42), "راهنما", help)
 	if has_zone_view:
 		zone_view_button = button(left_menu, Rect2(10, 206, 112, 42), "نمای نزدیک", toggle_zone_art)
-		zone_view_button.tooltip_text = "نمای نزدیک یا مسیرهای پیادهٔ عمارت"
+		zone_view_button.tooltip_text = "نمای نزدیک اختصاصی یا گشت‌وگذار در عمارت"
 	var zoom_out := button(left_menu, Rect2(10, zoom_y, 34, 41), "−", func(): change_map_zoom(-.12))
 	zoom_out.tooltip_text = "دور کردن نما"
 	var zoom_in := button(left_menu, Rect2(49, zoom_y, 34, 41), "+", func(): change_map_zoom(.12))
@@ -829,7 +835,7 @@ func apply_map_view() -> void:
 		map_tools[1].disabled = travelling or map_zoom >= 3.4 - .001
 		map_tools[2].disabled = travelling
 	if is_instance_valid(zone_view_button):
-		zone_view_button.text = "مسیرهای عمارت" if estate3d.zone_plate_room >= 0 else "نمای نزدیک"
+		zone_view_button.text = "گشت در عمارت" if estate3d.zone_plate_room >= 0 else "نمای نزدیک"
 		zone_view_button.disabled = travelling
 	refresh_room_tags()
 
@@ -881,7 +887,12 @@ func toggle_zone_art() -> void:
 	if travelling or is_instance_valid(overlay) or not is_instance_valid(estate3d):
 		return
 	if estate3d.zone_plate_room >= 0:
-		restore_overview()
+		estate3d.restore_overview()
+		prefer_zone_art = false
+		roam_close = true
+		map_zoom = 1.70
+		estate3d.frame_room(map_zoom)
+		apply_map_view()
 		return
 	var room := current_room()
 	if room_unlocked(room) and estate3d.show_zone_plate(room, progress.fixed.has(room), cleared(room)):
@@ -895,6 +906,7 @@ func restore_overview() -> void:
 	if travelling or is_instance_valid(overlay):
 		return
 	prefer_zone_art = false
+	roam_close = false
 	map_touches.clear()
 	map_mouse_down = false
 	map_zoom = minimum_map_zoom()
@@ -1016,6 +1028,7 @@ func pick_room(room: int) -> void:
 	else:
 		estate3d.place_home_avatar(room)
 	progress.room = room
+	roam_close = true
 	save_progress()
 	refresh_arrival(room)
 	if not progress.visited.has(room):
