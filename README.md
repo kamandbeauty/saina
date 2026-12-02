@@ -95,3 +95,14 @@ godot --headless --path . --install-android-build-template --export-debug "Andro
 ```
 
 برای به‌روزرسانی مستقیم روی نسخه‌های قبلی، همراه با شناسهٔ بستهٔ فعلی از همان کلید امضای نسخهٔ نصب‌شده استفاده کنید.
+
+## رندر وسایل در بلندر
+
+فایل‌های بازی در `assets/estate-props/` خروجی سبک WebP هستند. برای بازسازی، مسیرهای زیر را از ریشهٔ مخزن به بلندر بدهید. فایل‌های متریال در `assets/materials/` قرار دارند.
+
+```sh
+blender -b --python tools/build_estate_models.py
+blender -b --python tools/render_estate_sprites.py -- assets/models assets/estate-props
+```
+
+خروجی‌های میانی GLB در `assets/models/` برای بازسازی رندر هستند. در نسخهٔ اندروید فقط رندر وسایل بارگذاری می‌شود.

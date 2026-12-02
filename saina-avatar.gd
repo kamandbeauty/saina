@@ -27,12 +27,12 @@ func _ready() -> void:
 	environment.background_mode = Environment.BG_CLEAR_COLOR
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#fff0df")
-	environment.ambient_light_energy = .72
+	environment.ambient_light_energy = .55
 	sky.environment = environment
 	stage.add_child(sky)
 	var key := DirectionalLight3D.new()
 	key.light_color = Color("#ffe4c2")
-	key.light_energy = 1.18
+	key.light_energy = 1.30
 	key.rotation_degrees = Vector3(-51,-33,0)
 	stage.add_child(key)
 	var fill := DirectionalLight3D.new()
@@ -42,7 +42,7 @@ func _ready() -> void:
 	stage.add_child(fill)
 	var rim := DirectionalLight3D.new()
 	rim.light_color = Color("#ffcd84")
-	rim.light_energy = .42
+	rim.light_energy = .63
 	rim.rotation_degrees = Vector3(-35, 155, 0)
 	stage.add_child(rim)
 	body = MODEL.instantiate()

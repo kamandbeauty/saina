@@ -435,7 +435,8 @@ func new_view() -> void:
 	mansion_scene = null
 	backdrop = null
 	if screen == "board":
-		backdrop = picture(view, Rect2(0, 0, WIDTH, HEIGHT), "pistachio-orchard.webp", true)
+		backdrop = picture(view, Rect2(0, 0, WIDTH, HEIGHT), "courtyard.jpg", true)
+		backdrop.modulate = Color("#b5a9a2")
 	layout_screen()
 
 func update_wallet() -> void:
@@ -519,6 +520,9 @@ func room_texture(room: int) -> String:
 	return "iso-chapter-%d.webp" % room
 
 func prop_texture(index: int) -> String:
+	var render := "estate-props/prop-%03d.webp" % index
+	if ResourceLoader.exists("res://assets/" + render):
+		return render
 	if index in [3,4,5,11,12]:
 		return "hall-%d.svg" % index
 	if index in [0,1,2,9,10]:
@@ -594,13 +598,14 @@ func go_home(placed_item: int = -1) -> void:
 				continue
 			var foot := Estate.project(p+spots[slot])
 			var extent := Estate.prop_extent(zone,slot)
+			add_prop_shadow(map_world, foot, extent)
 			var prop := picture(map_world,Rect2(foot-Vector2(extent.x*.5,extent.y),extent),prop_texture(index))
 			prop.z_index = 1
 			if int(progress.items[index]) == 1:
 				apply_hue(prop,float(content.projects[index].hue))
 			if index == placed_item:
 				place_new_item(prop,foot)
-		var tag := button(map_world,Rect2(Estate.feet(zone)-Vector2(55,16),Vector2(110,32)),ROOMS[zone]+("" if room_unlocked(zone) else " ◇"),func(): pick_room(zone),zone==room)
+		var tag := button(map_world,Rect2(Estate.project(Estate.doorway(zone)+Vector2(0,22))-Vector2(55,16),Vector2(110,32)),ROOMS[zone]+("" if room_unlocked(zone) else " ◇"),func(): pick_room(zone),zone==room)
 		tag.add_theme_font_size_override("font_size",12)
 		map_tags.append(tag)
 	create_avatar(room)
@@ -612,11 +617,11 @@ func go_home(placed_item: int = -1) -> void:
 
 
 func ornamented_rail(parent: Control, rect: Rect2) -> Panel:
-	var frame := panel(parent, rect, Color("#0c2829f6"), Color("#cfa467"), 17)
-	var edge := box(Color("#0c2829f6"), Color("#cfa467"), 17, true)
+	var frame := panel(parent, rect, Color("#341523"), Color("#ffce78"), 17)
+	var edge := box(Color("#341523"), Color("#ffce78"), 17, true)
 	edge.set_border_width_all(2)
 	frame.add_theme_stylebox_override("panel", edge)
-	panel(frame, Rect2(Vector2(5, 5), rect.size - Vector2(10, 10)), Color("#153f38b0"), Color("#967244"), 13)
+	panel(frame, Rect2(Vector2(5, 5), rect.size - Vector2(10, 10)), Color("#722447"), Color("#b76d57"), 13)
 	for x in [9.0, rect.size.x - 9.0]:
 		for y in [12.0, rect.size.y - 12.0]:
 			var inlay := flat(frame, Rect2(x - 2, y - 2, 4, 4), Color("#e8bf81"))
@@ -626,16 +631,10 @@ func ornamented_rail(parent: Control, rect: Rect2) -> Panel:
 
 func rail_button(parent: Control, rect: Rect2, caption: String, action: Callable, icon: String = "", accent: bool = false) -> Button:
 	var control := button(parent, rect, caption, action, accent)
-	var base := Color("#e5be77") if accent else Color("#1a4c46")
-	var border := Color("#ffe4aa") if accent else Color("#719f83")
-	for state in ["normal", "hover", "pressed"]:
-		var fill: Color = {"normal":base, "hover":base.lightened(.13), "pressed":base.darkened(.17)}[state]
-		var face := box(fill, border, 9, state == "normal")
-		face.content_margin_left = 7
-		face.content_margin_right = 7
-		face.content_margin_top = 4
-		face.content_margin_bottom = 4
-		control.add_theme_stylebox_override(state, face)
+	var palette := "amber" if accent else "teal"
+	control.add_theme_stylebox_override("normal", button_face(palette))
+	control.add_theme_stylebox_override("hover", button_face(palette, Color("#ffebc8")))
+	control.add_theme_stylebox_override("pressed", button_face(palette, Color("#b4b1bd")))
 	control.add_theme_font_size_override("font_size", 14)
 	if not icon.is_empty():
 		control.icon = texture_asset(icon)
@@ -645,8 +644,10 @@ func rail_button(parent: Control, rect: Rect2, caption: String, action: Callable
 	return control
 
 func build_mansion_menus(room: int) -> void:
-	left_menu = panel(mansion_scene, Rect2(0, 0, 132, 281), Color("#193b34e7"), Color("#bfa16c"), 14)
-	right_menu = panel(mansion_scene, Rect2(0, 0, 142, 325), Color("#193b34e7"), Color("#bfa16c"), 14)
+	left_menu = ornamented_rail(mansion_scene, Rect2(0, 0, 132, 281))
+	left_menu.z_index = 5
+	right_menu = ornamented_rail(mansion_scene, Rect2(0, 0, 142, 325))
+	right_menu.z_index = 5
 	button(left_menu, Rect2(10, 10, 112, 42), "بخش‌ها", room_directory)
 	button(left_menu, Rect2(10, 59, 112, 42), "جوایز", reward_menu)
 	button(left_menu, Rect2(10, 108, 112, 42), "تنظیمات", audio_menu)
@@ -740,6 +741,19 @@ func shade_room(zone: int) -> void:
 	shade.color = Color("#19283343")
 	shade.antialiased = true
 	map_world.add_child(shade)
+
+func add_prop_shadow(parent: Control, foot: Vector2, extent: Vector2) -> void:
+	for shadow in range(3):
+		var contact := Polygon2D.new()
+		var outline := PackedVector2Array()
+		var radius := extent.x * (0.32 - 0.06 * shadow)
+		for edge in range(24):
+			var angle := TAU * edge / 24.0
+			outline.append(foot + Vector2(cos(angle) * radius, sin(angle) * radius * .28))
+		contact.polygon = outline
+		contact.color = Color(.17, .11, .08, .10)
+		contact.antialiased = true
+		parent.add_child(contact)
 
 func place_new_item(prop: TextureRect, feet: Vector2) -> void:
 	if rapid or DisplayServer.get_name() == "headless":
@@ -1284,13 +1298,13 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	target_signature.clear()
 	save_checkpoint()
 
-	panel(view, Rect2(42, 18, 194, 55), Color("#143d36f2"), Color("#d9b670"), 11)
+	panel(view, Rect2(42, 18, 194, 55), Color("#551f3b"), Color("#ffcf72"), 11)
 	wordmark(view, Vector2(53, 24))
 	back_button = palace_control(view, Rect2(65, 439, 48, 48), "", "back", confirm_leave_stage, true)
 	back_button.tooltip_text = "بازگشت به عمارت"
 	var guide := palace_control(view, Rect2(786, 439, 48, 48), "", "help", help, true)
 	guide.tooltip_text = "راهنمای بازی"
-	var badge := panel(view, Rect2(724, 22, 111, 46), Color("#143d36f2"), Color("#d9b670"), 11)
+	var badge := panel(view, Rect2(724, 22, 111, 46), Color("#551f3b"), Color("#ffcf72"), 11)
 	var best_stars := clampi(int(progress.stars.get(index, 1 if progress.scores.has(index) else 0)), 0, 3)
 	label(badge, Rect2(4, 0, 103, 44), "★".repeat(best_stars)+"☆".repeat(3-best_stars), 22, GOLD)
 	var objectives := ornamented_rail(view, Rect2(73, 100, 146, 326))
@@ -1309,6 +1323,7 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	var score_chip := panel(objectives, Rect2(12, 285, 122, 29), Color("#0a2528"), Color("#678674"), 8)
 	score_label = label(score_chip, Rect2(0, 0, 122, 29), "", 12, GOLD)
 	if board.blocked.is_empty():
+		panel(view, Rect2(GRID_X - 10, GRID_Y - 10, GRID_SIZE + 16, GRID_SIZE + 18), Color("#713720"), Color("#723c21"), 16)
 		panel(view, Rect2(GRID_X - 8, GRID_Y - 8, GRID_SIZE + 12, GRID_SIZE + 12), Color("#e09616"), Color("#ffec84"), 15)
 		panel(view, Rect2(GRID_X - 4, GRID_Y - 4, GRID_SIZE + 4, GRID_SIZE + 4), Color("#9a4f25"), Color("#ffe5a0"), 10)
 	tiles.clear()

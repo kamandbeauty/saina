@@ -30,7 +30,18 @@ func wall(a: Vector2,b: Vector2,h: float) -> void:
 	var p := project(a)
 	var q := project(b)
 	var up := Vector2(0,-h)
-	quad(p,q,q+up,p+up,Color("#d6ad88"))
+	var plaster := Color("#d6ad88") if absf(a.x-b.x) > 1.0 else Color("#bc9475")
+	quad(p,q,q+up,p+up,plaster)
+	for band in range(5):
+		var top := up * float(band) / 5.0
+		var bottom := up * float(band + 1) / 5.0
+		quad(p+top,q+top,q+bottom,p+bottom,plaster.lightened(float(band) * .028))
+	if h > 30:
+		for i in range(1, 13):
+			var t := float(i) / 13.0
+			var mark := p.lerp(q, t) + Vector2(0, -13)
+			draw_line(mark, mark + Vector2(0, -8), plaster.darkened(.22), 1.0, true)
+		draw_line(p+Vector2(0,-22),q+Vector2(0,-22),Color("#efd6aa"),2,true)
 	for i in range(1,5):
 		var v := up*i/5.0
 		draw_line(p+v,q+v,Color("#b28e70"),1)
@@ -82,6 +93,7 @@ func plinth(p: Vector2) -> void:
 	draw_line(d,e,Color("#f2d9b6"),2,true)
 	draw_line(b,e,Color("#e2c29c"),2,true)
 # Permanent architectural finishes only; furniture and landscaping remain purchasable.
+const TIMBER_ROOMS := [4,7,10,11,17,18]
 const FINISHES := ["#c2a88b","#e6c8a4","#bba18a","#c8a17e","#e1bda7","#c4c9ad","#b5c9c4","#e0c3a0","#a99b8c","#c3ad91","#e3c4b8","#d9c8b3","#b6a48d","#a9aaa5","#bda58c","#cbb394","#bba88b","#d8b28e","#c7b5a0","#b6b9b2","#a7a5a0","#a6aaa9","#d9bd98"]
 var material_cache: Dictionary = {}
 func material_floor(p: Vector2, s: Vector2, key: String) -> void:
@@ -200,8 +212,31 @@ var darkness: Dictionary = {}
 func set_room_light(value: float, room: int) -> void:
 	darkness[room] = value
 	queue_redraw()
+func garden_edge(p: Vector2, variation: int) -> void:
+	floor_rect(p,Vector2(218,18),Color("#9e8663"))
+	floor_rect(p+Vector2(2,2),Vector2(214,14),Color("#554736"))
+	for i in range(34):
+		var x := 6.0 + i * 6.1
+		var y := 4.0 + float((i * 11 + variation * 7) % 10)
+		var stem := project(p+Vector2(x,y))
+		var rise := 3.0 + float((i * 7 + variation) % 5)
+		draw_line(stem,stem+Vector2(-3,-rise),Color("#456c36"),2,true)
+		draw_line(stem,stem+Vector2(3,-rise-1),Color("#72964c"),2,true)
+		if (i+variation)%3 == 0:
+			var blossom := stem+Vector2(3,-rise-1)
+			var petal := Color("#ec9a82") if (variation+i)%2 == 0 else Color("#ca82bd")
+			draw_circle(blossom,2.4,petal)
+			draw_circle(blossom+Vector2(0,-.7),.9,Color("#ffe6a3"))
+
 func _draw() -> void:
-	floor_rect(Vector2(-100,-100),Vector2(1800,2100),Color("#b4a58c"))
+	floor_rect(Vector2(-100,-100),Vector2(1800,2100),Color("#838c58"))
+	for row in 6:
+		for col in 5:
+			var garden := Vector2(col,row)*STEP
+			floor_rect(garden+Vector2(244,0),Vector2(60,220),Color("#74854e"))
+			for strip in 12:
+				var patch := garden+Vector2(251+float((strip*17+row*7)%29),8+strip*17)
+				floor_rect(patch,Vector2(12,9),Color("#7f9057").lightened(float(strip%4)*.03))
 	# Continuous paved access lanes between every row and along the west edge.
 	floor_rect(Vector2(-80,-40),Vector2(60,2000),Color("#d3c4ad"))
 	for row in 6:
@@ -212,6 +247,7 @@ func _draw() -> void:
 			draw_line(a,project(Vector2(x,y+60)),Color("#b6a58e"),1,true)
 		for edge in [0.0,60.0]:
 			draw_line(project(Vector2(-80,y+edge)),project(Vector2(1680,y+edge)),Color("#eee0c8"),3,true)
+		draw_line(project(Vector2(-80,y+30)),project(Vector2(1680,y+30)),Color("#bdaa8c"),1,true)
 	for room in CELLS.size():
 		var p := base(room)
 		var outdoor: bool = room in OUTSIDE
@@ -226,7 +262,10 @@ func _draw() -> void:
 				floor_rect(p+Vector2(x*20,y*20),Vector2(20,20),tint)
 				if not outdoor:
 					var tile := p+Vector2(x*20,y*20)
-					draw_line(project(tile),project(tile+Vector2(20,0)),Color("#c5a587"),.7,true)
+					if room != 1 and room != 2:
+						var surface := "hall_wood" if room in TIMBER_ROOMS else "hall_marble"
+						material_floor(tile+Vector2(.6,.6),Vector2(18.8,18.8),surface)
+					draw_line(project(tile),project(tile+Vector2(20,0)),tint.darkened(.21),.7,true)
 					draw_line(project(tile),project(tile+Vector2(0,20)),Color("#c5a587"),.7,true)
 		room_finish(room,p)
 		if not outdoor:
