@@ -1,0 +1,798 @@
+"""Saina estate art direction: one palette, 23 districts, 115 props, 3D geometry.
+
+The module is deliberately dependency free so it can run in CI and in the
+sandbox: it builds triangle soup with Python and writes GLB through
+`gltf_writer.Scene`.
+"""
+from __future__ import annotations
+
+import math
+
+from gltf_writer import Mat4, Primitive, Scene, normalize, write_glb
+
+
+# ------------------------------------------------------------------ palette
+def hex_rgb(value):
+    value = value.lstrip("#")
+    return tuple(int(value[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+
+PALETTE = {
+    "plaster": "#efdcbc",
+    "plaster_warm": "#e7cda6",
+    "plaster_cool": "#eadfc9",
+    "tile_teal": "#2f7f86",
+    "tile_deep": "#1d5a63",
+    "tile_cream": "#f2e6cf",
+    "brick": "#b06a4a",
+    "brick_dark": "#8a4f3a",
+    "wood": "#8a5a35",
+    "wood_dark": "#5d3b24",
+    "wood_light": "#c49a63",
+    "gold": "#d9a84f",
+    "gold_light": "#f2d38a",
+    "copper": "#b8734b",
+    "carpet_red": "#9c3a3f",
+    "carpet_blue": "#315c7a",
+    "carpet_cream": "#e7d3ab",
+    "rose": "#d0607a",
+    "leaf": "#4f7f4a",
+    "leaf_dark": "#33583a",
+    "water": "#3d93ad",
+    "stone": "#c4b39d",
+    "sand": "#dcc49b",
+    "sand_dark": "#bda077",
+    "stone_dark": "#8d7d6b",
+    "cloth": "#e6dccb",
+    "night": "#16222a",
+    "glass": "#8fc6d6",
+    "glow": "#ffcf82",
+    "ceramic": "#cfe3dd",
+    "ceramic_blue": "#3c8fa0",
+    "cream": "#f7ecd8",
+    "ink": "#3a2a26",
+    "roof": "#5d6f74",
+    "roof_warm": "#a4643f",
+    "metal": "#8d9095",
+    "fire": "#ff9a4a",
+    "fruit": "#c94c3f",
+}
+
+# District identities: (wall, floor, accent, is_outdoor, roof)
+# Each district is readable at a glance, which is the whole point of an art bible.
+DISTRICTS = [
+    # 0 courtyard - open tiled yard with a pool
+    dict(name="courtyard", wall="plaster", floor="tile_teal", accent="tile_cream",
+         outdoor=True, roof=None, pool=True, garden=True),
+    # 1 hall - grand reception, marble and gold
+    dict(name="hall", wall="plaster_warm", floor="cream", accent="gold",
+         outdoor=False, roof="roof", columns=True, chandelier=True),
+    # 2 library - wood shelves, carpet
+    dict(name="library", wall="plaster_cool", floor="wood", accent="carpet_red",
+         outdoor=False, roof="roof_warm", shelves=True),
+    # 3 kitchen (traditional) - brick dome oven
+    dict(name="kitchen", wall="brick", floor="tile_cream", accent="copper",
+         outdoor=False, roof="roof_warm", oven=True),
+    # 4 grandmother's room - soft plaster, curtains
+    dict(name="grandmother", wall="plaster", floor="carpet_blue", accent="rose",
+         outdoor=False, roof="roof", curtains=True),
+    # 5 greenhouse - glass roof, plants
+    dict(name="greenhouse", wall="glass", floor="stone", accent="leaf",
+         outdoor=False, roof="glass", plants=True),
+    # 6 poolhouse (howz khane) - water, arches
+    dict(name="poolhouse", wall="tile_teal", floor="tile_deep", accent="gold",
+         outdoor=False, roof="roof", pool=True, arches=True),
+    # 7 guesthouse - rugs, cushions
+    dict(name="guesthouse", wall="plaster_warm", floor="carpet_cream", accent="carpet_red",
+         outdoor=False, roof="roof_warm", cushions=True),
+    # 8 treasury - stone vault
+    dict(name="treasury", wall="stone", floor="stone_dark", accent="gold",
+         outdoor=False, roof="roof", vault=True),
+    # 9 persian garden - outdoor, cypress, water channel
+    dict(name="garden", wall=None, floor="stone", accent="leaf",
+         outdoor=True, roof=None, pool=True, garden=True, cypress=True),
+    # 10 saina's room - modern-ish soft room
+    dict(name="bedroom", wall="plaster_cool", floor="wood_light", accent="rose",
+         outdoor=False, roof="roof", curtains=True),
+    # 11 living room - sofa, TV
+    dict(name="living", wall="plaster_warm", floor="wood", accent="carpet_blue",
+         outdoor=False, roof="roof"),
+    # 12 storage - shelves, boxes
+    dict(name="storage", wall="plaster", floor="stone", accent="wood_dark",
+         outdoor=False, roof="roof_warm", shelves=True),
+    # 13 garage - concrete, tool bench
+    dict(name="garage", wall="stone", floor="stone_dark", accent="metal",
+         outdoor=False, roof="roof"),
+    # 14 oil mill - stone wheel
+    dict(name="oilmill", wall="brick", floor="stone", accent="wood_dark",
+         outdoor=False, roof="roof_warm", millstone=True),
+    # 15 craft workshop - loom, benches
+    dict(name="workshop", wall="plaster_warm", floor="wood", accent="carpet_red",
+         outdoor=False, roof="roof_warm", shelves=True),
+    # 16 orchard - outdoor with trees
+    dict(name="orchard", wall=None, floor="leaf", accent="fruit",
+         outdoor=True, roof=None, trees=True),
+    # 17 teahouse - samovar, low seating
+    dict(name="teahouse", wall="plaster", floor="carpet_red", accent="gold",
+         outdoor=False, roof="roof_warm", cushions=True),
+    # 18 music room - instruments
+    dict(name="music", wall="tile_teal", floor="wood", accent="gold",
+         outdoor=False, roof="roof", arches=True),
+    # 19 pond - outdoor water and dock
+    dict(name="pond", wall=None, floor="water", accent="leaf",
+         outdoor=True, roof=None, pool=True, trees=True),
+    # 20 bus stop - street
+    dict(name="busstop", wall=None, floor="stone", accent="metal",
+         outdoor=True, roof=None, street=True),
+    # 21 tram stop - street with clock
+    dict(name="tramstop", wall=None, floor="stone", accent="brick",
+         outdoor=True, roof=None, street=True),
+    # 22 celebration - festive courtyard
+    dict(name="celebration", wall="plaster", floor="tile_teal", accent="gold",
+         outdoor=True, roof=None, lanterns=True, arches=True),
+]
+
+
+# ------------------------------------------------------------------ props
+# (kind, label, height, seat/footprint, optional second colour key)
+PROPS = [
+    ("paper_pot", "گلدان گل کاغذی", 0.46, 0.42),
+    ("tiled_fountain", "فوارهٔ کاشی‌کاری", 0.62, 0.9),
+    ("porch_lantern", "فانوس ایوان", 0.85, 0.3),
+    ("carpet", "قالی ایرانی", 0.03, 1.5),
+    ("carved_bench", "نیمکت منبت‌کاری", 0.5, 1.2),
+    ("floor_lamp", "چراغ پایه‌دار", 1.15, 0.35),
+    ("walnut_shelf", "کتابخانهٔ چوب گردو", 1.35, 0.9),
+    ("writing_desk", "میز تحریر", 0.78, 1.1),
+    ("reading_chair", "صندلی مطالعه", 0.95, 0.7),
+    ("stone_bench", "نیمکت سنگی حیاط", 0.45, 1.1),
+    ("bird_basin", "آبخوری پرنده‌ها", 0.72, 0.5),
+    ("khatam_tea_table", "میز چای خاتم‌کاری", 0.55, 1.0),
+    ("turquoise_vase", "گلدان فیروزه‌ای تالار", 0.7, 0.36),
+    ("round_carpet", "قالیچهٔ گرد کتابخانه", 0.03, 1.25),
+    ("side_table_lamp", "میز کنار صندلی و چراغ", 0.7, 0.85),
+    ("spice_rack", "قفسهٔ ادویه", 0.45, 0.6),
+    ("clay_bowl", "ظرف سفالی", 0.3, 0.45),
+    ("dough_table", "میز خمیرگیری", 0.8, 1.0),
+    ("copper_lamp", "چراغ مسی", 0.55, 0.28),
+    ("bread_basket", "سبد نان", 0.22, 0.42),
+    ("fabric_chest", "صندوق پارچه", 0.55, 0.9),
+    ("floral_curtain", "پردهٔ گلدار", 0.9, 0.6),
+    ("desk_lamp", "چراغ مطالعه", 0.4, 0.28),
+    ("handwoven_rug", "قالیچهٔ دست‌باف", 0.03, 1.1),
+    ("letter_frame", "قاب نامه", 0.36, 0.4),
+    ("clay_pot", "گلدان سفالی", 0.4, 0.4),
+    ("seed_tray", "جای بذرها", 0.3, 0.55),
+    ("sapling_rack", "قفسهٔ نهال", 0.6, 0.7),
+    ("watering_can", "آب‌پاش باغچه", 0.3, 0.35),
+    ("garden_bench", "نیمکت گلخانه", 0.5, 1.0),
+    ("teal_tile", "کاشی فیروزه‌ای", 0.05, 0.45),
+    ("small_fountain", "آبنمای کوچک", 0.5, 0.6),
+    ("lotus_pot", "گلدان نیلوفر", 0.45, 0.5),
+    ("pool_lamp", "چراغ حوض", 0.6, 0.28),
+    ("pool_seat", "نشیمن کنار آب", 0.45, 0.9),
+    ("guest_cushion", "پشتی مهمان", 0.32, 0.6),
+    ("wall_sconce", "چراغ دیواری", 0.5, 0.24),
+    ("tea_table", "میز چای", 0.5, 0.85),
+    ("guest_rug", "قالی مهمان‌خانه", 0.03, 1.3),
+    ("memoir_frame", "قاب یادگاری", 0.4, 0.36),
+    ("document_chest", "صندوق اسناد", 0.5, 0.8),
+    ("manuscript_shelf", "قفسهٔ نسخه‌ها", 1.2, 0.85),
+    ("vault_lamp", "چراغ گنجینه", 0.7, 0.3),
+    ("photo_box", "جعبهٔ عکس", 0.26, 0.4),
+    ("restore_table", "میز مرمت", 0.85, 0.95),
+    ("garden_bench_wide", "نیمکت باغ", 0.5, 1.2),
+    ("path_lantern", "فانوس مسیر", 0.8, 0.3),
+    ("channel_pot", "گلدان کنار جوی", 0.45, 0.42),
+    ("canopy", "سایه‌بان باغ", 1.9, 1.5),
+    ("party_table", "میز جشن", 0.8, 1.2),
+    ("bed", "تخت", 0.65, 1.6),
+    ("student_desk", "میز تحریر", 0.78, 1.0),
+    ("mirror", "آینه", 1.2, 0.6),
+    ("wardrobe", "کمد", 1.6, 1.0),
+    ("bedside_lamp", "چراغ خواب", 0.4, 0.26),
+    ("sofa", "مبل", 0.85, 1.4),
+    ("coffee_table", "میز جلو مبلی", 0.42, 1.0),
+    ("television", "تلویزیون", 0.8, 0.8),
+    ("living_rug", "فرش", 0.03, 1.6),
+    ("small_bookcase", "کتابخانه کوچک", 1.1, 0.8),
+    ("storage_shelf", "قفسه", 1.4, 0.9),
+    ("storage_chest", "صندوق", 0.5, 0.8),
+    ("toolbox", "جعبه ابزار", 0.28, 0.45),
+    ("basket", "سبد", 0.3, 0.38),
+    ("storage_lamp", "چراغ", 0.4, 0.26),
+    ("workbench", "میز کار", 0.85, 1.2),
+    ("tool_rack", "قفسه ابزار", 1.3, 0.85),
+    ("ceiling_lamp", "چراغ سقفی", 0.4, 0.3),
+    ("garage_cabinet", "کمد", 1.5, 0.9),
+    ("garage_door", "در گاراژ", 2.0, 1.6),
+    ("millstone", "سنگ آسیاب", 0.9, 1.2),
+    ("oil_jar", "ظرف روغن", 0.5, 0.4),
+    ("wood_table", "میز چوبی", 0.55, 0.95),
+    ("seed_basket", "سبد دانه", 0.3, 0.4),
+    ("mill_lamp", "چراغ مسی", 0.6, 0.28),
+    ("craft_bench", "میز کار", 0.85, 1.1),
+    ("loom", "دار قالی", 1.5, 1.3),
+    ("craft_shelf", "قفسه", 1.3, 0.85),
+    ("chair", "صندلی", 0.9, 0.55),
+    ("craft_lamp", "چراغ", 0.45, 0.26),
+    ("apple_sapling", "نهال سیب", 1.7, 1.2),
+    ("pomegranate_sapling", "نهال انار", 1.6, 1.15),
+    ("orchard_bench", "نیمکت", 0.5, 1.0),
+    ("fruit_basket", "سبد میوه", 0.32, 0.42),
+    ("mini_pond", "آب‌نما", 0.25, 1.0),
+    ("samovar", "سماور", 0.8, 0.4),
+    ("tea_house_table", "میز", 0.45, 0.9),
+    ("tea_house_chair", "صندلی", 0.55, 0.5),
+    ("kettle", "قوری", 0.3, 0.3),
+    ("teahouse_rug", "فرش", 0.03, 1.5),
+    ("tar", "تار", 1.0, 0.4),
+    ("music_chair", "صندلی", 0.9, 0.55),
+    ("music_shelf", "قفسه", 1.2, 0.8),
+    ("music_table", "میز", 0.5, 0.9),
+    ("music_lamp", "چراغ", 0.45, 0.26),
+    ("boat", "قایق", 0.5, 2.0),
+    ("dock", "اسکله", 0.25, 2.4),
+    ("pond_bench", "نیمکت", 0.5, 1.0),
+    ("pond_pot", "گلدان", 0.45, 0.42),
+    ("pond_lamp", "چراغ", 0.8, 0.3),
+    ("bus_sign", "تابلو", 1.8, 0.5),
+    ("bus_bench", "نیمکت", 0.5, 1.1),
+    ("bus_canopy", "سایبان", 2.2, 2.0),
+    ("bus_lamp", "چراغ", 0.8, 0.3),
+    ("bus_planter", "گلدان", 0.5, 0.5),
+    ("tram_sign", "تابلو", 1.9, 0.5),
+    ("tram_bench", "نیمکت", 0.5, 1.1),
+    ("tram_canopy", "سایبان", 2.3, 2.1),
+    ("tram_lamp", "چراغ", 0.8, 0.3),
+    ("street_clock", "ساعت", 2.0, 0.4),
+    ("party_food_table", "میز پذیرایی", 0.8, 1.5),
+    ("festoon", "ریسه", 0.2, 2.0),
+    ("party_planter", "گلدان", 0.5, 0.46),
+    ("party_chair", "صندلی", 0.85, 0.5),
+    ("party_sign", "تابلو", 1.6, 0.9),
+]
+
+
+def prop_material_name(index):
+    return "prop_%03d" % index
+
+
+# ------------------------------------------------------------------ building kit
+class Kit:
+    """Primitive factory bound to one Scene so materials are shared."""
+
+    def __init__(self, scene: Scene):
+        self.scene = scene
+        self.cache = {}
+
+    def prim(self, material_name, color_key):
+        key = (material_name, color_key)
+        if key not in self.cache:
+            self.cache[key] = Primitive()
+        return self.cache[key]
+
+    def flush(self, node_name, node=None, translation=(0, 0, 0)):
+        primitives = []
+        for (material_name, color_key), prim in self.cache.items():
+            primitives.append((prim, material_name))
+        self.cache = {}
+        return self.scene.add_mesh(node_name, primitives, node=node, translation=translation)
+
+
+def material_table(scene: Scene):
+    """Shared matte/satin/glow materials used by every mesh."""
+    for key, value in PALETTE.items():
+        rough = 0.55 if key in ("gold", "gold_light", "copper", "glass", "water", "tile_teal", "metal") else 0.86
+        metal = 0.72 if key in ("gold", "gold_light", "copper", "metal") else 0.0
+        emissive = hex_rgb(PALETTE["glow"]) if key in ("glow", "fire") else None
+        scene.material(key, hex_rgb(value), roughness=rough, metallic=metal, emissive=emissive)
+    # synthetic groups: tiles and carpets share one material per colour group
+    scene.material("floor_tiles", hex_rgb(PALETTE["cream"]), roughness=0.7)
+    scene.material("carpet", hex_rgb(PALETTE["carpet_red"]), roughness=0.95)
+
+
+# ------------------------------------------------------------------ architecture
+def build_district(kit: Kit, index: int, spec: dict):
+    """One district tile, 4x4 world units, floor at y=0."""
+    c = lambda key: hex_rgb(PALETTE[key])
+    P = kit.prim
+    wall_key = spec["wall"]
+    floor_key = spec["floor"]
+    accent = spec["accent"]
+    size = 4.0
+    half = size / 2
+    outdoor = spec["outdoor"]
+
+    # base slab
+    P("stone_dark", "stone_dark").box((0, -0.08, 0), (size + .16, .16, size + .16), c("stone_dark"))
+    # floor: tiled pattern, 16x16 cells inside the room
+    tiles = 8
+    cell = size / tiles
+    for tx in range(tiles):
+        for tz in range(tiles):
+            col_key = floor_key if (tx + tz) % 2 == 0 else ("tile_cream" if floor_key.startswith("tile") else floor_key)
+            shade = 1.0 if (tx + tz) % 2 == 0 else 0.94
+            base = c(col_key)
+            colour = tuple(v * shade for v in base)
+            x = -half + cell * (tx + .5)
+            z = -half + cell * (tz + .5)
+            P("floor_tiles", col_key).plane((x, 0.005, z), (cell * .96, cell * .96), colour)
+
+    # rug runner for indoors
+    if not outdoor and not spec.get("pool"):
+        P("carpet", "carpet_red").plane((0, 0.012, 0), (2.2, 1.5), c("carpet_red"))
+        P("carpet", "carpet_cream").plane((0, 0.016, 0), (1.7, 1.05), c("carpet_cream"))
+        P("carpet", "carpet_blue").plane((0, 0.02, 0), (1.0, 0.62), c("carpet_blue"))
+
+    if spec.get("pool"):
+        P("water", "water").box((0, 0.02, 0), (1.9, 0.04, 1.5), c("water"))
+        # coping
+        for (dx, dz, sx, sz) in [(0, -0.82, 2.1, 0.16), (0, 0.82, 2.1, 0.16),
+                                 (-1.02, 0, 0.16, 1.8), (1.02, 0, 0.16, 1.8)]:
+            P("tile_cream", "tile_cream").box((dx, 0.06, dz), (sx, 0.12, sz), c("tile_cream"))
+
+    if outdoor:
+        # low parapet on the back edges only: gives depth without hiding the floor
+        P(wall_key or "stone", "stone").box((0, 0.22, -half + .1), (size, .44, .2), c("stone"))
+        P(wall_key or "stone", "stone").box((-half + .1, 0.22, 0), (.2, .44, size), c("stone"))
+        # cypress/tree silhouettes
+        if spec.get("cypress") or spec.get("trees"):
+            for (tx, tz, scale) in [(-1.25, -1.25, 1.0), (1.3, -1.3, .85), (-1.35, 1.2, .9)]:
+                P("leaf_dark", "leaf_dark").cylinder((tx, 0.15, tz), .16 * scale, 1.5 * scale, c("leaf_dark"), segments=8, top_radius=.02)
+                P("leaf", "leaf").sphere((tx, 0.5 * scale, tz), .3 * scale, c("leaf"), rings=6, segments=8)
+        if spec.get("garden"):
+            P("leaf", "leaf").box((0, 0.1, 1.4), (3.4, .12, .3), c("leaf"))
+        return
+
+    # walls: back and left, cut-away front/right (classic isometric doll-room)
+    wall_h = 2.4
+    P(wall_key, wall_key).box((0, wall_h / 2, -half + .09), (size, wall_h, .18), c(wall_key), top_color=c("tile_cream"))
+    P(wall_key, wall_key).box((-half + .09, wall_h / 2, 0), (.18, wall_h, size), c(wall_key), top_color=c("tile_cream"))
+    # warm soffit: a thin cream band under the roof line bounces light into the room
+    P("cream", "cream").box((0, wall_h - .05, -half + .21), (size - .1, .08, .06), c("cream"))
+    P("cream", "cream").box((-half + .21, wall_h - .05, 0), (.06, .08, size - .1), c("cream"))
+    # frieze band
+    P(accent, accent).box((0, wall_h - .22, -half + .2), (size, .18, .06), c(accent))
+    P(accent, accent).box((-half + .2, wall_h - .22, 0), (.06, .18, size), c(accent))
+    # Cut-away front edges: a stone fascia reads as the section through the floor,
+    # so rooms look like an open doll-house instead of an empty basement.
+    P("stone", "stone").box((0, -0.02, half - .07), (size, 0.22, .14), c("stone"), top_color=c("tile_cream"))
+    P("stone", "stone").box((half - .07, -0.02, 0), (.14, 0.22, size), c("stone"), top_color=c("tile_cream"))
+
+    # dado band low on both walls keeps the eye anchored
+    P("tile_deep", "tile_deep").box((0, 0.28, -half + .2), (size, 0.34, .04), c("tile_deep"))
+    P("tile_deep", "tile_deep").box((-half + .2, 0.28, 0), (.04, 0.34, size), c("tile_deep"))
+    # windows on the back wall
+    for wx in (-1.05, 1.05):
+        P("glass", "glass").arch_window((wx, .95, -half + .2), .7, 1.35, c("glass"), yaw=0.0)
+        P("wood", "wood").box((wx, .9, -half + .185), (.9, .06, .05), c("wood"))
+        P("wood", "wood").box((wx, .9, -half + .185), (.06, 1.5, .05), c("wood"))
+    # door in the middle of the back wall, framed in gold with a carved lintel
+    P("wood_dark", "wood_dark").arch_window((0, .0, -half + .2), .95, 1.7, c("wood_dark"))
+    P("gold", "gold").arch_window((0, .0, -half + .195), 1.12, 1.84, c("gold"))
+    P("gold", "gold").box((0, .02, -half + .2), (1.3, .06, .06), c("gold"))
+    P("gold_light", "gold_light").sphere((0, 1.05, -half + .26), .05, c("gold_light"), rings=4, segments=6)
+
+    if spec.get("columns"):
+        for (cx, cz) in [(-1.6, -1.6), (1.6, -1.6)]:
+            P("cream", "cream").cylinder((cx, 0, cz), .16, 2.25, c("cream"), segments=12)
+            P("gold", "gold").cylinder((cx, 2.25, cz), .22, .12, c("gold"), segments=12)
+            P("gold", "gold").cylinder((cx, 0, cz), .2, .1, c("gold"), segments=12)
+    if spec.get("arches"):
+        for (ax, az) in [(-1.6, 1.6), (1.6, 1.6)]:
+            P("tile_teal", "tile_teal").box((ax, .95, az), (.2, 1.9, .2), c("tile_teal"))
+            P("tile_teal", "tile_teal").arch_window((ax, 1.9, az), .8, 1.0, c("tile_teal"), yaw=math.pi / 2)
+    if spec.get("shelves"):
+        for sx in (-1.5, 0.0):
+            P("wood", "wood").box((sx, 1.05, -half + .32), (1.1, 1.6, .3), c("wood_dark"))
+            for level in range(4):
+                P("wood_light", "wood_light").box((sx, .35 + level * .42, -half + .32), (1.0, .05, .26), c("wood_light"))
+                for book in range(5):
+                    bx = sx - .4 + book * .2
+                    col = (c("carpet_red"), c("carpet_blue"), c("gold"), c("leaf"))[book % 4]
+                    P("cloth", "cloth").box((bx, .48 + level * .42, -half + .32), (.13, .28, .2), col)
+    if spec.get("oven"):
+        P("brick", "brick").dome((-1.2, 0.0, -1.35), .62, c("brick"), segments=14, rings=6)
+        P("brick_dark", "brick_dark").box((-1.2, .2, -1.35), (.6, .4, .3), c("brick_dark"))
+        P("fire", "fire").box((-1.2, .2, -1.16), (.34, .24, .04), c("fire"))
+        P("brick", "brick").cylinder((1.15, 0, -1.3), .28, .95, c("brick"), segments=10)
+    if spec.get("chandelier"):
+        P("gold", "gold").cylinder((0, 2.2, 0), .04, .3, c("gold"), segments=6)
+        P("gold_light", "gold_light").sphere((0, 2.05, 0), .28, c("gold_light"), rings=6, segments=10)
+        for a in range(6):
+            ang = math.tau * a / 6
+            P("glow", "glow").sphere((math.cos(ang) * .45, 1.98, math.sin(ang) * .45), .07, c("glow"), rings=4, segments=6)
+    if spec.get("curtains"):
+        for cx in (-1.55, 1.55):
+            P("rose", "rose").box((cx, 1.2, -half + .24), (.45, 2.0, .06), c("rose"))
+            P("cloth", "cloth").box((cx, 1.2, -half + .26), (.12, 2.0, .04), c("cream"))
+    if spec.get("cushions"):
+        for (cx, cz) in [(-1.2, .9), (1.2, .9)]:
+            P("carpet_red", "carpet_red").box((cx, .16, cz), (.8, .3, .55), c("carpet_red"), top_color=c("carpet_cream"))
+    if spec.get("plants"):
+        for (px, pz) in [(-1.5, -.4), (-1.45, .7), (1.3, -1.2), (1.5, .3)]:
+            P("ceramic", "ceramic").cylinder((px, 0, pz), .18, .3, c("ceramic"), segments=10)
+            P("leaf", "leaf").sphere((px, .55, pz), .3, c("leaf"), rings=6, segments=8)
+            P("leaf_dark", "leaf_dark").sphere((px, .8, pz), .22, c("leaf_dark"), rings=5, segments=8)
+        # glass roof beams
+        for bz in (-1.4, 0.0, 1.4):
+            P("wood", "wood").box((0, 2.3, bz), (size, .08, .08), c("wood"))
+        for bx in (-1.4, 0.0, 1.4):
+            P("wood", "wood").box((bx, 2.3, 0), (.08, .08, size), c("wood"))
+    if spec.get("vault"):
+        for (vx, vz) in [(-1.4, -1.4), (1.4, -1.4)]:
+            P("gold", "gold").box((vx, .45, vz), (.8, .9, .7), c("gold"), top_color=c("gold_light"))
+            P("wood_dark", "wood_dark").box((vx, .9, vz), (.82, .06, .72), c("wood_dark"))
+    if spec.get("millstone"):
+        P("stone", "stone").cylinder((-1.0, 0, -1.0), .75, .18, c("stone"), segments=18)
+        P("stone_dark", "stone_dark").cylinder((1.1, 0, -1.1), .3, .5, c("stone_dark"), segments=12)
+        P("wood", "wood").box((1.1, .55, -1.1), (1.4, .1, .12), c("wood"))
+    # grand cues: a dome over the main halls, a corner tower on some districts
+    if spec.get("dome") or spec["name"] in ("hall", "poolhouse", "music"):
+        P("tile_teal", "tile_teal").cylinder((0, wall_h, 0), 1.05, .5, c("tile_teal"), segments=16)
+        P("tile_teal", "tile_teal").dome((0, wall_h + .5, 0), 1.05, c("tile_teal"), segments=18, rings=7)
+        P("gold", "gold").cylinder((0, wall_h + 1.5, 0), .07, .6, c("gold"), segments=6)
+        P("gold_light", "gold_light").sphere((0, wall_h + 2.15, 0), .1, c("gold_light"), rings=4, segments=7)
+    if spec.get("tower") or spec["name"] in ("celebration", "guesthouse"):
+        P("plaster", "plaster").cylinder((-1.5, 0, -1.5), .52, 3.1, c("plaster"), segments=12)
+        P("tile_cream", "tile_cream").cylinder((-1.5, 3.1, -1.5), .62, .18, c("tile_cream"), segments=12)
+        P("tile_teal", "tile_teal").dome((-1.5, 3.28, -1.5), .62, c("tile_teal"), segments=14, rings=5)
+        P("gold", "gold").cylinder((-1.5, 3.9, -1.5), .04, .4, c("gold"), segments=6)
+    if spec.get("lanterns"):
+        for (lx, lz) in [(-1.6, -1.0), (1.6, -1.0), (-1.6, 1.4), (1.6, 1.4)]:
+            P("wood_dark", "wood_dark").cylinder((lx, 0, lz), .05, 1.8, c("wood_dark"), segments=6)
+            P("glow", "glow").sphere((lx, 1.85, lz), .14, c("glow"), rings=5, segments=8)
+
+
+# ------------------------------------------------------------------ props
+def build_prop(kit: Kit, index: int, kind: str):
+    """Generic kit-bash: every prop is assembled from a few recognisable parts."""
+    c = lambda key: hex_rgb(PALETTE[key])
+    P = kit.prim
+    wood = c("wood")
+    wood_dark = c("wood_dark")
+    wood_light = c("wood_light")
+    gold = c("gold")
+    ceramic = c("ceramic")
+    leaf = c("leaf")
+    cloth = c("cloth")
+    carpet = c("carpet_red")
+
+    def legs(width, depth, height=0.3, inset=0.08):
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                P("wood", "wood").box((sx * (width / 2 - inset), height / 2, sz * (depth / 2 - inset)),
+                                      (.06, height, .06), wood_dark)
+
+    if kind.endswith("pot") or kind in ("clay_pot", "lotus_pot", "party_planter", "bus_planter", "turquoise_vase"):
+        body = ceramic if kind != "turquoise_vase" else c("ceramic_blue")
+        P("ceramic", "ceramic").cylinder((0, 0, 0), .2, .12, body, segments=14, top_radius=.16)
+        P("ceramic", "ceramic").cylinder((0, .1, 0), .16, .22, body, segments=14, top_radius=.22)
+        P("leaf", "leaf").sphere((0, .48, 0), .22, leaf, rings=6, segments=9)
+        P("rose", "rose").sphere((0, .58, .05), .09, c("rose"), rings=4, segments=7)
+        P("rose", "rose").sphere((-.12, .5, -.06), .07, c("rose"), rings=4, segments=7)
+    elif "fountain" in kind or kind == "bird_basin":
+        P("tile_teal", "tile_teal").cylinder((0, 0, 0), .36, .26, c("tile_teal"), segments=16)
+        P("tile_cream", "tile_cream").cylinder((0, .24, 0), .38, .06, c("tile_cream"), segments=16)
+        P("water", "water").cylinder((0, .28, 0), .27, .03, c("water"), segments=14)
+        if "fountain" in kind:
+            P("tile_teal", "tile_teal").cylinder((0, .3, 0), .07, .42, c("tile_teal"), segments=10)
+            P("water", "water").sphere((0, .78, 0), .12, c("water"), rings=5, segments=8)
+    elif kind in ("carpet", "round_carpet", "handwoven_rug", "guest_rug", "living_rug", "teahouse_rug"):
+        if kind == "round_carpet":
+            P("carpet", "carpet_red").cylinder((0, 0, 0), .62, .02, carpet, segments=20)
+            P("carpet", "carpet_cream").cylinder((0, .02, 0), .45, .012, c("carpet_cream"), segments=20)
+        else:
+            P("carpet", "carpet_red").box((0, .012, 0), (1.4, .024, .95), carpet)
+            P("carpet", "carpet_cream").box((0, .026, 0), (1.1, .012, .7), c("carpet_cream"))
+    elif "bench" in kind or kind in ("pool_seat", "guest_cushion", "tea_house_chair", "chair", "music_chair",
+                                     "tram_bench", "bus_bench", "orchard_bench", "pond_bench", "party_chair",
+                                     "reading_chair"):
+        seat_colour = c("carpet_red") if "bench" not in kind else wood_light
+        P("wood", "wood").box((0, .42, 0), (.95, .09, .42), wood)
+        P("wood", "wood").box((0, .68, -.2), (.95, .5, .07), wood_dark)
+        P("cloth", "cloth").box((0, .47, .01), (.85, .04, .34), seat_colour)
+        legs(.95, .42, .42)
+    elif kind in ("floor_lamp", "porch_lantern", "pool_lamp", "path_lantern", "bus_lamp", "tram_lamp",
+                  "pond_lamp", "copper_lamp", "mill_lamp", "craft_lamp", "music_lamp", "storage_lamp",
+                  "desk_lamp", "bedside_lamp", "side_table_lamp", "wall_sconce", "ceiling_lamp", "vault_lamp"):
+        if kind in ("ceiling_lamp",):
+            P("gold", "gold").cylinder((0, .3, 0), .26, .18, gold, segments=12)
+            P("glow", "glow").sphere((0, .28, 0), .1, c("glow"), rings=5, segments=8)
+            return
+        height = .95 if kind in ("floor_lamp", "porch_lantern", "path_lantern", "bus_lamp", "tram_lamp", "pond_lamp") else .55
+        P("gold", "gold").cylinder((0, 0, 0), .14, .05, gold, segments=12)
+        P("gold", "gold").cylinder((0, .05, 0), .03, height, gold, segments=8)
+        P("glow", "glow").sphere((0, height + .06, 0), .13, c("glow"), rings=5, segments=9)
+        P("gold", "gold").cylinder((0, height + .16, 0), .1, .1, gold, segments=10)
+    elif kind in ("walnut_shelf", "manuscript_shelf", "small_bookcase", "storage_shelf", "tool_rack",
+                  "craft_shelf", "music_shelf", "seed_tray", "sapling_rack"):
+        height = 1.2 if kind not in ("seed_tray", "sapling_rack") else .55
+        P("wood", "wood").box((0, height / 2, 0), (.95, height, .32), wood_dark)
+        for level in range(4 if height > 1 else 2):
+            y = .2 + level * (height - .3) / (4 if height > 1 else 2)
+            P("wood_light", "wood_light").box((0, y, 0), (.88, .04, .28), wood_light)
+            for item in range(4):
+                x = -.33 + item * .22
+                colour = (c("carpet_red"), c("carpet_blue"), gold, leaf)[item % 4]
+                P("cloth", "cloth").box((x, y + .09, 0), (.11, .18, .2), colour)
+    elif kind in ("writing_desk", "student_desk", "dough_table", "khatam_tea_table", "tea_table",
+                  "wood_table", "music_table", "coffee_table", "side_table_lamp", "restore_table",
+                  "workbench", "craft_bench", "garage_cabinet", "wardrobe", "bus_sign", "tram_sign",
+                  "party_sign", "party_food_table", "party_table", "tea_house_table"):
+        height = .75 if kind not in ("khatam_tea_table", "tea_table", "music_table", "coffee_table", "tea_house_table") else .5
+        width = 1.15 if kind not in ("coffee_table",) else 1.0
+        P("wood", "wood").box((0, height, 0), (width, .09, .7), wood)
+        P("wood_light", "wood_light").box((0, height + .05, 0), (width - .08, .02, .62), wood_light)
+        legs(width, .7, height)
+        if kind == "student_desk" or kind == "writing_desk":
+            P("gold", "gold").box((0, height + .1, -.18), (.3, .04, .2), gold)
+        if kind == "party_food_table" or kind == "party_table" or kind == "tea_house_table":
+            P("cloth", "cloth").box((0, height + .06, 0), (width - .1, .02, .6), cloth)
+            P("gold", "gold").cylinder((-.2, height + .09, 0), .09, .12, gold, segments=10)
+            P("ceramic", "ceramic").cylinder((.25, height + .09, 0), .07, .1, ceramic, segments=10)
+    elif kind in ("sofa",):
+        P("cloth", "cloth").box((0, .35, 0), (1.7, .4, .8), c("carpet_blue"))
+        P("cloth", "cloth").box((0, .7, -.32), (1.7, .55, .2), c("carpet_blue"))
+        P("carpet_red", "carpet_red").box((-.45, .62, .1), (.34, .18, .3), carpet)
+        P("carpet_red", "carpet_red").box((.45, .62, .1), (.34, .18, .3), carpet)
+        for sx in (-1, 1):
+            P("cloth", "cloth").box((sx * .82, .5, 0), (.14, .5, .78), c("carpet_blue"))
+    elif kind == "bed":
+        P("wood", "wood").box((0, .35, 0), (1.7, .32, 2.1), wood_dark)
+        P("cloth", "cloth").box((0, .55, 0), (1.6, .12, 2.0), cloth)
+        P("carpet_red", "carpet_red").box((0, .62, .35), (1.5, .06, 1.2), carpet)
+        P("cloth", "cloth").box((0, .68, -.75), (.6, .16, .35), cloth)
+        P("wood", "wood").box((0, .9, -1.02), (1.75, 1.1, .12), wood)
+    elif kind in ("television",):
+        P("wood", "wood").box((0, .25, 0), (1.1, .5, .5), wood_dark)
+        P("night", "night").box((0, .78, 0), (1.15, .68, .08), c("night"))
+        P("glass", "glass").box((0, .78, .05), (1.05, .58, .02), c("glass"))
+    elif kind == "mirror":
+        P("wood", "wood").box((0, .7, 0), (.8, 1.4, .08), wood_dark)
+        P("glass", "glass").box((0, .7, .05), (.66, 1.24, .02), c("glass"))
+    elif kind == "loom":
+        P("wood", "wood").box((0, .8, 0), (1.3, .12, .12), wood)
+        P("wood", "wood").box((0, 1.45, 0), (1.3, .1, .1), wood)
+        for sx in (-1, 1):
+            P("wood", "wood").box((sx * .62, .8, 0), (.12, 1.6, .12), wood_dark)
+        P("carpet_red", "carpet_red").box((0, .85, 0), (1.1, .9, .03), carpet)
+        for i in range(5):
+            P("carpet_cream", "carpet_cream").box((-.45 + i * .22, .85, .03), (.12, .85, .02), c("carpet_cream"))
+    elif kind == "millstone":
+        P("stone", "stone").cylinder((0, 0, 0), .62, .16, c("stone"), segments=18)
+        P("stone_dark", "stone_dark").cylinder((0, .16, 0), .12, .5, c("stone_dark"), segments=10)
+        P("wood", "wood").box((0, .66, 0), (.9, .08, .1), wood)
+    elif kind == "samovar":
+        P("gold", "gold").cylinder((0, 0, 0), .2, .12, gold, segments=12)
+        P("copper", "copper").cylinder((0, .1, 0), .16, .45, c("copper"), segments=12, top_radius=.1)
+        P("gold", "gold").cylinder((0, .55, 0), .05, .2, gold, segments=8)
+        P("gold_light", "gold_light").sphere((0, .8, 0), .07, c("gold_light"), rings=4, segments=7)
+    elif kind == "kettle":
+        P("copper", "copper").sphere((0, .14, 0), .15, c("copper"), rings=6, segments=9)
+        P("copper", "copper").cylinder((0, .24, 0), .05, .1, c("copper"), segments=8)
+        P("wood", "wood").box((.14, .16, 0), (.18, .03, .04), wood)
+    elif kind == "tar":
+        P("wood", "wood").sphere((0, .32, 0), .3, wood, rings=6, segments=10, squash=.85)
+        P("wood_dark", "wood_dark").cylinder((0, .3, 0), .04, .8, wood_dark, segments=8)
+        P("wood_dark", "wood_dark").box((0, .9, -.1), (.1, .1, .2), wood_dark)
+    elif kind == "boat":
+        P("wood", "wood").box((0, .16, 0), (1.2, .3, 2.4), wood)
+        P("wood_light", "wood_light").box((0, .28, 0), (.9, .06, 2.1), wood_light)
+        P("wood", "wood").box((0, .5, .9), (.8, .5, .1), wood_dark)
+    elif kind == "dock":
+        for i in range(6):
+            P("wood", "wood").box((0, .12, -1.0 + i * .42), (1.4, .08, .36), wood_light if i % 2 else wood)
+        for sz in (-1, 1):
+            P("wood_dark", "wood_dark").cylinder((.55 * sz, 0, -1.0), .07, .9, wood_dark, segments=7)
+    elif kind in ("canopy", "bus_canopy", "tram_canopy"):
+        for sx in (-1, 1):
+            P("metal", "metal").cylinder((sx * .85, 0, .7), .06, 2.0, c("metal"), segments=8)
+        P("cloth", "cloth").box((0, 2.05, 0), (2.0, .08, 1.9), c("carpet_red") if kind == "canopy" else c("metal"))
+    elif kind == "street_clock":
+        P("metal", "metal").cylinder((0, 0, 0), .07, 1.7, c("metal"), segments=8)
+        P("cream", "cream").cylinder((0, 1.7, 0), .26, .18, c("cream"), segments=14)
+        P("ink", "ink").box((0, 1.8, .02), (.04, .16, .02), c("ink"))
+    elif kind == "festoon":
+        for i in range(5):
+            x = -1.0 + i * .5
+            P("glow", "glow").sphere((x, .18 - abs(x) * .06, 0), .05, c("glow"), rings=4, segments=6)
+    elif kind == "toolbox":
+        P("carpet_blue", "carpet_blue").box((0, .14, 0), (.6, .28, .34), c("carpet_blue"))
+        P("metal", "metal").box((0, .3, 0), (.62, .04, .36), c("metal"))
+        P("metal", "metal").box((0, .38, 0), (.2, .04, .04), c("metal"))
+    elif kind in ("basket", "bread_basket", "fruit_basket", "seed_basket", "photo_box", "clay_bowl"):
+        P("wood_light", "wood_light").cylinder((0, 0, 0), .26, .22, wood_light, segments=12, top_radius=.3)
+        if kind == "fruit_basket":
+            for i in range(4):
+                a = math.tau * i / 4
+                P("fruit", "fruit").sphere((math.cos(a) * .12, .26, math.sin(a) * .12), .08, c("fruit"), rings=4, segments=7)
+        if kind == "bread_basket":
+            for i in range(3):
+                P("wood_light", "wood_light").sphere((-.12 + i * .12, .26, 0), .09, c("wood_light"), rings=4, segments=7, squash=.6)
+    elif kind in ("floral_curtain",):
+        P("rose", "rose").box((0, 1.2, 0), (.7, 2.0, .06), c("rose"))
+        P("leaf", "leaf").box((-.2, 1.3, .04), (.12, .5, .03), leaf)
+        P("leaf", "leaf").box((.2, .9, .04), (.12, .5, .03), leaf)
+    elif kind == "letter_frame" or kind == "memoir_frame":
+        P("wood", "wood").box((0, .3, 0), (.4, .55, .05), wood_dark)
+        P("cream", "cream").box((0, .3, .03), (.3, .42, .02), c("cream"))
+    elif kind == "teal_tile":
+        P("tile_teal", "tile_teal").box((0, .02, 0), (.6, .04, .6), c("tile_teal"))
+        P("tile_cream", "tile_cream").box((0, .045, 0), (.4, .02, .4), c("tile_cream"))
+    elif kind in ("spice_rack", "mini_pond", "oil_jar"):
+        if kind == "spice_rack":
+            P("wood", "wood").box((0, .2, 0), (.7, .4, .22), wood)
+            for i in range(3):
+                P("copper", "copper").cylinder((-.22 + i * .22, .4, 0), .07, .12, c("copper"), segments=9)
+        elif kind == "mini_pond":
+            P("stone", "stone").cylinder((0, 0, 0), .6, .16, c("stone"), segments=16)
+            P("water", "water").cylinder((0, .16, 0), .5, .03, c("water"), segments=14)
+        else:
+            P("copper", "copper").cylinder((0, 0, 0), .14, .34, c("copper"), segments=12, top_radius=.18)
+            P("wood_light", "wood_light").cylinder((0, .34, 0), .06, .05, wood_light, segments=8)
+    elif kind == "garage_door":
+        P("wood", "wood").box((0, 1.0, 0), (1.7, 2.0, .1), wood)
+        for i in range(5):
+            P("wood_dark", "wood_dark").box((0, .3 + i * .35, .06), (1.6, .05, .03), wood_dark)
+    elif kind in ("wardrobe", "garage_cabinet", "storage_chest", "document_chest", "fabric_chest"):
+        height = 1.6 if kind == "wardrobe" else (1.4 if kind == "garage_cabinet" else .5)
+        width = 1.0 if height > 1 else .85
+        P("wood", "wood").box((0, height / 2, 0), (width, height, .5), wood)
+        if height > 1:
+            P("wood_dark", "wood_dark").box((0, height / 2, .26), (.06, height - .1, .02), wood_dark)
+            P("gold", "gold").sphere((.12, height / 2, .27), .03, gold, rings=4, segments=6)
+        else:
+            P("gold", "gold").box((0, .3, .26), (.2, .08, .03), gold)
+    elif kind in ("apple_sapling", "pomegranate_sapling"):
+        P("wood_dark", "wood_dark").cylinder((0, 0, 0), .09, .9, wood_dark, segments=8)
+        P("leaf", "leaf").sphere((0, 1.15, 0), .5, leaf, rings=7, segments=10)
+        P("leaf_dark", "leaf_dark").sphere((.18, 1.3, .1), .3, c("leaf_dark"), rings=5, segments=8)
+        for i in range(3):
+            a = math.tau * i / 3
+            P("fruit", "fruit").sphere((math.cos(a) * .3, 1.05, math.sin(a) * .3), .07, c("fruit"), rings=4, segments=6)
+    elif kind == "bus_sign" or kind == "tram_sign":
+        P("metal", "metal").cylinder((0, 0, 0), .06, 1.5, c("metal"), segments=8)
+        P("carpet_blue", "carpet_blue").box((0, 1.7, 0), (.5, .6, .05), c("carpet_blue"))
+        P("cream", "cream").box((0, 1.7, .03), (.4, .42, .02), c("cream"))
+    else:
+        # safe fallback: a carved crate so unknown kinds still read as furniture
+        P("wood", "wood").box((0, .22, 0), (.55, .44, .55), wood)
+        P("gold", "gold").box((0, .46, 0), (.4, .04, .4), gold)
+
+
+def build_ground(out_path):
+    """One large estate ground: paving lanes, garden beds and a perimeter wall."""
+    scene = Scene()
+    material_table(scene)
+    c = lambda key: hex_rgb(PALETTE[key])
+    kit = Kit(scene)
+    P = kit.prim
+    # footprint: 5 columns x 6 rows of 4.6 unit cells
+    width, depth = 5 * 4.6 + 2.0, 6 * 4.6 + 2.0
+    half_w, half_d = width / 2, depth / 2
+    # Warm sand courtyard plate under the whole estate: the cream plaster of the
+    # wings reads as one building only when the ground is not competing green.
+    # The plate is sand, not cream: a full cream plane blows out under the sun and
+    # turns the estate into a white slab.
+    P("sand", "sand").box((0, -0.16, 0), (width, 0.2, depth), c("sand_dark"), top_color=c("sand"))
+    # faint lattice of paved seams so the courtyard is not one flat colour
+    for i in range(-6, 7):
+        P("stone", "stone").plane((i * 2.3, 0.004, 0), (0.1, depth - 1.6), c("stone"))
+    for j in range(-7, 8):
+        P("stone", "stone").plane((0, 0.004, j * 2.3), (width - 1.6, 0.1), c("stone"))
+    # Paving seams. Districts are 4.0 wide on a 4.6 pitch, so there is only a
+    # 0.6 strip between them: seams have to be drawn *between* the cells
+    # (x = ±2.3, ±6.9 | z = 0, ±4.6, ±9.2), never on the cell centres, or the
+    # paving cuts across the room floors.
+    seam_x = [-6.9, -2.3, 2.3, 6.9]
+    seam_z = [-9.2, -4.6, 0.0, 4.6, 9.2]
+    for x in seam_x:
+        P("stone_dark", "stone_dark").plane((x, 0.004, 0), (0.56, depth - 3.0), c("stone_dark"))
+    for z in seam_z:
+        P("stone_dark", "stone_dark").plane((0, 0.004, z), (width - 3.0, 0.56), c("stone_dark"))
+    # planted borders around the perimeter, inside the wall
+    inset = 0.9
+    for sign in (-1, 1):
+        P("leaf", "leaf").box((0, 0.01, sign * (half_d - inset)), (width - 2.2, 0.06, 0.7), c("leaf"))
+        P("leaf", "leaf").box((sign * (half_w - inset), 0.01, 0), (0.7, 0.06, depth - 2.2), c("leaf"))
+    for i in range(14):
+        x = -width / 2 + 2.0 + i * (width - 4.0) / 13.0
+        for sign in (-1, 1):
+            P("leaf_dark", "leaf_dark").sphere((x, 0.28, sign * (half_d - inset)), 0.32, c("leaf_dark"), rings=5, segments=8)
+    for i in range(16):
+        z = -depth / 2 + 2.0 + i * (depth - 4.0) / 15.0
+        for sign in (-1, 1):
+            P("leaf_dark", "leaf_dark").sphere((sign * (half_w - inset), 0.28, z), 0.32, c("leaf_dark"), rings=5, segments=8)
+    # Eight-sided howz in the only free central cell of the grid: districts are
+    # dense, so the water basin has to own a whole 4.6 cell instead of the origin.
+    howz = (0.0, -6.9)
+    # Layered discs, each clearly above the one below: a solid teal cylinder with a
+    # water disc 1 cm higher z-fights and renders as a black hole.
+    P("stone", "stone").cylinder((howz[0], 0.0, howz[1]), 1.72, 0.08, c("stone"), segments=8)
+    P("tile_teal", "tile_teal").cylinder((howz[0], 0.08, howz[1]), 1.52, 0.18, c("tile_teal"), segments=8)
+    P("water", "water").cylinder((howz[0], 0.27, howz[1]), 1.3, 0.04, c("water"), segments=8)
+    P("cream", "cream").cylinder((howz[0], 0.28, howz[1]), 0.32, 0.34, c("cream"), segments=8)
+    for k in range(8):
+        angle = math.tau * k / 8.0
+        P("glow", "glow").sphere((howz[0] + math.cos(angle) * 1.6, 0.3, howz[1] + math.sin(angle) * 1.6), 0.08, c("glow"), rings=4, segments=6)
+    # rill running along the z = 0 seam, the axis the whole plan is read against
+    P("tile_teal", "tile_teal").box((0, 0.008, 0), (0.5, 0.1, width - 4.0), c("tile_teal"))
+    P("water", "water").box((0, 0.01, 0), (0.3, 0.1, width - 4.4), c("water"))
+    # perimeter wall: sunlit mud plaster, not the dark brick that read as chocolate.
+    # A gold string course under the crenellations ties the wall to the UI palette.
+    for sign in (-1, 1):
+        P("plaster_warm", "plaster_warm").box((0, 0.85, sign * half_d), (width, 1.7, 0.5), c("plaster_warm"), top_color=c("tile_cream"))
+        P("plaster_warm", "plaster_warm").box((sign * half_w, 0.85, 0), (0.5, 1.7, depth), c("plaster_warm"), top_color=c("tile_cream"))
+        # stone footing catches the eye line and grounds the wall
+        P("stone_dark", "stone_dark").box((0, 0.16, sign * half_d), (width, 0.32, 0.62), c("stone_dark"))
+        P("stone_dark", "stone_dark").box((sign * half_w, 0.16, 0), (0.62, 0.32, depth), c("stone_dark"))
+        P("gold", "gold").box((0, 1.62, sign * half_d), (width, 0.09, 0.54), c("gold"))
+        P("gold", "gold").box((sign * half_w, 1.62, 0), (0.54, 0.09, depth), c("gold"))
+        step = 1.4
+        count = int(width / step)
+        for i in range(count):
+            x = -width / 2 + step / 2 + i * step
+            P("brick", "brick").box((x, 1.85, sign * half_d), (0.8, 0.35, 0.5), c("brick"))
+        count = int(depth / step)
+        for i in range(count):
+            z = -depth / 2 + step / 2 + i * step
+            P("brick", "brick").box((sign * half_w, 1.85, z), (0.5, 0.35, 0.8), c("brick"))
+    # entrance gate on the south wall
+    P("plaster", "plaster").box((0, 1.35, half_d), (3.2, 2.7, 0.7), c("plaster"), top_color=c("tile_cream"))
+    P("wood_dark", "wood_dark").arch_window((0, 0, half_d - 0.1), 1.7, 2.4, c("wood_dark"), yaw=0.0)
+    P("gold", "gold").box((0, 2.2, half_d - 0.15), (2.0, 0.1, 0.1), c("gold"))
+    P("tile_teal", "tile_teal").dome((0, 2.7, half_d), 1.1, c("tile_teal"), segments=16, rings=6)
+    P("gold", "gold").cylinder((0, 3.75, half_d), 0.06, 0.5, c("gold"), segments=6)
+    # lanterns along the central channel
+    for z in (-8.0, -4.0, 4.0, 8.0):
+        for x in (-1.1, 1.1):
+            P("gold", "gold").cylinder((x, 0, z), 0.12, 0.5, c("gold"), segments=8)
+            P("glow", "glow").sphere((x, 0.6, z), 0.16, c("glow"), rings=5, segments=8)
+    kit.flush("estate_ground")
+    return write_glb(scene, out_path)
+
+
+def build_architecture(out_path):
+    scene = Scene()
+    material_table(scene)
+    for index, spec in enumerate(DISTRICTS):
+        kit = Kit(scene)
+        node = scene.node("district_%02d_%s" % (index, spec["name"]), translation=(0, 0, 0))
+        build_district(kit, index, spec)
+        kit.flush("district_%02d" % index, node=node)
+    return write_glb(scene, out_path)
+
+
+def build_props(out_path):
+    scene = Scene()
+    material_table(scene)
+    for index, (kind, label, height, footprint) in enumerate(PROPS):
+        kit = Kit(scene)
+        node = scene.node("prop_%03d_%s" % (index, kind))
+        build_prop(kit, index, kind)
+        kit.flush("prop_%03d" % index, node=node)
+    return write_glb(scene, out_path)
+
+
+def export_prop_manifest(path):
+    """Prop index -> height/footprint in the same units the GLB uses."""
+    import json
+    manifest = {}
+    for index, (kind, label, height, footprint) in enumerate(PROPS):
+        manifest[str(index)] = {"kind": kind, "name": label, "height": height, "footprint": footprint}
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(manifest, handle, ensure_ascii=False, indent=1)
+    return len(manifest)
+
+
+if __name__ == "__main__":
+    import pathlib
+    import sys
+    root = pathlib.Path(__file__).resolve().parents[1] / "assets" / "3d"
+    root.mkdir(parents=True, exist_ok=True)
+    print("ground:", build_ground(root / "estate-ground.glb"), "bytes")
+    print("districts:", build_architecture(root / "estate-districts.glb"), "bytes")
+    print("props:", build_props(root / "estate-props.glb"), "bytes")
+    print("prop manifest:", export_prop_manifest(root / "estate-props.json"), "entries")

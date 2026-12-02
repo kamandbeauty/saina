@@ -2,7 +2,6 @@ extends Control
 
 const Board = preload("res://board.gd")
 const Obstacles = preload("res://obstacles.gd")
-const SainaAvatar = preload("res://saina-avatar.gd")
 const TINT = preload("res://assets/tint.gdshader")
 const FONT = preload("res://assets/Vazirmatn.ttf")
 const SAVE_PATH = "user://mansion.cfg"
@@ -26,19 +25,9 @@ const TILE_SIZE = STEP - 4.0
 const GRID_SIZE = STEP * 7.0
 const PalaceFx = preload("res://palace-fx.gd")
 const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#9de875"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76")]
-const ROOM_FEET = [Vector2(207,317), Vector2(478,274), Vector2(736,215)]
 const ROOM_TAGS = [Vector2(153,219), Vector2(413,98), Vector2(738,95)]
-const ROOM_PATHS = [[Vector2(240,292), Vector2(280,249), Vector2(324,247), Vector2(383,288)], [Vector2(533,257),Vector2(589,214),Vector2(639,166),Vector2(686,179)]]
 const ROOM_ITEMS = [[0,1,2,9,10],[3,4,5,11,12],[6,7,8,13,14]]
-const ANNEX_SPOTS = [Vector2(205,240),Vector2(680,263),Vector2(340,300),Vector2(580,310),Vector2(461,278)]
-const DRAW_ORDER = [3,13,0,1,2,4,5,6,7,8,9,10,11,12,14]
-const WORLD_ITEMS = [Vector2(78,301),Vector2(149,337),Vector2(162,226),Vector2(407,255),Vector2(394,185),Vector2(505,202),Vector2(726,122),Vector2(795,163),Vector2(812,203),
-	Vector2(100,365),Vector2(249,347),Vector2(404,232),Vector2(509,153),Vector2(778,226),Vector2(856,207)]
-const WORLD_SIZES = [Vector2(62,58),Vector2(107,77),Vector2(52,58),Vector2(176,106),Vector2(119,80),Vector2(56,73),Vector2(85,94),Vector2(104,76),Vector2(76,75),
-	Vector2(87,49),Vector2(54,52),Vector2(85,55),Vector2(52,69),Vector2(132,70),Vector2(59,60)]
-const OLD_LAYOUT = [[0], [3,1], [2]]
 const OLD_FEET = [Vector2(102,313), Vector2(411,194), Vector2(738,134), Vector2(434,250)]
-const OLD_SIZES = [Vector2(65,62), Vector2(120,83), Vector2(94,103), Vector2(162,100)]
 
 var art: Dictionary = {}
 var audio: GameAudio
@@ -100,8 +89,12 @@ var test_mode := false
 var mansion_scene: Control
 var left_menu: Control
 var right_menu: Control
+# The flat `Estate` projection is kept only for coordinates/routes; the visible
+# estate is the 3D stage, because the Compatibility renderer cannot mix them.
 const Estate = preload("res://saina-estate.gd")
-const MAP_ART := Rect2(-230, 0, 3900, 2200)
+const Estate3D = preload("res://saina-estate-3d.gd")
+var estate3d: Estate3D
+const MAP_ART := Rect2(-230, 0, 3900, 2200)  # legacy flat-map bounds, kept for save/route maths
 var map_world: Control
 var map_zoom := 1.0
 var map_pan := Vector2.ZERO
@@ -109,12 +102,11 @@ var map_touches: Dictionary = {}
 var map_mouse_down := false
 var map_tags: Array[Button] = []
 var map_tools: Array[Button] = []
-var avatar: Control
-var avatar_body: SainaAvatar
-var avatar_yaw := .38
 var travelling := false
 var old_layers: Dictionary = {}
 var wear_layers: Dictionary = {}
+var prop_nodes: Dictionary = {}
+var home_stamp := 0
 
 func _ready() -> void:
 	content = JSON.parse_string(FileAccess.get_file_as_string("res://data.json"))
@@ -407,6 +399,9 @@ func layout_screen() -> void:
 	if screen == "home" and is_instance_valid(mansion_scene):
 		mansion_scene.position = -offset
 		mansion_scene.size = size
+		if is_instance_valid(estate3d):
+			estate3d.size = size
+			estate3d.set_viewport_size(size)
 		left_menu.position = Vector2(16, (size.y - left_menu.size.y) * .5)
 		right_menu.position = Vector2(size.x - right_menu.size.x - 16, (size.y - right_menu.size.y) * .5)
 		if travelling:
@@ -435,7 +430,8 @@ func new_view() -> void:
 	mansion_scene = null
 	backdrop = null
 	if screen == "board":
-		backdrop = picture(view, Rect2(0, 0, WIDTH, HEIGHT), "pistachio-orchard.webp", true)
+		backdrop = picture(view, Rect2(0, 0, WIDTH, HEIGHT), "candy-palace.jpg", true)
+		flat(view, Rect2(0, 0, WIDTH, HEIGHT), Color("#0d232040"))
 	layout_screen()
 
 func update_wallet() -> void:
@@ -538,19 +534,12 @@ func apply_hue(node: TextureRect, hue: float) -> void:
 	material.set_shader_parameter("angle", deg_to_rad(hue))
 	node.material = material
 
-func draw_cracks(parent: Control) -> void:
-	var positions := [Vector2(109, 243), Vector2(515, 266), Vector2(407, 310)]
-	for origin: Vector2 in positions:
-		var crack := Line2D.new()
-		crack.width = 2.2
-		crack.antialiased = true
-		crack.default_color = Color("#432619b6")
-		crack.points = PackedVector2Array([origin, origin + Vector2(15, -16), origin + Vector2(29, -11), origin + Vector2(41, -37), origin + Vector2(54, -44)])
-		parent.add_child(crack)
-
 func go_home(placed_item: int = -1) -> void:
 	screen = "home"
 	down_cell = -1
+	# A fresh stamp invalidates any pending post-frame hotspot refresh from the
+	# previous build; this call suspends here for one frame (callers may `await`).
+	home_stamp += 1
 	new_view()
 	var room := current_room()
 	mansion_scene = Control.new()
@@ -559,56 +548,53 @@ func go_home(placed_item: int = -1) -> void:
 	place(mansion_scene, view, Rect2(Vector2.ZERO, size))
 	map_world = Control.new()
 	map_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(map_world, mansion_scene, MAP_ART)
+	place(map_world, mansion_scene, Rect2(0, 0, 1, 1))
 	map_world.position = Vector2.ZERO
-	var architecture := Estate.new()
-	architecture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for zone in ROOMS.size():
-		if not room_unlocked(zone) or (zone != 0 and not progress.visited.has(zone)):
-			architecture.locked_rooms.append(zone)
-	map_world.add_child(architecture)
 	map_tags.clear()
 	map_tools.clear()
 	map_touches.clear()
 	map_mouse_down = false
 	old_layers.clear()
 	wear_layers.clear()
+	# The previous mansion (and every prop under it) is freed here, so drop the
+	# handles: a stale Node3D would make place_new_item_3d tween a dead object.
+	prop_nodes.clear()
+	# --- 3D estate -------------------------------------------------------
+	# Estate3D is a Control that renders its own 3D world through a TextureRect,
+	# the same trick saina-avatar.gd uses (Compatibility cannot blend 2D and 3D).
+	estate3d = Estate3D.new()
+	place(estate3d, mansion_scene, Rect2(Vector2.ZERO, size))
+	estate3d.set_viewport_size(size)
 	for zone in ROOMS.size():
-		var p := Estate.base(zone)
-		if room_unlocked(zone) and not progress.fixed.has(zone):
-			var wear := panel(map_world, Rect2(Estate.feet(zone)-Vector2(45,12),Vector2(90,24)),Color("#70513b44"),Color.TRANSPARENT,5)
-			wear_layers[zone] = wear
-		if not cleared(zone):
-			var debris := Control.new()
-			debris.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			map_world.add_child(debris)
-			old_layers[zone] = debris
-			for k in (1 if zone%3==0 else 2):
-				var old_prop := picture(debris,Rect2(Estate.project(p+Vector2(50+k*120,45))-Vector2(30,50),Vector2(60,50)),"old-%d.webp" % ((zone+k)%4))
-				if zone in architecture.locked_rooms:
-					old_prop.modulate = Color(.8,.8,.8)
-		var spots := Estate.prop_spots(zone)
+		if not room_unlocked(zone) or (zone != 0 and not progress.visited.has(zone)):
+			estate3d.set_room_light(.26, zone)
 		for slot in room_items(zone).size():
 			var index: int = room_items(zone)[slot]
 			if not room_unlocked(zone) or not owns(index):
 				continue
-			var foot := Estate.project(p+spots[slot])
-			var extent := Estate.prop_extent(zone,slot)
-			var prop := picture(map_world,Rect2(foot-Vector2(extent.x*.5,extent.y),extent),prop_texture(index))
-			prop.z_index = 1
-			if int(progress.items[index]) == 1:
-				apply_hue(prop,float(content.projects[index].hue))
-			if index == placed_item:
-				place_new_item(prop,foot)
-		var tag := button(map_world,Rect2(Estate.feet(zone)-Vector2(55,16),Vector2(110,32)),ROOMS[zone]+("" if room_unlocked(zone) else " ◇"),func(): pick_room(zone),zone==room)
+			var tint := float(content.projects[index].hue) if int(progress.items[index]) == 1 else 0.0
+			var node: Node3D = estate3d.add_prop(zone, slot, index, tint)
+			if node != null:
+				prop_nodes[index] = node
+				node.set_meta("room", zone)
+	# Room hotspots float over the 3D stage and keep the old button behaviour.
+	for zone in ROOMS.size():
+		var screen_point := estate_screen_point(zone)
+		var tag := button(mansion_scene, Rect2(screen_point - Vector2(55,16), Vector2(110,32)), ROOMS[zone]+("" if room_unlocked(zone) else " ◇"), func(): pick_room(zone), zone==room)
 		tag.add_theme_font_size_override("font_size",12)
+		tag.z_index = 2
 		map_tags.append(tag)
-	create_avatar(room)
-	avatar.z_index = 2
+	estate3d.restore_overview()
 	build_mansion_menus(room)
 	layout_screen()
 	if map_zoom <= minimum_map_zoom()+.001:
 		restore_overview()
+	# The camera only has real pixels after the first frame; anchor the hotspots
+	# once that has happened, otherwise every tag sits on the old 2D projection.
+	var stamp := home_stamp
+	await get_tree().process_frame
+	if home_stamp == stamp and is_instance_valid(estate3d):
+		refresh_room_tags()
 
 
 func ornamented_rail(parent: Control, rect: Rect2) -> Panel:
@@ -623,6 +609,84 @@ func ornamented_rail(parent: Control, rect: Rect2) -> Panel:
 			inlay.pivot_offset = Vector2(2, 2)
 			inlay.rotation_degrees = 45
 	return frame
+
+func art_frame(parent: Control, rect: Rect2, file: String, crest := "") -> Control:
+	# Painted frame (assets/ui-panel-*.png) instead of a flat rounded panel: the
+	# board screen is the most-seen screen in the game, and hand-drawn frames read
+	# far better than StyleBox rectangles against the painted backdrop.
+	# The crest overshoots the panel rect on purpose, so clipping stays off and the
+	# children are added in drawing order: art first, then buttons, then crest.
+	var frame := Control.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.clip_contents = false
+	place(frame, parent, rect)
+	var art := picture(frame, Rect2(Vector2.ZERO, rect.size), file, true)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_SCALE
+	# The painted border is thick: children should land on the velvet, not on the
+	# wood. These insets are measured from the artwork (12.7% sides, 3.2% top/bottom).
+	var inset_x := rect.size.x * .127
+	var inset_y := rect.size.y * .032
+	frame.set_meta("content", Rect2(inset_x, inset_y, rect.size.x - inset_x * 2.0, rect.size.y - inset_y * 2.0))
+	if not crest.is_empty():
+		frame.set_meta("crest", crest)
+		frame.set_meta("crest_width", minf(rect.size.x * 1.22, rect.size.x + 32.0))
+		frame.set_meta("crest_height", rect.size.x * .285)
+	return frame
+
+func frame_content(frame: Control) -> Rect2:
+	if frame != null and frame.has_meta("content"):
+		return frame.get_meta("content")
+	return Rect2(Vector2.ZERO, frame.size if frame != null else Vector2.ONE)
+
+func add_crest(frame: Control) -> void:
+	# Called after the frame's buttons exist so the ornament overlaps the top row
+	# instead of being hidden behind it.
+	if frame == null or not frame.has_meta("crest"):
+		return
+	var width: float = frame.get_meta("crest_width")
+	var height: float = frame.get_meta("crest_height")
+	var crown := picture(frame, Rect2((frame.size.x - width) * .5, -height * .94, width, height),
+		str(frame.get_meta("crest")), true)
+	crown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	crown.stretch_mode = TextureRect.STRETCH_SCALE
+	frame.remove_meta("crest")
+
+func art_button(parent: Control, rect: Rect2, caption: String, action: Callable, icon: String = "", accent: bool = false) -> Button:
+	# Button dressed with the painted enamel plate through StyleBoxTexture, so the
+	# real Button still draws its icon and text on top (an overlaid TextureRect
+	# would swallow the icon).
+	var node := button(parent, rect, caption, action, accent)
+	var plate := StyleBoxTexture.new()
+	plate.texture = texture_asset("ui-board-button.png")
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		plate.set_texture_margin(side, 22)
+		plate.set_content_margin(side, 8)
+	plate.set_content_margin(SIDE_TOP, 2)
+	plate.set_content_margin(SIDE_BOTTOM, 2)
+	var hover := plate.duplicate() as StyleBoxTexture
+	hover.modulate_color = Color(1.12, 1.1, 1.04)
+	var pressed := plate.duplicate() as StyleBoxTexture
+	pressed.modulate_color = Color(.82, .9, .86)
+	var disabled := plate.duplicate() as StyleBoxTexture
+	disabled.modulate_color = Color(.62, .7, .68)
+	node.add_theme_stylebox_override("normal", plate)
+	node.add_theme_stylebox_override("hover", hover)
+	node.add_theme_stylebox_override("pressed", pressed)
+	node.add_theme_stylebox_override("disabled", disabled)
+	node.add_theme_font_size_override("font_size", 14)
+	node.add_theme_color_override("font_color", CREAM)
+	node.add_theme_color_override("font_hover_color", Color("#fff6dd"))
+	node.add_theme_color_override("font_pressed_color", Color("#ffe9b8"))
+	node.add_theme_color_override("font_disabled_color", Color("#b9c9c2"))
+	node.add_theme_color_override("font_outline_color", Color("#123029"))
+	node.add_theme_constant_override("outline_size", 3)
+	node.add_theme_constant_override("h_separation", 3)
+	if not icon.is_empty():
+		node.icon = texture_asset(icon)
+		node.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		node.add_theme_constant_override("icon_max_width", 18)
+	return node
 
 func rail_button(parent: Control, rect: Rect2, caption: String, action: Callable, icon: String = "", accent: bool = false) -> Button:
 	var control := button(parent, rect, caption, action, accent)
@@ -682,33 +746,61 @@ func build_mansion_menus(room: int) -> void:
 	var play := button(right_menu, Rect2(10, 262, 122, 50), caption, func(): enter_stage(index), true)
 	play.add_theme_font_size_override("font_size", 14)
 
-func avatar_center_in_map() -> Vector2:
-	return avatar.position + avatar_body.position + avatar_body.size * .5
+# 3D helpers ---------------------------------------------------------------
+func estate_screen_point(room: int) -> Vector2:
+	# District centre projected into the overlay; before the stage exists we fall
+	# back to the old 2D layout so first frames and tests still have a position.
+	if is_instance_valid(estate3d) and estate3d.is_inside_tree():
+		return estate3d.screen_point(estate3d.district_center(room))
+	return Estate.project(Estate.base(room) + Vector2(120, 110))
+
+func prop_3d_index(item: int) -> int:
+	if item < 0 or item >= content.projects.size():
+		return -1
+	# data.json can pin a library model; otherwise the item order is the mapping.
+	return int(content.projects[item].get("model", item))
+
+func _on_room_arrived(room: int, origin: int) -> void:
+	travelling = false
+	estate3d.set_room_light(0.0, room)
 
 func minimum_map_zoom() -> float:
-	return minf(mansion_scene.size.x / MAP_ART.size.x, mansion_scene.size.y / MAP_ART.size.y)
+	return .55
 
 func bound_map_pan(offset: Vector2, zoom: float) -> Vector2:
-	var upper := -MAP_ART.position * zoom
-	var lower := mansion_scene.size - MAP_ART.end * zoom
-	return Vector2(clampf(offset.x, lower.x, upper.x) if lower.x <= upper.x else (lower.x+upper.x)*.5, clampf(offset.y, lower.y, upper.y) if lower.y <= upper.y else (lower.y+upper.y)*.5)
+	return offset
 
 func apply_map_view() -> void:
-	if not is_instance_valid(map_world) or not is_instance_valid(avatar_body):
+	if not is_instance_valid(estate3d):
 		return
-	map_world.scale = Vector2.ONE * map_zoom
-	map_world.position = map_pan
-	avatar_body.pivot_offset = avatar_body.size * .5
-	avatar_body.scale = Vector2.ONE * .65
+	estate3d.set_zoom(map_zoom)
 	if map_tools.size() == 3:
 		map_tools[0].disabled = travelling or map_zoom <= minimum_map_zoom() + .001
-		map_tools[1].disabled = travelling or map_zoom >= maxf(3.2, minimum_map_zoom()) - .001
+		map_tools[1].disabled = travelling or map_zoom >= 3.4 - .001
 		map_tools[2].disabled = travelling
+	refresh_room_tags()
 
 func follow_avatar() -> void:
 	map_zoom = maxf(map_zoom, 1.0)
-	map_pan = mansion_scene.size*.5-avatar_center_in_map()*map_zoom
+	estate3d.follow(estate3d.walking_position())
 	apply_map_view()
+
+func refresh_room_tags() -> void:
+	# Hotspots ride on the 3D camera; after a zoom, pan, orbit or a resize they need
+	# re-anchoring, and once zoomed in the ones outside the window must disappear
+	# instead of piling up on the edge.
+	if map_tags.is_empty() or not is_instance_valid(estate3d):
+		return
+	var bounds := Rect2(Vector2.ZERO, estate3d.size).grow(-4.0)
+	for room in map_tags.size():
+		var tag: Control = map_tags[room]
+		if not is_instance_valid(tag):
+			continue
+		var point := estate_screen_point(room)
+		var on_screen := bounds.has_point(point)
+		tag.visible = on_screen
+		if on_screen:
+			tag.position = point - Vector2(55, 16)
 
 
 func zoom_map_at(zoom: float, previous_anchor: Vector2, next_anchor: Vector2) -> void:
@@ -721,69 +813,40 @@ func zoom_map_at(zoom: float, previous_anchor: Vector2, next_anchor: Vector2) ->
 	apply_map_view()
 
 func change_map_zoom(amount: float) -> void:
-	var center := mansion_scene.size * .5
-	zoom_map_at(map_zoom + amount, center, center)
+	if travelling:
+		return
+	map_zoom = clampf(map_zoom + amount, minimum_map_zoom(), 3.4)
+	apply_map_view()
+
+func orbit_estate(delta_yaw: float, delta_pitch: float) -> void:
+	if is_instance_valid(estate3d):
+		estate3d.orbit(delta_yaw, delta_pitch)
+		refresh_room_tags()
 
 func restore_overview() -> void:
 	if travelling or is_instance_valid(overlay):
 		return
 	map_zoom = minimum_map_zoom()
-	map_pan = mansion_scene.size * .5 - MAP_ART.get_center() * map_zoom
+	map_pan = Vector2.ZERO
+	if is_instance_valid(estate3d):
+		estate3d.restore_overview()
 	apply_map_view()
 
-func shade_room(zone: int) -> void:
-	var shade := Polygon2D.new()
-	if zone == 1:
-		shade.polygon = PackedVector2Array([Vector2(239,128),Vector2(314,63),Vector2(400,4),Vector2(475,-3),Vector2(565,41),Vector2(606,156),Vector2(646,211),Vector2(433,310),Vector2(336,339),Vector2(255,244)])
-	else:
-		shade.polygon = PackedVector2Array([Vector2(557,68),Vector2(622,16),Vector2(734,-10),Vector2(807,-8),Vector2(885,39),Vector2(899,127),Vector2(884,206),Vector2(773,246),Vector2(646,257),Vector2(600,186)])
-	shade.color = Color("#19283343")
-	shade.antialiased = true
-	map_world.add_child(shade)
-
-func place_new_item(prop: TextureRect, feet: Vector2) -> void:
-	if rapid or DisplayServer.get_name() == "headless":
+func place_new_item_3d(index: int) -> void:
+	var node: Node3D = prop_nodes.get(index)
+	if node == null or not is_instance_valid(node) or rapid or DisplayServer.get_name() == "headless":
 		return
-	var final_position := prop.position
-	prop.pivot_offset = Vector2(prop.size.x*.5,prop.size.y)
-	prop.position.y -= 42.0
-	prop.scale = Vector2(.76,.76)
-	prop.modulate.a = .0
-	var movement := prop.create_tween().set_parallel(true)
-	movement.tween_property(prop,"position",final_position,.56).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	movement.tween_property(prop,"scale",Vector2.ONE,.54).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	movement.tween_property(prop,"modulate:a",1.0,.38)
-	await movement.finished
-	sparkles(map_world,feet,12,43)
-
-func add_wear(parent: Control, zone: int) -> void:
-	var center: Vector2 = ROOM_FEET[zone]
-	for origin: Vector2 in [center + Vector2(-61, -32), center + Vector2(39, -26), center + Vector2(9, 20)]:
-		var crack := Line2D.new()
-		crack.width = 1.65
-		crack.antialiased = true
-		crack.default_color = Color("#66473376")
-		crack.points = PackedVector2Array([origin, origin + Vector2(10, -5), origin + Vector2(19, -3), origin + Vector2(33, -10)])
-		parent.add_child(crack)
-
-func decorate_annex(room: int, placed_item: int) -> void:
-	if not progress.fixed.has(room):
-		var wear := Control.new()
-		map_world.add_child(wear)
-		wear_layers[room] = wear
-		draw_cracks(wear)
-	if not cleared(room):
-		old_layers[room] = picture(map_world, Rect2(393, 183, 118, 100), "old-%d.webp" % ((room-3)%4))
-	for slot in 5:
-		var index: int = room_items(room)[slot]
-		if not owns(index):
-			continue
-		var point: Vector2 = ANNEX_SPOTS[slot]
-		var prop := picture(map_world, Rect2(point - Vector2(51, 91), Vector2(102, 91)), prop_texture(index))
-		if int(progress.items[index]) == 1:
-			apply_hue(prop, float(content.projects[index].hue))
-		if index == placed_item:
-			place_new_item(prop, point)
+	# Drop from above and settle: the same readable "placing" beat as the 2D
+	# version, now with real perspective.
+	var target := node.position
+	var final_scale := node.scale
+	node.position = target + Vector3(0, 2.6, 0)
+	node.scale = final_scale * .82
+	var motion := create_tween().set_parallel(true)
+	motion.tween_property(node, "position", target, .62).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	motion.tween_property(node, "scale", final_scale, .62)
+	if is_instance_valid(estate3d):
+		estate3d.animate_for(.75)
 
 func room_directory(page: int = 0) -> void:
 	if travelling:
@@ -804,46 +867,22 @@ func room_directory(page: int = 0) -> void:
 	next.disabled = page == last
 	label(card, Rect2(190, 330, 176, 44), fa(page+1)+" / "+fa(last+1), 15)
 
-func create_avatar(room: int) -> void:
-	avatar = Control.new()
-	avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(avatar, map_world, Rect2(room_feet(room), Vector2(1,1)))
-	var shade := panel(avatar, Rect2(-20, -5, 40, 10), Color("#241f1b66"), Color.TRANSPARENT, 8)
-	shade.z_index = 1
-	avatar_body = SainaAvatar.new()
-	place(avatar_body, avatar, Rect2(-63, -107, 126, 126))
-	avatar_body.z_index = 2
-	avatar_body.face(avatar_yaw, true)
-
+# Legacy 2D estate helpers ------------------------------------------------
+# The visible estate is the 3D stage. These two entry points stay because
+# menus and the smoke test call them by name; they now defer to Estate3D.
 func path_between(origin: int, destination: int) -> Array[Vector2]:
-	return Estate.route(origin,destination)
-
-
-func place_walking_avatar(point: Vector2) -> void:
-	avatar.position = point
-	follow_avatar()
+	return Estate.route(origin, destination)
 
 func walk_avatar(route: Array[Vector2]) -> void:
 	map_touches.clear()
 	map_mouse_down = false
-	follow_avatar()
-	for segment in route.size():
-		var point := route[segment]
-		if not is_instance_valid(avatar):
-			return
-		var delta := point-avatar.position
-		if delta.length_squared()<1.0:
-			continue
-		var ground_distance := Vector2(delta.x,delta.y*1.63).length()
-		var time := ground_distance/69.0
-		avatar_body.travel(true,delta/time)
-		var movement := avatar.create_tween()
-		var stride := movement.tween_method(place_walking_avatar, avatar.position, point, time)
-		if segment == 0 or segment == route.size()-1:
-			stride.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		await movement.finished
-	avatar_yaw = avatar_body.target_heading
-	avatar_body.travel(false)
+	if is_instance_valid(estate3d):
+		# Routes are still computed in the flat projection for save compatibility,
+		# but Saina walks the 3D lanes; await that so callers keep their timing.
+		while estate3d.is_walking():
+			await get_tree().process_frame
+		return
+	await get_tree().process_frame
 
 func quest_book() -> void:
 	if travelling:
@@ -882,28 +921,25 @@ func pick_room(room: int) -> void:
 		show_dialog(ROOMS[room]+" قفل است","مرحلهٔ "+fa(ROOM_UNLOCK[room])+" و چیدمان بخش قبلی را تمام کن.","فهمیدم",close_dialog)
 		return
 	var origin := current_room()
-	if not rapid:
+	if not rapid and is_instance_valid(estate3d):
 		travelling = true
-		await walk_avatar(path_between(origin,room))
-		travelling = false
+		estate3d.animate_for(60.0)   # route lengths vary; the walk tidies up after itself
+		estate3d.walk(origin, room, _on_room_arrived.bind(room, origin))
+		while travelling:
+			await get_tree().process_frame
 	progress.room = room
 	save_progress()
 	go_home()
 	if not progress.visited.has(room):
-		var estate = map_world.get_child(0)
-		estate.set_room_light(.20,room)
-		if not rapid:
+		if not rapid and is_instance_valid(estate3d):
 			travelling = true
-			var light := estate.create_tween()
-			light.tween_method(func(v): estate.set_room_light(v,room),.20,0.0,.9)
-			var debris: Control = old_layers.get(room)
-			if is_instance_valid(debris):
-				for prop in debris.get_children():
-					light.parallel().tween_property(prop,"modulate",Color.WHITE,.9)
-			await light.finished
+			var lantern := create_tween()
+			estate3d.animate_for(1.0)
+			lantern.tween_method(func(v): estate3d.set_room_light(v, room), .26, 0.0, .9)
+			await lantern.finished
 			travelling = false
-		else:
-			estate.set_room_light(0.0,room)
+		elif is_instance_valid(estate3d):
+			estate3d.set_room_light(0.0, room)
 		begin_intro()
 
 
@@ -933,8 +969,6 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	close_dialog(false)
 	map_touches.clear()
 	map_mouse_down = false
-	if is_instance_valid(avatar):
-		avatar.hide()
 	after_close = on_close
 	overlay = Control.new()
 	overlay.z_index = 10
@@ -977,8 +1011,6 @@ func close_dialog(run_callback: bool = true) -> void:
 	overlay.queue_free()
 	overlay = null
 	overlay_shade = null
-	if is_instance_valid(avatar):
-		avatar.show()
 	if is_instance_valid(view):
 		view.process_mode = Node.PROCESS_MODE_INHERIT
 	if run_callback and callback.is_valid():
@@ -1156,6 +1188,17 @@ func perform_room_work(room: int, repair: bool) -> void:
 	show_scene_line("تعمیر انجام شد" if repair else "اتاق خالی شد","حالا وسایل کهنه را بیرون می‌بریم." if repair else "وقت چیدن وسایل تازه است.","ادامهٔ داستان",story_task)
 
 
+func prop_preview_3d(parent: Control, rect: Rect2, index: int, tint: Color) -> Control:
+	# A tiny 3D turntable for the shop/completion dialogues: same models as the
+	# estate, so what you buy is exactly what appears on the map. The preview sits
+	# on top of the style button and must stay transparent to input.
+	var preview := Estate3D.new()
+	preview.preview_mode = true
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(preview, parent, rect)
+	preview.show_prop(prop_3d_index(index), tint)
+	return preview
+
 func shop_item(index: int, style: int = -1, with_story: bool = true) -> void:
 	var project: Dictionary = content.projects[index]
 	var room := item_room(index)
@@ -1189,6 +1232,8 @@ func shop_item(index: int, style: int = -1, with_story: bool = true) -> void:
 			play_audio("work")
 		save_progress()
 		go_home(index)
+		if not bought:
+			place_new_item_3d(index)
 		if bought:
 			return
 		if not rapid and DisplayServer.get_name() != "headless":
@@ -1200,9 +1245,9 @@ func shop_item(index: int, style: int = -1, with_story: bool = true) -> void:
 	for i in 2:
 		var x := 22 + i * 170
 		button(card, Rect2(x, 100, 158, 158), "", func(): shop_item(index, i, false), i == choice)
-		var preview := picture(card, Rect2(x + 14, 102, 130, 128), prop_texture(index))
-		if i == 1:
-			apply_hue(preview, float(project.hue))
+		var tint := Color.WHITE if i == 0 else Color.from_hsv(fposmod(float(project.hue) / 360.0, 1.0), .55, 1.0).lerp(Color.WHITE, .55)
+		var dial := prop_preview_3d(card, Rect2(x + 8, 102, 142, 128), index, tint)
+		dial.set_meta("style_button", i)
 		label(card, Rect2(x, 226, 158, 30), project.styles[i], 15, INK if i == choice else CREAM)
 
 func placement_story(room: int, line: String) -> void:
@@ -1284,30 +1329,33 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	target_signature.clear()
 	save_checkpoint()
 
-	panel(view, Rect2(42, 18, 194, 55), Color("#143d36f2"), Color("#d9b670"), 11)
-	wordmark(view, Vector2(53, 24))
+	art_frame(view, Rect2(348, 10, 204, 54), "ui-board-title.png")
+	wordmark(view, Vector2(368, 16))
 	back_button = palace_control(view, Rect2(65, 439, 48, 48), "", "back", confirm_leave_stage, true)
 	back_button.tooltip_text = "بازگشت به عمارت"
 	var guide := palace_control(view, Rect2(786, 439, 48, 48), "", "help", help, true)
 	guide.tooltip_text = "راهنمای بازی"
-	var badge := panel(view, Rect2(724, 22, 111, 46), Color("#143d36f2"), Color("#d9b670"), 11)
+	art_frame(view, Rect2(712, 14, 156, 46), "ui-board-title.png")
 	var best_stars := clampi(int(progress.stars.get(index, 1 if progress.scores.has(index) else 0)), 0, 3)
-	label(badge, Rect2(4, 0, 103, 44), "★".repeat(best_stars)+"☆".repeat(3-best_stars), 22, GOLD)
-	var objectives := ornamented_rail(view, Rect2(73, 100, 146, 326))
-	var stage := panel(objectives, Rect2(12, 12, 122, 34), Color("#e6bc76"), Color("#ffe4aa"), 8)
-	label(stage, Rect2(0, 0, 122, 34), "مرحلهٔ " + fa(index + 1), 16, Color("#462a19"))
-	var countdown := panel(objectives, Rect2(12, 54, 122, 81), Color("#0a2528"), Color("#678674"), 12)
-	moves_label = label(countdown, Rect2(0, 1, 122, 52), "", 38, GOLD)
-	label(countdown, Rect2(0, 52, 122, 23), "حرکت باقی‌مانده", 12, CREAM)
-	label(objectives, Rect2(12, 145, 122, 26), "هدف‌ها", 14, GOLD)
+	label(view, Rect2(712, 14, 156, 46), "★".repeat(best_stars)+"☆".repeat(3-best_stars), 22, Color("#ffd97d"))
+	var objectives := art_frame(view, Rect2(73, 100, 146, 326), "ui-panel-frame.png", "ui-panel-crest.png")
+	var content := frame_content(objectives)
+	var inner_w := content.size.x
+	var inner_x := content.position.x
+	var stage := art_frame(objectives, Rect2(inner_x, content.position.y + 2, inner_w, 30), "ui-board-title.png")
+	label(stage, Rect2(0, 0, inner_w, 30), "مرحلهٔ " + fa(index + 1), 14, Color("#ffe9b8"))
+	var countdown := panel(objectives, Rect2(inner_x, content.position.y + 38, inner_w, 74), Color("#0a2528c9"), Color("#678674"), 12)
+	moves_label = label(countdown, Rect2(0, 0, inner_w, 46), "", 34, GOLD)
+	label(countdown, Rect2(0, 46, inner_w, 22), "حرکت باقی‌مانده", 11, CREAM)
+	label(objectives, Rect2(inner_x, content.position.y + 117, inner_w, 22), "هدف‌ها", 13, GOLD)
 	target_strip = GridContainer.new()
 	target_strip.columns = 2
-	target_strip.add_theme_constant_override("h_separation", 6)
-	target_strip.add_theme_constant_override("v_separation", 6)
+	target_strip.add_theme_constant_override("h_separation", 4)
+	target_strip.add_theme_constant_override("v_separation", 5)
 	target_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(target_strip, objectives, Rect2(12, 177, 122, 108))
-	var score_chip := panel(objectives, Rect2(12, 285, 122, 29), Color("#0a2528"), Color("#678674"), 8)
-	score_label = label(score_chip, Rect2(0, 0, 122, 29), "", 12, GOLD)
+	place(target_strip, objectives, Rect2(inner_x, content.position.y + 143, inner_w, 108))
+	var score_chip := panel(objectives, Rect2(inner_x, content.position.y + 258, inner_w, 26), Color("#0a2528c9"), Color("#678674"), 8)
+	score_label = label(score_chip, Rect2(0, 0, inner_w, 26), "", 11, GOLD)
 	if board.blocked.is_empty():
 		panel(view, Rect2(GRID_X - 8, GRID_Y - 8, GRID_SIZE + 12, GRID_SIZE + 12), Color("#e09616"), Color("#ffec84"), 15)
 		panel(view, Rect2(GRID_X - 4, GRID_Y - 4, GRID_SIZE + 4, GRID_SIZE + 4), Color("#9a4f25"), Color("#ffe5a0"), 10)
@@ -1338,15 +1386,20 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	sugar_layer = Control.new()
 	sugar_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(sugar_layer, view, Rect2(0, 0, WIDTH, HEIGHT))
-	var tools := ornamented_rail(view, Rect2(694, 100, 146, 326))
-	var tools_title := panel(tools, Rect2(12, 12, 122, 34), Color("#e6bc76"), Color("#ffe4aa"), 8)
-	label(tools_title, Rect2(0, 0, 122, 34), "ابزارها", 16, Color("#462a19"))
-	hammer_button = rail_button(tools, Rect2(12, 57, 122, 48), "چکش ۱", toggle_hammer, "palace-ui-hammer.png")
-	hint_button = rail_button(tools, Rect2(12, 115, 122, 48), "سرنخ", show_hint, "palace-ui-hand.png")
-	tool_button = rail_button(tools, Rect2(12, 173, 122, 48), "ابزار بیشتر", show_tools, "palace-ui-chest.png")
+	var tools := art_frame(view, Rect2(694, 100, 146, 326), "ui-panel-frame.png", "ui-panel-crest.png")
+	var tools_content := frame_content(tools)
+	var tools_w := tools_content.size.x
+	var tools_x := tools_content.position.x
+	var tools_title := art_frame(tools, Rect2(tools_x, tools_content.position.y + 2, tools_w, 30), "ui-board-title.png")
+	label(tools_title, Rect2(0, 0, tools_w, 30), "ابزارها", 14, Color("#ffe9b8"))
+	hammer_button = art_button(tools, Rect2(tools_x, tools_content.position.y + 40, tools_w, 42), "چکش ۱", toggle_hammer, "palace-ui-hammer.png")
+	hint_button = art_button(tools, Rect2(tools_x, tools_content.position.y + 88, tools_w, 42), "سرنخ", show_hint, "palace-ui-hand.png")
+	tool_button = art_button(tools, Rect2(tools_x, tools_content.position.y + 136, tools_w, 42), "ابزار بیشتر", show_tools, "palace-ui-chest.png")
 	tool_button.tooltip_text = "ابزارهای کمکی و راهنما"
-	var tip := panel(tools, Rect2(12, 235, 122, 78), Color("#0a2528"), Color("#678674"), 9)
-	notice = wrap_label(tip, Rect2(8, 4, 106, 70), "", 11, CREAM)
+	var tip := panel(tools, Rect2(tools_x, tools_content.position.y + 190, tools_w, 74), Color("#0a2528c9"), Color("#678674"), 9)
+	notice = wrap_label(tip, Rect2(7, 3, tools_w - 14, 68), "", 11, CREAM)
+	add_crest(objectives)
+	add_crest(tools)
 	render_board()
 	message("کنار بلوک‌های کاخ مهره‌ها را جور کن تا بشکنند." if board.bricks.size() else "برای جورکردن، یک مهره را به کنار بکش.")
 	if moves == 0:
@@ -1425,7 +1478,7 @@ func play_audio(kind: String) -> void:
 		audio.cue(kind, progress.options)
 
 func audio_menu() -> void:
-	var card := show_dialog("تنظیمات صدا", "", "", Callable(), Callable(), 276)
+	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 343)
 	for i in 3:
 		var key: String = ["music", "sound", "haptic"][i]
 		var caption: String = ["موسیقی", "افکت صوتی", "لرزش گوشی"][i]
@@ -1436,6 +1489,10 @@ func audio_menu() -> void:
 				audio.settings(progress.options)
 			save_progress()
 			audio_menu(), enabled)
+	button(card, Rect2(28, 64+3*59, 316, 46), "نمایش  ·  "+("تمام‌صفحه" if is_fullscreen() else "پنجره‌ای"), func():
+		toggle_fullscreen()
+		audio_menu())
+	label(card, Rect2(28, 64+3*59+50, 316, 24), "کلید F11 هم میان تمام‌صفحه و پنجره جابه‌جا می‌کند.", 11, GOLD)
 
 func show_tools() -> void:
 	if busy or done:
@@ -1540,12 +1597,12 @@ func add_target(file: String, left: int) -> void:
 	target.custom_minimum_size = Vector2(58, 28)
 	target.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	target_strip.add_child(target)
-	panel(target, Rect2(0, 0, 58, 28), Color("#193f38"), Color("#668273"), 7)
+	panel(target, Rect2(0, 0, 52, 26), Color("#193f38c9"), Color("#668273"), 7)
 	if file.is_empty():
-		label(target, Rect2(0, 0, 26, 29), "❄", 20, Color("#b1ecff"))
+		label(target, Rect2(0, 0, 24, 27), "❄", 18, Color("#b1ecff"))
 	else:
-		picture(target, Rect2(3, 1, 26, 26), file)
-	label(target, Rect2(30, 0, 25, 28), "✓" if left == 0 else fa(left), 16, GOLD)
+		picture(target, Rect2(2, 1, 24, 24), file)
+	label(target, Rect2(26, 0, 24, 26), "✓" if left == 0 else fa(left), 14, GOLD)
 
 func message(text: String) -> void:
 	if is_instance_valid(notice):
@@ -1949,7 +2006,41 @@ func hit_cell(pos: Vector2) -> int:
 	var index := int(local.y / STEP) * Board.SIDE + int(local.x / STEP)
 	return index if not board.blocked.has(index) else -1
 
+func toggle_fullscreen() -> void:
+	var window := get_window()
+	if window == null:
+		return
+	if window.mode == Window.MODE_WINDOWED or window.mode == Window.MODE_MAXIMIZED:
+		window.mode = Window.MODE_FULLSCREEN
+	else:
+		window.mode = Window.MODE_WINDOWED
+		if DisplayServer.get_name() != "headless":
+			window.size = Vector2i(900, 500)
+			window.move_to_center()
+	progress.options["fullscreen"] = window.mode != Window.MODE_WINDOWED
+	save_progress()
+	layout_screen()
+
+func is_fullscreen() -> bool:
+	var window := get_window()
+	return window != null and window.mode != Window.MODE_WINDOWED and window.mode != Window.MODE_MAXIMIZED
+
+func apply_window_mode() -> void:
+	# project.godot boots full screen; a player who turned it off keeps that choice.
+	if DisplayServer.get_name() == "headless":
+		return
+	var window := get_window()
+	if window == null:
+		return
+	var wants_full: bool = bool(progress.options.get("fullscreen", true))
+	window.mode = Window.MODE_FULLSCREEN if wants_full else Window.MODE_WINDOWED
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F11 or (event.keycode == KEY_ENTER and event.alt_pressed):
+			toggle_fullscreen()
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("ui_cancel"):
 		handle_back()
 		get_viewport().set_input_as_handled()
@@ -1988,10 +2079,25 @@ func map_gesture_area(point: Vector2) -> bool:
 	return true
 
 func pan_map(relative: Vector2) -> void:
+	if is_instance_valid(estate3d):
+		estate3d.pan(relative)
+		refresh_room_tags()
+		return
 	if travelling or is_instance_valid(overlay):
 		return
 	map_pan = bound_map_pan(map_pan + relative, map_zoom)
 	apply_map_view()
+
+func two_finger_gesture(delta: Vector2) -> void:
+	# Pinch zoom + twist orbit for the 3D stage, driven by touch or mouse drag.
+	if travelling or is_instance_valid(overlay):
+		return
+	if is_instance_valid(estate3d):
+		if absf(delta.x) > 0.5:
+			estate3d.orbit(delta.x * .006, 0.0)
+		if absf(delta.y) > 0.5:
+			estate3d.orbit(0.0, delta.y * .002)
+		refresh_room_tags()
 
 func handle_map_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -2012,7 +2118,12 @@ func handle_map_input(event: InputEvent) -> void:
 				var other: Vector2 = map_touches[id]
 				var distance := previous.distance_to(other)
 				if distance > 1.0:
-					zoom_map_at(map_zoom * point.distance_to(other) / distance, (previous + other) * .5, (point + other) * .5)
+					if is_instance_valid(estate3d):
+						map_zoom = clampf(map_zoom * point.distance_to(other) / distance, minimum_map_zoom(), 3.4)
+						two_finger_gesture(point - previous)
+						apply_map_view()
+					else:
+						zoom_map_at(map_zoom * point.distance_to(other) / distance, (previous + other) * .5, (point + other) * .5)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -2020,7 +2131,13 @@ func handle_map_input(event: InputEvent) -> void:
 		elif event.pressed and map_gesture_area(event.position) and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var anchor: Vector2 = mansion_scene.get_global_transform().affine_inverse() * event.position
 			var amount := .12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -.12
-			zoom_map_at(map_zoom + amount, anchor, anchor)
+			if is_instance_valid(estate3d):
+				if event.ctrl_pressed or event.shift_pressed:
+					orbit_estate(amount * 9.0, 0.0)
+				else:
+					change_map_zoom(amount)
+			else:
+				zoom_map_at(map_zoom + amount, anchor, anchor)
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and map_mouse_down:
 		if (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:

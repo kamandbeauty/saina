@@ -4,3 +4,5 @@
 *.keystore
 *.jks
 *.blend1
+__pycache__/
+*.pyc
