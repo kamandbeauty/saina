@@ -1,0 +1,46 @@
+name: Publish signed Saina v26 APK
+on:
+  push:
+    branches: [delivery/saina-v26-apk]
+    paths: [apk-v26/part-10]
+permissions:
+  contents: write
+concurrency:
+  group: publish-saina-preview-v26
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'kamandbeauty/saina'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: 3ec6c843daa4195635398b5c589a70f8d65a11a0
+      TAG: saina-preview-v26
+      APK: Saina-Mansion-v26-family-story-arm64.apk
+    steps:
+      - name: Check out the exact handoff
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Reassemble and verify the previously signed artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum --check apk-v26/parts.sha256
+          cat apk-v26/part-{00..10} > "$APK"
+          printf '%s  %s\n' 64375a8aca5cc568d6bc7792f93e694b324fa543e6499b747f4134d4d3d304cf "$APK" | sha256sum --check
+          unzip -tq "$APK"
+      - name: Publish as a GitHub prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace any asset."
+            exit 1
+          fi
+          gh release create "$TAG" "$APK" --target "$SOURCE_SHA" --prerelease --latest=false \
+            --title "عمارت ساینا · نسخهٔ آزمایشی ۲۶" \
+            --notes "APK امضاشدهٔ Android ARM64 برای عمارت ساینا، نسخهٔ ۲۶. این فایل می‌تواند روی نسخهٔ آزمایشی ۲۵ با همان امضا نصب شود."
