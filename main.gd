@@ -76,6 +76,7 @@ class BoardBed extends Control:
 		return style
 
 const PalaceFx = preload("res://palace-fx.gd")
+const BombFuseEffect = preload("res://bomb-fuse.gd")
 const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#9de875"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76"), Color("#a5ea56")]
 const POWER_INK := [Color.WHITE, Color("#77edff"), Color("#77edff"), Color("#ffae77"), Color("#ff9de9"), Color("#ddd0ff")]
 const POWER_TILES := [Color.WHITE, Color("#2f4d76"), Color("#2f4d76"), Color("#713555"), Color("#664079"), Color("#49376d")]
@@ -104,6 +105,7 @@ const PUZZLE_ART := {
 	"palace-ui-hammer.png": preload("res://assets/palace-ui-hammer.png"),
 	"palace-ui-hand.png": preload("res://assets/palace-ui-hand.png"),
 	"palace-ui-help.png": preload("res://assets/palace-ui-help.png"),
+	"palace-ui-hint.png": preload("res://assets/palace-ui-hint.png"),
 	"obstacle-crate.svg": preload("res://assets/obstacle-crate.svg"),
 	"obstacle-crate-cracked.svg": preload("res://assets/obstacle-crate-cracked.svg"),
 	"obstacle-tile.svg": preload("res://assets/obstacle-tile.svg"),
@@ -133,6 +135,7 @@ var score_label: Label
 var notice: Label
 var hammer_button: Button
 var hint_button: Button
+var hand_button: Button
 var back_button: Button
 var tiles: Array[Button] = []
 var gems: Array[TextureRect] = []
@@ -152,7 +155,13 @@ var extra_price := 90
 var life_charged := false
 var life_label: Label
 var life_refresh := 0.0
+const HINT_IDLE_DELAY := 5.0
+const HINT_BEAT := .22
 var idle_time := 0.0
+var hint_tween: Tween
+var hint_gem_poses: Array[Dictionary] = []
+var hint_screen_touches: Dictionary = {}
+var hint_mouse_held := false
 var tool_button: Button
 const EXTRA_COST = 90
 const MOVE_REWARD = 10
@@ -407,6 +416,8 @@ func layout_screen() -> void:
 	var offset := (size - Vector2(WIDTH, HEIGHT)) * .5
 	if is_instance_valid(view):
 		view.position = offset
+		if screen == "board":
+			align_puzzle_hud(offset)
 	if is_instance_valid(backdrop):
 		backdrop.position = -offset
 		backdrop.size = size
@@ -416,7 +427,34 @@ func layout_screen() -> void:
 		overlay_shade.position = -offset
 		overlay_shade.size = size
 
+func align_puzzle_hud(view_offset: Vector2) -> void:
+	# Nodes live under the centered board canvas but hug the real screen edge,
+	# even when Godot expands the logical width for tall phones in landscape.
+	var inset := 19.0
+	if OS.get_name() == "Android":
+		var window := get_window()
+		var safe := DisplayServer.get_display_safe_area()
+		if window != null and window.size.x > 0 and safe.size.x > 0:
+			var pixel_scale := size.x / float(window.size.x)
+			var left_cutout := maxf(0, safe.position.x - window.position.x) * pixel_scale
+			var right_cutout := maxf(0, (window.position.x + window.size.x) - safe.end.x) * pixel_scale
+			_set_hud_x(maxf(inset, left_cutout + 9.0) - view_offset.x,
+				size.x - maxf(inset, right_cutout + 9.0) - RAIL_WIDTH - view_offset.x)
+			return
+	_set_hud_x(inset - view_offset.x, size.x - inset - RAIL_WIDTH - view_offset.x)
+
+func _set_hud_x(left_x: float, right_x: float) -> void:
+	for node_name: String in ["PuzzleObjectiveRail", "PuzzleMenuFooter"]:
+		var left := view.get_node_or_null(node_name) as Control
+		if left != null:
+			left.position.x = left_x
+	for node_name: String in ["PuzzleToolRail", "PuzzleHelpFooter"]:
+		var right := view.get_node_or_null(node_name) as Control
+		if right != null:
+			right.position.x = right_x
+
 func new_view() -> void:
+	_reset_hint_idle()
 	close_dialog(false)
 	if is_instance_valid(view):
 		view.hide()
@@ -507,18 +545,68 @@ func puzzle_levels(page: int = -1) -> void:
 func puzzle_help() -> void:
 	help()
 
+const PUZZLE_RAIL_BACKPLATE := preload("res://assets/puzzle-hud-rail.svg")
+const HUD_PLUM := Color("#4b274e")
+const HUD_DARK := Color("#4d2b37")
+const HUD_PAPER := Color("#fff1d2")
+const HUD_BRONZE := Color("#a4704d")
+const HUD_LIGHT := Color("#fddeae")
+
 func ornamented_rail(parent: Control, rect: Rect2) -> Panel:
-	var frame := panel(parent, rect, Color("#23152ef6"), Color("#cfa467"), 17)
-	var edge := box(Color("#23152ef6"), Color("#cfa467"), 17, true)
-	edge.set_border_width_all(2)
-	frame.add_theme_stylebox_override("panel", edge)
-	panel(frame, Rect2(Vector2(5, 5), rect.size - Vector2(10, 10)), Color("#3b2056b0"), Color("#967244"), 13)
-	for x in [9.0, rect.size.x - 9.0]:
-		for y in [12.0, rect.size.y - 12.0]:
-			var inlay := flat(frame, Rect2(x - 2, y - 2, 4, 4), Color("#e8bf81"))
-			inlay.pivot_offset = Vector2(2, 2)
-			inlay.rotation_degrees = 45
+	var frame := panel(parent, rect, Color.TRANSPARENT, Color.TRANSPARENT, 17)
+	var artwork := picture(frame, Rect2(Vector2.ZERO, rect.size), "")
+	artwork.texture = PUZZLE_RAIL_BACKPLATE
+	artwork.stretch_mode = TextureRect.STRETCH_SCALE
 	return frame
+
+# Small recessed panels render embossed highlights without external textures.
+func hud_inset(parent: Control, rect: Rect2, fill: Color, rim: Color = HUD_BRONZE, radius: int = 9) -> Panel:
+	var part := panel(parent, rect, fill, rim, radius)
+	var face := box(fill, rim, radius, true)
+	face.shadow_color = Color("#572f403b")
+	face.shadow_size = 3
+	face.shadow_offset = Vector2(0, 1)
+	part.add_theme_stylebox_override("panel", face)
+	flat(part, Rect2(7, 2, rect.size.x - 14, 1), Color("#fff2d88c"))
+	return part
+
+func hud_tool_card(parent: Control, rect: Rect2, title: String, action: Callable, artfile: String, tooltip: String, amount: bool = true) -> Button:
+	var card := button(parent, rect, "", action)
+	card.toggle_mode = amount
+	card.accessibility_name = title
+	card.tooltip_text = tooltip
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var fill: Color = {
+			"normal": Color("#f0d7b8"), "hover": Color("#ffedce"), "pressed": Color("#edb686"),
+			"hover_pressed": Color("#f7ca9b"), "disabled": Color("#e0c3aa"),
+		}[state]
+		var rim := Color("#784876") if state in ["pressed", "hover_pressed"] else HUD_BRONZE
+		var face := box(fill, rim, 10, true)
+		face.shadow_color = Color("#4e2d443a")
+		face.shadow_size = 3
+		face.shadow_offset = Vector2(0, 1)
+		face.set_border_width_all(2 if state in ["pressed", "hover_pressed"] else 1)
+		card.add_theme_stylebox_override(state, face)
+	flat(card, Rect2(10, 3, rect.size.x - 20, 1), Color("#fff3d4"))
+	var icon := picture(card, Rect2(13, 3.5, 37, 37), artfile)
+	icon.name = "ToolIcon"
+	var caption := label(card, Rect2(1, 38, rect.size.x - 2, 16), title, 12, HUD_DARK)
+	caption.name = "ToolCaption"
+	if amount:
+		var chip := hud_inset(card, Rect2(rect.size.x - 19, 4, 17, 17), HUD_PLUM, HUD_BRONZE, 8)
+		var count := label(chip, Rect2(0, 0, 17, 16), "", 10, HUD_LIGHT)
+		count.name = "ToolCount"
+	return card
+
+func refresh_hud_tool(card: Button, caption: String, remaining: int, active: bool) -> void:
+	var count := card.find_child("ToolCount", true, false) as Label
+	var face := card.get_node("ToolCaption") as Label
+	var icon := card.get_node("ToolIcon") as TextureRect
+	count.text = fa(remaining)
+	face.text = caption
+	icon.modulate.a = .53 if remaining <= 0 else 1.0
+	card.set_pressed_no_signal(active)
 
 func rail_button(parent: Control, rect: Rect2, caption: String, action: Callable, icon: String = "", accent: bool = false) -> Button:
 	var control := button(parent, rect, caption, action, accent)
@@ -615,6 +703,8 @@ func arrive(node: Control) -> void:
 
 func show_dialog(title: String, body: String, action_text: String = "", action: Callable = Callable(), on_close: Callable = Callable(),
 	height: float = 265.0, width: float = 372.0, closable: bool = true) -> Panel:
+	_reset_hint_idle()
+	down_cell = -1
 	close_dialog(false)
 	after_close = on_close
 	overlay = Control.new()
@@ -658,6 +748,7 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 func close_dialog(run_callback: bool = true) -> void:
 	if not is_instance_valid(overlay):
 		return
+	_reset_hint_idle()
 	var callback := after_close
 	after_close = Callable()
 	overlay.hide()
@@ -768,7 +859,7 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	extra_price = EXTRA_COST
 	life_charged = false
 	tool_mode = ""
-	idle_time = 0.0
+	_reset_hint_idle()
 	if resume and restore_checkpoint(index, level):
 		pass
 	else:
@@ -794,7 +885,6 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 			checkpoint.clear()
 	hammer_active = false
 	selected = -1
-	hints.clear()
 	busy = false
 	done = false
 	down_cell = -1
@@ -805,24 +895,25 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	# Level, moves and goals share the left rail so the board stays clear.
 	var objectives := ornamented_rail(view, Rect2(LEFT_RAIL_X, 80, RAIL_WIDTH, 340))
 	objectives.name = "PuzzleObjectiveRail"
-	var stage_header := panel(objectives, Rect2(8, 11, 64.5, 43), Color("#442563"), Palette.BRASS, 10)
+	var stage_header := hud_inset(objectives, Rect2(8, 11, 64.5, 43), HUD_PLUM, HUD_BRONZE, 9)
 	stage_header.name = "PuzzleStageBadge"
 	label(stage_header, Rect2(0, 3, 64.5, 22), "مرحلهٔ " + fa(index + 1), 13)
 	var best_stars := clampi(int(progress.stars.get(index, 1 if progress.scores.has(index) else 0)), 0, 3)
 	label(stage_header, Rect2(0, 24, 64.5, 15), "★".repeat(best_stars) + "☆".repeat(3 - best_stars), 11, GOLD)
-	var countdown := panel(objectives, Rect2(8, 59, 64.5, 59), Color("#442563"), Palette.BRASS, 10)
+	var countdown := hud_inset(objectives, Rect2(8, 59, 64.5, 59), Color("#fff0d4"), HUD_BRONZE, 9)
 	countdown.name = "PuzzleMovesBadge"
-	moves_label = label(countdown, Rect2(0, 0, 64.5, 38), "", 29, GOLD)
-	label(countdown, Rect2(0, 36, 64.5, 18), "حرکت مانده", 11)
-	label(objectives, Rect2(8, 121, 64.5, 20), "هدف‌ها", 14)
+	moves_label = label(countdown, Rect2(0, 0, 64.5, 38), "", 29, HUD_PLUM)
+	label(countdown, Rect2(0, 36, 64.5, 18), "حرکت مانده", 11, HUD_DARK)
+	label(objectives, Rect2(8, 121, 64.5, 20), "هدف‌ها", 14, HUD_PLUM)
 	target_strip = GridContainer.new()
 	target_strip.name = "PuzzleTargetStrip"
 	target_strip.columns = 1
 	target_strip.add_theme_constant_override("v_separation", 2)
 	target_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(target_strip, objectives, Rect2(11, 145, 58, 145))
-	label(objectives, Rect2(6, 295, 68.5, 16), "امتیاز", 11)
-	score_label = label(objectives, Rect2(6, 312, 68.5, 20), "", 14, GOLD)
+	var score_plate := hud_inset(objectives, Rect2(8, 293, 64.5, 36), HUD_PLUM, HUD_BRONZE, 8)
+	label(score_plate, Rect2(0, 2, 64.5, 15), "امتیاز", 10, HUD_PAPER)
+	score_label = label(score_plate, Rect2(0, 15, 64.5, 17), "", 14, HUD_LIGHT)
 
 	var bed := BoardBed.new()
 	bed.name = "PuzzleBoardBed"
@@ -855,15 +946,26 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	place(sugar_layer, view, Rect2(0, 0, WIDTH, HEIGHT))
 	var tools := ornamented_rail(view, Rect2(RIGHT_RAIL_X, 80, RAIL_WIDTH, 340))
 	tools.name = "PuzzleToolRail"
-	label(tools, Rect2(8, 12, 64.5, 28), "ابزارها", 14)
-	hammer_button = compact_rail_button(tools, Rect2(8, 47, 64.5, 44), "چکش ۱", toggle_hammer, "palace-ui-hammer.png")
-	hint_button = compact_rail_button(tools, Rect2(8, 99, 64.5, 44), "سرنخ", show_hint, "palace-ui-hand.png")
-	tool_button = compact_rail_button(tools, Rect2(8, 151, 64.5, 44), "بیشتر", show_tools, "palace-ui-chest.png")
-	tool_button.tooltip_text = "ابزارهای کمکی و راهنما"
-	var tip := panel(tools, Rect2(8, 204, 64.5, 125), Color("#352047"), Color("#9765ac"), 9)
-	notice = wrap_label(tip, Rect2(4, 3, 56.5, 119), "", 11)
+	var tool_title := hud_inset(tools, Rect2(8, 11, 64.5, 28), HUD_PLUM, HUD_BRONZE, 8)
+	label(tool_title, Rect2(0, 1, 64.5, 25), "ابزارها", 13, HUD_PAPER)
+	hammer_button = hud_tool_card(tools, Rect2(8, 44, 64.5, 56), "چکش", toggle_hammer, "palace-ui-hammer.png",
+		"چکش: یک مهره را بشکن.")
+	hammer_button.name = "PuzzleHammerTool"
+	hand_button = hud_tool_card(tools, Rect2(8, 105, 64.5, 56), "دست", toggle_free_swap, "palace-ui-hand.png",
+		"دست: دو مهره را آزاد جابه‌جا کن.")
+	hand_button.name = "PuzzleHandTool"
+	tool_button = hud_tool_card(tools, Rect2(8, 166, 64.5, 56), "جعبه‌ابزار", show_tools, "palace-ui-chest.png",
+		"ابزارهای کمکی و راهنمای قدرتی‌ها", false)
+	tool_button.name = "PuzzleToolbox"
+	hint_button = compact_rail_button(tools, Rect2(9, 227, 62.5, 27), "سرنخ", show_hint, "palace-ui-hint.png")
+	hint_button.name = "PuzzleManualHint"
+	var tip := hud_inset(tools, Rect2(8, 260, 64.5, 69), Color("#f5dec0"), HUD_BRONZE, 8)
+	notice = wrap_label(tip, Rect2(4, 3, 56.5, 63), "", 10, HUD_DARK)
 	back_button = compact_rail_button(view, Rect2(LEFT_RAIL_X, 435, RAIL_WIDTH, 48), "منو", confirm_leave_stage, "palace-ui-back.png")
-	compact_rail_button(view, Rect2(RIGHT_RAIL_X, 435, RAIL_WIDTH, 48), "راهنما", help, "palace-ui-help.png")
+	back_button.name = "PuzzleMenuFooter"
+	var help_button := compact_rail_button(view, Rect2(RIGHT_RAIL_X, 435, RAIL_WIDTH, 48), "راهنما", help, "palace-ui-help.png")
+	help_button.name = "PuzzleHelpFooter"
+	layout_screen()
 	render_board()
 	message("جعبه‌ها با دو ضربه خرد می‌شن." if board.bricks.size() else "برای جورکردن، یک مهره را به کنار بکش.")
 	if moves == 0:
@@ -875,8 +977,7 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	if not challenge_kind.is_empty():
 		message(Obstacles.HELP[challenge_kind])
 	if index == 0 and int(progress.level) == 0:
-		show_hint()
-		message("دو مهرهٔ روشن رو جابه‌جا کن.")
+		message("اگه گیر کردی، پنج ثانیه صبر کن تا دو مهره تکون بخورن.")
 
 func sync_rewards() -> void:
 	Rewards.synchronize(progress.events, int(Time.get_unix_time_from_system()), Time.get_date_string_from_system())
@@ -970,6 +1071,17 @@ func show_tools() -> void:
 	var pack := button(card, Rect2(35, 241, 302, 47), "استفاده از بستهٔ ابزار", use_tool_pack)
 	pack.disabled = int(progress.events.get("stock",0)) <= 0
 
+func toggle_free_swap() -> void:
+	if busy or done or int(tools_left.get("swap", 0)) <= 0:
+		return
+	if tool_mode != "swap":
+		select_tool("swap")
+		return
+	tool_mode = ""
+	selected = -1
+	render_board()
+	message("دست کنار گذاشته شد.")
+
 func select_tool(key: String) -> void:
 	close_dialog(false)
 	if tools_left.get(key, 0) <= 0:
@@ -977,8 +1089,7 @@ func select_tool(key: String) -> void:
 	tool_mode = key
 	hammer_active = false
 	selected = -1
-	hints.clear()
-	idle_time = 0
+	_reset_hint_idle()
 	render_board()
 	message("دو مهره را انتخاب کن." if key == "swap" else "خانه‌ای از سطر یا ستون مورد نظر را انتخاب کن.")
 
@@ -992,6 +1103,17 @@ func show_power_guide() -> void:
 		var x := 14 + i * 87
 		picture(card, Rect2(x + 13, 69, 61, 58), files[i])
 		label(card, Rect2(x, 132, 87, 52), captions[i], 12)
+
+func set_tile_fuse(index: int, lit: bool) -> void:
+	var gem := gems[index]
+	var fuse := gem.get_node_or_null("BombFuse") as BombFuseEffect
+	if lit and fuse == null:
+		fuse = BombFuseEffect.new()
+		fuse.name = "BombFuse"
+		gem.add_child(fuse)
+		fuse.setup(GEM_SIZE, index)
+	if fuse != null:
+		fuse.set_enabled(lit)
 
 func render_board() -> void:
 	moves_label.text = fa(moves)
@@ -1025,8 +1147,9 @@ func render_board() -> void:
 		var tray: bool = board.trays.has(i)
 		var obstacle: Dictionary = board.obstacles.get(i, {})
 		var obstacle_kind: String = obstacle.get("kind", "tray" if tray else "")
-		var selected_now := i == selected or hints.has(i)
+		var selected_now := i == selected
 		var show_power := kind > 0 and not brick and not tray
+		set_tile_fuse(i, show_power and kind == 3)
 		@warning_ignore("integer_division")
 		var checker := ((i / Board.COLS) + i % Board.COLS) % 2
 		var tint := Color("#e8cca2") if selected_now else (Color("#b7a795") if checker == 0 else Color("#ae9d8b"))
@@ -1065,51 +1188,107 @@ func render_board() -> void:
 	back_button.disabled = busy
 	hint_button.disabled = busy or done
 	hammer_button.disabled = busy or done or hammer == 0
+	hand_button.disabled = busy or done or int(tools_left.get("swap", 0)) <= 0
 	tool_button.disabled = busy or done
-	hammer_button.text = "بزن" if hammer_active else "چکش " + fa(hammer)
+	refresh_hud_tool(hammer_button, "بزن" if hammer_active else "چکش", hammer, hammer_active)
+	refresh_hud_tool(hand_button, "انتخاب کن" if tool_mode == "swap" else "دست", int(tools_left.get("swap", 0)), tool_mode == "swap")
 
 func add_target(file: String, left: int) -> void:
 	var target := Control.new()
 	target.custom_minimum_size = Vector2(58, 22)
 	target.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	target_strip.add_child(target)
-	panel(target, Rect2(0, 0, 58, 22), Color("#193f38"), Color("#668273"), 7)
+	hud_inset(target, Rect2(0, 0, 58, 22), Color("#fae8c9"), HUD_BRONZE, 6)
 	if file.is_empty():
 		label(target, Rect2(0, 0, 24, 22), "❄", 18, Color("#b1ecff"))
 	else:
 		picture(target, Rect2(4, 1, 20, 20), file)
-	label(target, Rect2(25, 0, 31, 22), "✓" if left == 0 else fa(left), 15, Color("#b7e5a5") if left == 0 else GOLD)
+	label(target, Rect2(25, 0, 31, 22), "✓" if left == 0 else fa(left), 15, Color("#426637") if left == 0 else HUD_PLUM)
 
 func message(text: String) -> void:
 	if is_instance_valid(notice):
 		notice.text = text
 
+# Idle hints only animate a suggestion; never swap cells or spend a move.
+func _clear_hint_animation() -> void:
+	if hint_tween != null:
+		hint_tween.kill()
+		hint_tween = null
+	for pose in hint_gem_poses:
+		var gem := pose["gem"] as TextureRect
+		if is_instance_valid(gem):
+			gem.position = pose["position"]
+			gem.rotation = pose["rotation"]
+			gem.scale = pose["scale"]
+	hint_gem_poses.clear()
+	hints.clear()
+
+func _reset_hint_idle() -> void:
+	idle_time = 0.0
+	if not hint_gem_poses.is_empty():
+		_clear_hint_animation()
+
+func _animate_hint() -> void:
+	var pair: Array[int] = board.hint_for_goals(goals)
+	if pair.size() != 2 or not Board.adjacent(pair[0], pair[1]):
+		return
+	hints = pair
+	var axis := (tiles[pair[1]].position - tiles[pair[0]].position).normalized()
+	var nudge := minf(6.0, STEP * .115)
+	var lean := deg_to_rad(7.0) * signf(axis.x + axis.y)
+	for index in pair:
+		var gem: TextureRect = gems[index]
+		hint_gem_poses.append({"gem":gem, "position":gem.position, "rotation":gem.rotation, "scale":gem.scale})
+	hint_tween = create_tween().set_parallel(true)
+	for beat in 4:
+		if beat > 0:
+			hint_tween.chain()
+		var inward := beat % 2 == 0
+		for i in 2:
+			var pose := hint_gem_poses[i]
+			var gem := pose["gem"] as TextureRect
+			var direction := 1.0 if i == 0 else -1.0
+			var position: Vector2 = pose["position"]
+			var rotation: float = pose["rotation"]
+			var scale: Vector2 = pose["scale"]
+			if inward:
+				position += axis * nudge * direction
+				rotation += lean * direction
+				scale *= 1.055
+			var transition := Tween.TRANS_SINE if inward else Tween.TRANS_BACK
+			var easing := Tween.EASE_IN_OUT if inward else Tween.EASE_OUT
+			hint_tween.tween_property(gem, "position", position, HINT_BEAT).set_trans(transition).set_ease(easing)
+			hint_tween.tween_property(gem, "rotation", rotation, HINT_BEAT).set_trans(transition).set_ease(easing)
+			hint_tween.tween_property(gem, "scale", scale, HINT_BEAT).set_trans(transition).set_ease(easing)
+	hint_tween.finished.connect(func():
+		hint_tween = null
+		_clear_hint_animation())
+
 func show_hint() -> void:
-	idle_time = 0
-	tool_mode = ""
-	selected = -1
-	hammer_active = false
-	hints = board.hint_for_goals(goals)
-	render_board()
-	for index: int in hints:
-		var tween := gems[index].create_tween().set_loops(2)
-		tween.tween_property(gems[index], "scale", Vector2(1.13, 1.13), .15)
-		tween.tween_property(gems[index], "scale", Vector2.ONE, .15)
-	message("این دو مهره را جابه‌جا کن.")
+	if screen != "board" or loading or busy or done or is_instance_valid(overlay):
+		return
+	_reset_hint_idle()
+	if selected >= 0 or hammer_active or not tool_mode.is_empty():
+		tool_mode = ""
+		selected = -1
+		hammer_active = false
+		render_board()
+	_animate_hint()
+	if not hints.is_empty():
+		message("این دو مهره رو جابه‌جا کن.")
 
 func toggle_hammer() -> void:
-	idle_time = 0
+	_reset_hint_idle()
 	tool_mode = ""
 	hammer_active = not hammer_active
 	selected = -1
-	hints.clear()
 	render_board()
 	message("روی مهره‌ای بزن تا چکش آن را بردارد." if hammer_active else "چکش کنار گذاشته شد.")
 
 func choose(index: int) -> void:
 	if busy or done or index < 0 or index >= Board.COUNT or (board.cells[index] < 0 and not ((hammer_active or tool_mode in ["row","column"]) and board.bricks.has(index))):
 		return
-	idle_time = 0
+	_reset_hint_idle()
 	if hammer_active and board.obstacles.get(index, {}).get("kind", "") == "lock":
 		message(Obstacles.HELP.lock)
 		return
@@ -1131,24 +1310,21 @@ func choose(index: int) -> void:
 	elif hammer_active and hammer > 0:
 		hammer -= 1
 		hammer_active = false
-		hints.clear()
 		busy = true
 		await resolve(board.plan([index], [], goals))
 	elif selected >= 0 and Board.adjacent(selected, index):
 		await exchange(selected, index)
 	else:
 		selected = -1 if selected == index else index
-		hints.clear()
 		render_board()
 
 func exchange(a: int, b: int) -> void:
 	var free_swap: bool = tool_mode == "swap" and tools_left.swap > 0
 	if busy or done or a < 0 or b < 0 or a >= Board.COUNT or b >= Board.COUNT or a == b or (not free_swap and not Board.adjacent(a, b)) or board.cells[a] < 0 or board.cells[b] < 0:
 		return
+	_reset_hint_idle()
 	busy = true
-	idle_time = 0
 	selected = -1
-	hints.clear()
 	render_board()
 	if not rapid:
 		await animate_exchange(a,b,.14)
@@ -1366,12 +1542,15 @@ func _process(delta: float) -> void:
 	if life_refresh >= 1.0:
 		life_refresh = 0.0
 		refresh_life_display()
-	if screen != "board" or busy or done or is_instance_valid(overlay) or hammer_active or not tool_mode.is_empty() or selected >= 0:
-		idle_time = 0
+	if (screen != "board" or loading or busy or done or is_instance_valid(overlay) or hammer_active
+			or not tool_mode.is_empty() or down_cell >= 0
+			or hint_mouse_held or not hint_screen_touches.is_empty()):
+		_reset_hint_idle()
 		return
 	idle_time += delta
-	if idle_time >= 7.0:
-		show_hint()
+	if idle_time >= HINT_IDLE_DELAY:
+		_reset_hint_idle()
+		_animate_hint()
 
 func toss_to_goal(kind: int,index: int, delay: float = 0.0) -> void:
 	var origin := tile_center(index) - Vector2(14, 14)
@@ -1485,6 +1664,7 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 				if absf(delta.cross(axis)) < 1:
 					impacts[target] = maxf(impacts.get(target, 0.0), .095 + absf(delta.dot(axis)) * .00058)
 		elif kind == 3:
+			set_tile_fuse(index, false)
 			if major_fx:
 				palace_flash("bomb_bloom", center, POWER_INK[kind], 112, .55, .094)
 			for target: int in affected:
@@ -1584,7 +1764,27 @@ func apply_window_mode() -> void:
 	var wants_full: bool = bool(progress.options.get("fullscreen", true))
 	window.mode = Window.MODE_FULLSCREEN if wants_full else Window.MODE_WINDOWED
 
+func _record_hint_activity(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			hint_screen_touches[event.index] = true
+		else:
+			hint_screen_touches.erase(event.index)
+	elif event is InputEventMouseButton:
+		if event.device != InputEvent.DEVICE_ID_EMULATION and event.button_index == MOUSE_BUTTON_LEFT:
+			hint_mouse_held = event.pressed
+	elif event is InputEventMouseMotion:
+		if event.relative.is_zero_approx():
+			return
+	elif event is InputEventKey or event is InputEventJoypadButton:
+		if not event.pressed:
+			return
+	elif not event is InputEventScreenDrag:
+		return
+	_reset_hint_idle()
+
 func _input(event: InputEvent) -> void:
+	_record_hint_activity(event)
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_F11 or (event.keycode == KEY_ENTER and event.alt_pressed):
 			toggle_fullscreen()
@@ -1617,6 +1817,11 @@ func _input(event: InputEvent) -> void:
 					exchange(from, target)
 
 func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		hint_screen_touches.clear()
+		hint_mouse_held = false
+		down_cell = -1
+		_reset_hint_idle()
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		handle_back()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:

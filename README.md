@@ -3,7 +3,8 @@
 
 - ۱۵۰ مرحلهٔ اصلی و مرحله‌های تکمیلی روی برد ۱۰ ستون × ۹ ردیف، با حفظ مهره‌ها و موانع هر مرحله
 - انتخاب مرحله، قفل مراحل آینده، تکرار مراحلِ کامل‌شده و ادامه از آخرین حرکت ذخیره‌شده؛ ذخیره‌های ۷×۷ به برد تازه منتقل می‌شوند
-- شمارهٔ مرحله، حرکت‌های مانده و هدف‌ها در پنل چپ؛ چکش، سرنخ و ابزارهای کمکی در پنل راست
+- پنل‌های گرافیکی در لبه‌های صفحه؛ شمارهٔ مرحله و حرکت‌های مانده در چپ و چکش و دستِ جابه‌جایی آزاد در ابتدای پنل راست
+- راهنمای متحرکِ جابه‌جایی دو مهره پس از پنج ثانیه بی‌حرکتی؛ فیتیلهٔ بمب روی برد روشن و متحرک است
 - مهره‌های تازه با ظاهر سه‌بعدی و قدرتی‌های بازطراحی‌شده؛ قوانین و دسته‌بندی رنگ مهره‌ها ثابت مانده‌اند
 - جعبهٔ چوبی در ضربهٔ اول نیمه‌شکسته می‌شود و در ضربهٔ دوم خرد می‌شود.
 - موشک افقی و عمودی با رد آتش، بمب با انفجار و اخگر و دود، و پنل‌های جانبی با نصف عرض قبلی.
@@ -20,6 +21,8 @@ godot --headless --path . --script res://tests/test_wooden_crates.gd -- --saina-
 godot --headless --path . --script res://tests/test_rectangular_board.gd
 godot --headless --path . --script res://tests/test_wide_level_migration.gd -- --saina-test
 godot --headless --path . --script res://tests/test_premium_hud.gd -- --saina-test
+godot --headless --path . --script res://tests/test_bomb_fuse.gd -- --saina-test
+godot --headless --path . --script res://tests/test_idle_hint.gd -- --saina-test
 godot --headless --path . --export-debug "Android Puzzle" Saina-Puzzle.apk
 ```
 
