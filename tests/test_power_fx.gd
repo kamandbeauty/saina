@@ -32,7 +32,11 @@ func _run() -> void:
 				effects.append(child.get("kind"))
 				require(float(child.get("lifetime")) > 0.0 and float(child.get("lifetime")) <= .65, "Bounded lifetime")
 		if kind <= 2:
-			require(effects.count("fan_sweep") == 2, "Fan has two directional airflow sweeps")
+			require(effects.count("rocket_trail") == 2, "Rocket has two directional exhaust trails")
+			for effect in game.sugar_layer.get_children():
+				if effect.get("kind") == "rocket_trail":
+					var span: Vector2 = effect.span
+					require((is_zero_approx(span.y) and not is_zero_approx(span.x)) if kind == 1 else (is_zero_approx(span.x) and not is_zero_approx(span.y)), "Rocket flight follows its real gameplay axis")
 		elif kind == 3:
 			require("bomb_bloom" in effects, "Bomb uses layered bloom")
 		elif kind == 4:
@@ -52,5 +56,5 @@ func _run() -> void:
 	await game.exchange(15, 16)
 	require(game.moves == before_moves - 1 and not game.busy, "Animated combined activation resolves one real move")
 	if not failed:
-		print("POWER FX PASS: fan row + column, bomb, kite, rainbow, real combo, unchanged board rules")
+		print("POWER FX PASS: rocket row + column, bomb, kite, rainbow, real combo, unchanged board rules")
 	quit(1 if failed else 0)

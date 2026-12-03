@@ -10,9 +10,12 @@ const GOLD = Color("#ebc97f")
 const INK = Color("#3d2935")
 const Rewards = preload("res://saina-rewards.gd")
 const GameAudio = preload("res://saina-audio.gd")
-const NAMES = ["شکلات خط‌دار", "شکلات قلبی", "کاپ‌کیک گیلاسی", "آب‌نبات صورتی", "آب‌نبات رنگین‌کمانی", "دونات پسته‌ای", "پیتزا", "برگر", "بلوک کاخ", "آب‌نبات بنفش", "آب‌نبات نعنایی", "ماکارون", "کیک توت‌فرنگی"]
-const CANDY_SETS = [[0, 1, 2, 3, 4], [0, 2, 3, 5, 6], [1, 5, 6, 7, 9], [0, 2, 4, 10, 11], [3, 6, 9, 10, 12]]
-const POWER_NAMES = ["", "پنکهٔ افقی", "پنکهٔ عمودی", "بمب", "کایت", "بمب رنگی"]
+const NAMES = ["شکلات خط‌دار", "شکلات قلبی", "کاپ‌کیک گیلاسی", "آب‌نبات صورتی", "آب‌نبات رنگین‌کمانی", "دونات پسته‌ای", "پیتزا", "برگر", "بلوک کاخ", "آب‌نبات بنفش", "آب‌نبات نعنایی", "ماکارون", "کیک توت‌فرنگی", "آب‌نبات سبز گرد"]
+const CANDY_SETS = [[0, 1, 2, 13, 4], [0, 2, 3, 5, 6], [1, 5, 6, 7, 9], [0, 2, 4, 13, 11], [3, 6, 9, 10, 12]]
+const POWER_NAMES = ["", "موشکٔ افقی", "موشکٔ عمودی", "بمب", "کایت", "بمب رنگی"]
+const RAIL_WIDTH := 80.5
+const LEFT_RAIL_X := 145.0
+const RIGHT_RAIL_X := 674.5
 const WIDTH = 900.0
 const HEIGHT = 500.0
 const GRID_X = 252.0
@@ -21,7 +24,7 @@ const STEP = 57.0
 const TILE_SIZE = STEP - 4.0
 const GRID_SIZE = STEP * 7.0
 const PalaceFx = preload("res://palace-fx.gd")
-const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#9de875"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76")]
+const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#9de875"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76"), Color("#a5ea56")]
 const POWER_INK := [Color.WHITE, Color("#77edff"), Color("#77edff"), Color("#ffae77"), Color("#ff9de9"), Color("#ddd0ff")]
 const POWER_TILES := [Color.WHITE, Color("#2f4d76"), Color("#2f4d76"), Color("#713555"), Color("#664079"), Color("#49376d")]
 const PUZZLE_ART := {
@@ -38,10 +41,11 @@ const PUZZLE_ART := {
 	"palace-piece-10.webp": preload("res://assets/palace-piece-10.webp"),
 	"palace-piece-11.webp": preload("res://assets/palace-piece-11.webp"),
 	"palace-piece-12.webp": preload("res://assets/palace-piece-12.webp"),
+	"candy-lime-round.svg": preload("res://assets/candy-lime-round.svg"),
 	"bomb.webp": preload("res://assets/puzzle-powers/bomb.svg"),
 	"candy-palace.jpg": preload("res://assets/candy-palace.jpg"),
 	"color-bomb.svg": preload("res://assets/puzzle-powers/color-bomb.svg"),
-	"fan.webp": preload("res://assets/puzzle-powers/fan.svg"),
+	"rocket.svg": preload("res://assets/puzzle-powers/rocket.svg"),
 	"kite.webp": preload("res://assets/puzzle-powers/kite.svg"),
 	"palace-ui-back.png": preload("res://assets/palace-ui-back.png"),
 	"palace-ui-chest.png": preload("res://assets/palace-ui-chest.png"),
@@ -49,6 +53,7 @@ const PUZZLE_ART := {
 	"palace-ui-hand.png": preload("res://assets/palace-ui-hand.png"),
 	"palace-ui-help.png": preload("res://assets/palace-ui-help.png"),
 	"obstacle-crate.svg": preload("res://assets/obstacle-crate.svg"),
+	"obstacle-crate-cracked.svg": preload("res://assets/obstacle-crate-cracked.svg"),
 	"obstacle-tile.svg": preload("res://assets/obstacle-tile.svg"),
 	"obstacle-lock.svg": preload("res://assets/obstacle-lock.svg"),
 	"obstacle-key.svg": preload("res://assets/obstacle-key.svg"),
@@ -68,6 +73,7 @@ var view: Control
 var backdrop: TextureRect
 var overlay_shade: ColorRect
 var pistachio_material: ShaderMaterial
+var cherry_heart_material: ShaderMaterial
 var overlay: Control
 var sugar_layer: Control
 var wallet: Label
@@ -83,7 +89,6 @@ var gems: Array[TextureRect] = []
 var frosts: Array[Panel] = []
 var obstacle_marks: Array[TextureRect] = []
 var obstacle_hp: Array[Label] = []
-var direction_marks: Array[Label] = []
 var goals: Dictionary = {}
 var moves := 0
 var score := 0
@@ -131,6 +136,8 @@ func _ready() -> void:
 	theme = base_theme
 	pistachio_material = ShaderMaterial.new()
 	pistachio_material.shader = preload("res://assets/pistachio.gdshader")
+	cherry_heart_material = ShaderMaterial.new()
+	cherry_heart_material.shader = preload("res://assets/puzzle-powers/cherry-heart.gdshader")
 	resized.connect(layout_screen)
 	sync_rewards()
 	if not test_mode:
@@ -359,7 +366,7 @@ func layout_screen() -> void:
 		overlay_shade.size = size
 
 func style_piece(node: TextureRect, file: String) -> void:
-	node.material = pistachio_material if file == "palace-piece-5.webp" else null
+	node.material = pistachio_material if file == "palace-piece-5.webp" else (cherry_heart_material if file == "palace-piece-1.webp" else null)
 
 func new_view() -> void:
 	close_dialog(false)
@@ -403,7 +410,8 @@ func candy_style(index: int, level_index: int) -> int:
 
 func candy_texture(index: int, level_index: int = -1) -> String:
 	var theme_level := active_level if level_index < 0 else level_index
-	return "palace-piece-%d.webp" % candy_style(index, theme_level)
+	var style := candy_style(index, theme_level)
+	return "candy-lime-round.svg" if style == 13 else "palace-piece-%d.webp" % style
 
 func go_home() -> void:
 	screen = "home"
@@ -482,6 +490,21 @@ func rail_button(parent: Control, rect: Rect2, caption: String, action: Callable
 		control.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		control.add_theme_constant_override("icon_max_width", 22)
 		control.add_theme_constant_override("h_separation", 6)
+	return control
+
+func compact_rail_button(parent: Control, rect: Rect2, caption: String, action: Callable, icon: String) -> Button:
+	var control := rail_button(parent, rect, caption, action)
+	control.add_theme_font_size_override("font_size", 11)
+	control.add_theme_constant_override("h_separation", 2)
+	control.add_theme_constant_override("icon_max_width", 16)
+	control.icon = texture_asset(icon)
+	control.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	control.clip_text = true
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var face := control.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+		face.content_margin_left = 3
+		face.content_margin_right = 3
+		control.add_theme_stylebox_override(state, face)
 	return control
 
 func album_corners(parent: Control, rect: Rect2) -> void:
@@ -609,15 +632,22 @@ func stage_brief(index: int, starter: int = 0) -> void:
 	var objectives: Array[Dictionary] = []
 	for key: String in level.goals:
 		objectives.append({"art": candy_texture(int(key), index), "count": int(level.goals[key]), "title": NAMES[candy_style(int(key), index)]})
-	if not level.get("bricks",[]).is_empty():
-		objectives.append({"art": "palace-piece-8.webp", "count": level.bricks.size(), "title": "بلوک کاخ"})
 	if not level.get("ice",[]).is_empty():
 		objectives.append({"art": "", "count": level.ice.size(), "title": "یخ"})
 	var challenge: Dictionary = level.get("obstacle", {})
 	var obstacle_kind: String = challenge.get("kind", "")
-	if not obstacle_kind.is_empty():
+	var authored := Obstacles.initial(level)
+	var crate_count := 0
+	for entry in authored.values():
+		if entry.kind == "crate":
+			crate_count += 1
+	if crate_count > 0:
+		objectives.append({"art": Obstacles.art("crate"), "count":crate_count, "title":Obstacles.NAMES.crate})
+	if not obstacle_kind.is_empty() and obstacle_kind != "crate":
 		objectives.append({"art": Obstacles.art(obstacle_kind), "count":challenge.cells.size(), "title":Obstacles.NAMES[obstacle_kind]})
-		wrap_label(card, Rect2(18,245,336,27), Obstacles.HELP[obstacle_kind], 12, INK)
+	var tip_kind := obstacle_kind if not obstacle_kind.is_empty() else ("crate" if crate_count > 0 else "")
+	if not tip_kind.is_empty():
+		wrap_label(card, Rect2(18,245,336,30), Obstacles.HELP[tip_kind], 12, INK)
 	for i in objectives.size():
 		var objective := objectives[i]
 		var x := 186.0 + (i - (objectives.size()-1)*.5)*61.0
@@ -631,7 +661,7 @@ func stage_brief(index: int, starter: int = 0) -> void:
 		label(token, Rect2(3, 35, 50, 20), fa(objective.count), 16, Color("#64303b"))
 	var available: bool = int(progress.level) >= 3 and not resume_game
 	label(card, Rect2(18, 152, 336, 26), "قدرتی آغاز مرحله" if available else ("مرحله از همان حرکت ذخیره‌شده ادامه پیدا می‌کند" if resume_game else "قدرتی آغاز مرحله پس از مرحلهٔ ۳ باز می‌شود"), 14)
-	var power_files := ["fan.webp","bomb.webp","kite.webp"]
+	var power_files := ["rocket.svg","bomb.webp","kite.webp"]
 	var kinds := [1,3,4]
 	for i in 3:
 		var kind: int = kinds[i]
@@ -643,7 +673,7 @@ func stage_brief(index: int, starter: int = 0) -> void:
 func help() -> void:
 	if busy:
 		return
-	show_dialog("چطور بازی کنم؟", "سه مهرهٔ هم‌شکل را جور کن. چهار مهره در یک خط پنکه، پنج مهره بمب رنگی، تقاطع بمب، و چهار مهره در یک مربع کایت می‌دهد. سکه‌ها رو می‌تونی برای حرکت اضافه یا بستهٔ ابزار خرج کنی.", "فهمیدم", close_dialog, Callable(), 265)
+	show_dialog("چطور بازی کنم؟", "سه مهرهٔ هم‌شکل را جور کن. چهار مهره در یک خط موشک، پنج مهره بمب رنگی، تقاطع بمب، و چهار مهره در یک مربع کایت می‌دهد. سکه‌ها رو می‌تونی برای حرکت اضافه یا بستهٔ ابزار خرج کنی.", "فهمیدم", close_dialog, Callable(), 265)
 
 func difficulty_name(index: int) -> String:
 	return {"normal":"معمولی", "hard":"سخت", "expert":"فوق‌سخت"}.get(level_data(index).get("difficulty", "normal"), "معمولی")
@@ -718,18 +748,18 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	var best_stars := clampi(int(progress.stars.get(index, 1 if progress.scores.has(index) else 0)), 0, 3)
 	label(stage_header, Rect2(10, 29, 244, 20), "★".repeat(best_stars) + "☆".repeat(3 - best_stars), 16, GOLD)
 
-	var objectives := ornamented_rail(view, Rect2(685, 92, 161, 326))
-	var countdown := panel(objectives, Rect2(13, 15, 135, 80), Color("#442563"), Palette.BRASS, 12)
-	moves_label = label(countdown, Rect2(0, 3, 135, 46), "", 36, GOLD)
-	label(countdown, Rect2(0, 49, 135, 24), "حرکت باقی‌مانده", 13)
-	label(objectives, Rect2(14, 105, 133, 31), "هدف‌ها", 17)
+	var objectives := ornamented_rail(view, Rect2(RIGHT_RAIL_X, 92, RAIL_WIDTH, 326))
+	var countdown := panel(objectives, Rect2(8, 14, 64.5, 65), Color("#442563"), Palette.BRASS, 10)
+	moves_label = label(countdown, Rect2(0, 0, 64.5, 41), "", 31, GOLD)
+	label(countdown, Rect2(0, 41, 64.5, 19), "حرکت مانده", 11)
+	label(objectives, Rect2(8, 83, 64.5, 24), "هدف‌ها", 14)
 	target_strip = GridContainer.new()
-	target_strip.columns = 2
-	target_strip.add_theme_constant_override("h_separation", 6)
-	target_strip.add_theme_constant_override("v_separation", 8)
+	target_strip.columns = 1
+	target_strip.add_theme_constant_override("v_separation", 2)
 	target_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(target_strip, objectives, Rect2(17, 143, 126, 118))
-	score_label = label(objectives, Rect2(12, 276, 137, 34), "", 15, GOLD)
+	place(target_strip, objectives, Rect2(11, 109, 58, 174))
+	label(objectives, Rect2(6, 282, 68.5, 15), "امتیاز", 11)
+	score_label = label(objectives, Rect2(6, 298, 68.5, 19), "", 14, GOLD)
 
 	if board.blocked.is_empty():
 		var bed := panel(view, Rect2(GRID_X - 9, GRID_Y - 9, GRID_SIZE + 15, GRID_SIZE + 15), Color("#271638"), Palette.BRASS, 17)
@@ -739,7 +769,6 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	frosts.clear()
 	obstacle_marks.clear()
 	obstacle_hp.clear()
-	direction_marks.clear()
 	for i in Board.COUNT:
 		var x: float = GRID_X + (i % Board.SIDE) * STEP
 		var y: float = GRID_Y + (i / Board.SIDE) * STEP
@@ -757,22 +786,21 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 		obstacle_hp.append(label(tile, Rect2(34, 1, 17, 18), "", 11, GOLD))
 		obstacle_hp.back().add_theme_color_override("font_outline_color", Color("#20342b"))
 		obstacle_hp.back().add_theme_constant_override("outline_size", 4)
-		direction_marks.append(label(tile, Rect2(29, 28, 16, 16), "", 13, Color("#263b43")))
 	sugar_layer = Control.new()
 	sugar_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(sugar_layer, view, Rect2(0, 0, WIDTH, HEIGHT))
-	var tools := ornamented_rail(view, Rect2(54, 92, 161, 326))
-	label(tools, Rect2(14, 13, 133, 31), "ابزارها", 17)
-	hammer_button = rail_button(tools, Rect2(13, 53, 135, 45), "چکش ۱", toggle_hammer, "palace-ui-hammer.png")
-	hint_button = rail_button(tools, Rect2(13, 106, 135, 45), "سرنخ", show_hint, "palace-ui-hand.png")
-	tool_button = rail_button(tools, Rect2(13, 159, 135, 45), "ابزار بیشتر", show_tools, "palace-ui-chest.png")
+	var tools := ornamented_rail(view, Rect2(LEFT_RAIL_X, 92, RAIL_WIDTH, 326))
+	label(tools, Rect2(8, 12, 64.5, 28), "ابزارها", 14)
+	hammer_button = compact_rail_button(tools, Rect2(8, 47, 64.5, 44), "چکش ۱", toggle_hammer, "palace-ui-hammer.png")
+	hint_button = compact_rail_button(tools, Rect2(8, 99, 64.5, 44), "سرنخ", show_hint, "palace-ui-hand.png")
+	tool_button = compact_rail_button(tools, Rect2(8, 151, 64.5, 44), "بیشتر", show_tools, "palace-ui-chest.png")
 	tool_button.tooltip_text = "ابزارهای کمکی و راهنما"
-	var tip := panel(tools, Rect2(13, 218, 135, 92), Color("#352047"), Color("#9765ac"), 10)
-	notice = wrap_label(tip, Rect2(8, 3, 119, 86), "", 13)
-	back_button = rail_button(view, Rect2(54, 435, 161, 48), "بازگشت به منو", confirm_leave_stage, "palace-ui-back.png")
-	rail_button(view, Rect2(685, 435, 161, 48), "راهنمای بازی", help, "palace-ui-help.png")
+	var tip := panel(tools, Rect2(8, 204, 64.5, 111), Color("#352047"), Color("#9765ac"), 9)
+	notice = wrap_label(tip, Rect2(4, 3, 56.5, 105), "", 11)
+	back_button = compact_rail_button(view, Rect2(LEFT_RAIL_X, 435, RAIL_WIDTH, 48), "منو", confirm_leave_stage, "palace-ui-back.png")
+	compact_rail_button(view, Rect2(RIGHT_RAIL_X, 435, RAIL_WIDTH, 48), "راهنما", help, "palace-ui-help.png")
 	render_board()
-	message("کنار بلوک‌های کاخ مهره‌ها را جور کن تا بشکنند." if board.bricks.size() else "برای جورکردن، یک مهره را به کنار بکش.")
+	message("جعبه‌ها با دو ضربه خرد می‌شن." if board.bricks.size() else "برای جورکردن، یک مهره را به کنار بکش.")
 	if moves == 0:
 		done = true
 		render_board()
@@ -783,7 +811,7 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 		message(Obstacles.HELP[challenge_kind])
 	if index == 0 and int(progress.level) == 0:
 		show_hint()
-		message("دو مهرهٔ روشن را جابه‌جا کن تا مهره‌های هم‌شکل جور شوند.")
+		message("دو مهرهٔ روشن رو جابه‌جا کن.")
 
 func sync_rewards() -> void:
 	Rewards.synchronize(progress.events, int(Time.get_unix_time_from_system()), Time.get_date_string_from_system())
@@ -893,7 +921,7 @@ func show_power_guide() -> void:
 	if busy:
 		return
 	var card := show_dialog("صندوق قدرتی‌ها", "", "فهمیدم", close_dialog, Callable(), 284)
-	var files := ["fan.webp", "bomb.webp", "kite.webp", "color-bomb.svg"]
+	var files := ["rocket.svg", "bomb.webp", "kite.webp", "color-bomb.svg"]
 	var captions := ["چهار در خط", "تقاطع", "چهار مربع", "پنج در خط"]
 	for i in files.size():
 		var x := 14 + i * 87
@@ -902,14 +930,12 @@ func show_power_guide() -> void:
 
 func render_board() -> void:
 	moves_label.text = fa(moves)
-	score_label.text = "امتیاز " + fa(score)
-	var challenge_kind: String = level_data(active_level).get("obstacle", {}).get("kind", "")
+	score_label.text = fa(score)
+	var level: Dictionary = level_data(active_level)
+	var challenge_kind: String = level.get("obstacle", {}).get("kind", "")
 	var remaining: int = board.obstacle_count(challenge_kind) if not challenge_kind.is_empty() else 0
-	var old_bricks: int = board.bricks.size()
-	for index in board.obstacles:
-		if board.bricks.has(index):
-			old_bricks -= 1
-	var signature: Array = [goals.duplicate(), board.ice_left(), old_bricks, remaining]
+	var crates: int = board.obstacle_count("crate")
+	var signature: Array = [goals.duplicate(), board.ice_left(), crates, remaining]
 	if signature != target_signature:
 		target_signature = signature
 		for node in target_strip.get_children():
@@ -919,9 +945,12 @@ func render_board() -> void:
 			add_target(candy_texture(int(key)), int(goals[key]))
 		if not level_data(active_level).get("ice", []).is_empty():
 			add_target("", board.ice_left())
-		if not level_data(active_level).get("bricks", []).is_empty():
-			add_target("palace-piece-8.webp", old_bricks)
-		if not challenge_kind.is_empty():
+		var had_crates := false
+		for entry in Obstacles.initial(level).values():
+			had_crates = had_crates or entry.kind == "crate"
+		if had_crates:
+			add_target(Obstacles.art("crate"), crates)
+		if not challenge_kind.is_empty() and challenge_kind != "crate":
 			add_target(Obstacles.art(challenge_kind), remaining)
 	for i in Board.COUNT:
 		if board.blocked.has(i):
@@ -953,7 +982,7 @@ func render_board() -> void:
 			tiles[i].add_theme_stylebox_override("hover", styles[1])
 			tiles[i].add_theme_stylebox_override("pressed", styles[2])
 		tiles[i].tooltip_text = Obstacles.NAMES[obstacle_kind] if not obstacle_kind.is_empty() else ("بلوک کاخ" if brick else (POWER_NAMES[kind] if kind else NAMES[candy_style(board.cells[i], active_level)]))
-		var file := Obstacles.art(obstacle_kind) if tray or (brick and not obstacle_kind.is_empty()) else ("palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else ("fan.webp" if kind <= 2 else ("bomb.webp" if kind == 3 else ("kite.webp" if kind == 4 else "color-bomb.svg")))))
+		var file := Obstacles.art(obstacle_kind, int(obstacle.get("hp", 2))) if tray or (brick and not obstacle_kind.is_empty()) else ("palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else ("rocket.svg" if kind <= 2 else ("bomb.webp" if kind == 3 else ("kite.webp" if kind == 4 else "color-bomb.svg")))))
 		gems[i].texture = texture_asset(file)
 		style_piece(gems[i], file)
 		var mark_visible := not obstacle_kind.is_empty() and not brick and not tray
@@ -963,31 +992,27 @@ func render_board() -> void:
 		obstacle_hp[i].text = fa(int(obstacle.get("hp", 0))) if int(obstacle.get("hp", 0)) > 1 else ""
 		gems[i].position = Vector2(2, 2)
 		gems[i].scale = Vector2.ONE
-		gems[i].rotation = 0.0
+		gems[i].rotation = PI * .5 if show_power and kind == 2 else 0.0
 		gems[i].modulate = Color.WHITE
 		frosts[i].visible = board.frost[i] > 0
 		frosts[i].modulate.a = .9 if board.frost[i] > 1 else .61
-		direction_marks[i].text = "↔" if kind == 1 else ("↕" if kind == 2 else "")
-		direction_marks[i].add_theme_color_override("font_color", Color("#e8ffff"))
-		direction_marks[i].add_theme_color_override("font_outline_color", Color("#17213f"))
-		direction_marks[i].add_theme_constant_override("outline_size", 4)
 	back_button.disabled = busy
 	hint_button.disabled = busy or done
 	hammer_button.disabled = busy or done or hammer == 0
 	tool_button.disabled = busy or done
-	hammer_button.text = "انتخاب مهره" if hammer_active else "چکش " + fa(hammer)
+	hammer_button.text = "بزن" if hammer_active else "چکش " + fa(hammer)
 
 func add_target(file: String, left: int) -> void:
 	var target := Control.new()
-	target.custom_minimum_size = Vector2(58, 28)
+	target.custom_minimum_size = Vector2(58, 22)
 	target.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	target_strip.add_child(target)
-	panel(target, Rect2(0, 0, 58, 28), Color("#193f38"), Color("#668273"), 7)
+	panel(target, Rect2(0, 0, 58, 22), Color("#193f38"), Color("#668273"), 7)
 	if file.is_empty():
-		label(target, Rect2(0, 0, 24, 27), "❄", 18, Color("#b1ecff"))
+		label(target, Rect2(0, 0, 24, 22), "❄", 18, Color("#b1ecff"))
 	else:
-		picture(target, Rect2(2, 1, 24, 24), file)
-	label(target, Rect2(25, 0, 31, 28), "✓" if left == 0 else fa(left), 15, Color("#b7e5a5") if left == 0 else GOLD)
+		picture(target, Rect2(4, 1, 20, 20), file)
+	label(target, Rect2(25, 0, 31, 22), "✓" if left == 0 else fa(left), 15, Color("#b7e5a5") if left == 0 else GOLD)
 
 func message(text: String) -> void:
 	if is_instance_valid(notice):
@@ -1091,7 +1116,7 @@ func exchange(a: int, b: int) -> void:
 		moves -= 1
 	await resolve(plan)
 	if first_move and not done:
-		message("آفرین! هدف‌ها سمت راستن. برای شکستن بلوک کاخ، کنارش مهره‌ها را جور کن.")
+		message("آفرین! هدف‌ها سمت راستن.")
 
 func animate_exchange(a: int,b: int,time: float) -> void:
 	var motion := create_tween().set_parallel(true)
@@ -1116,13 +1141,17 @@ func resolve(step: Dictionary) -> void:
 			var fruit := str(board.cells[index])
 			if int(goals.get(fruit, 0)) > 0 and not goal_tokens.has(fruit):
 				goal_tokens[fruit] = index
+		var crate_hits := {}
+		for index: int in step.hits:
+			if board.obstacles.get(index, {}).get("kind", "") == "crate":
+				crate_hits[index] = removed.has(index)
 		board.apply_round(step, goals)
 		round += 1
 		score += removed.size() * 10 * round
 		render_board()
 		if not rapid:
 			play_audio("power" if removed.keys().any(func(cell): return board.specials[cell] > 0) else "match")
-			var impact_delay := play_boosters(removed, step.kite_destinations)
+			var impact_delay := play_boosters(removed, step.kite_destinations, crate_hits)
 			if round > 1 and not removed.is_empty():
 				palace_flash("combo", tile_center(int(removed.keys()[0])), GOLD, 42.0 + minf(round, 5)*7.0, .38)
 			var kite_hits: Array = step.kite_destinations.values()
@@ -1130,6 +1159,16 @@ func resolve(step: Dictionary) -> void:
 				var source_index: int = goal_tokens[fruit]
 				toss_to_goal(int(fruit), source_index, impact_delay.get(source_index, 0.0))
 			var burst := create_tween().set_parallel(true)
+			for index: int in crate_hits:
+				var broken: bool = crate_hits[index]
+				var jewel: TextureRect = gems[index]
+				var wait_time: float = impact_delay.get(index, 0.0)
+				palace_flash("crate_shatter" if broken else "crate_crack", tile_center(index), Color("#e6aa66"), 48 if broken else 29, .45, wait_time)
+				if not broken:
+					jewel.texture = texture_asset("obstacle-crate.svg")
+					burst.tween_callback(func(): jewel.texture = texture_asset("obstacle-crate-cracked.svg")).set_delay(wait_time + .05)
+					burst.tween_property(jewel, "scale", Vector2(1.11, 1.11), .06).set_delay(wait_time)
+					burst.tween_property(jewel, "scale", Vector2.ONE, .12).from(Vector2(1.11, 1.11)).set_delay(wait_time + .06)
 			for index: int in removed:
 				var jewel: TextureRect = gems[index]
 				var wait_time: float = impact_delay.get(index, 0.0)
@@ -1137,9 +1176,13 @@ func resolve(step: Dictionary) -> void:
 				expand.set_delay(wait_time).set_trans(Tween.TRANS_SINE)
 				burst.tween_property(jewel,"scale",Vector2(.23,.23),.13).from(Vector2(1.14,1.14)).set_delay(wait_time+.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 				burst.tween_property(jewel,"modulate:a",.0,.13).set_delay(wait_time+.05)
-				var style := 8 if board.bricks.has(index) else candy_style(board.cells[index], active_level)
-				palace_flash("burst", tile_center(index), PIECE_FLASH[style], 46.0 if kite_hits.has(index) else 33.0, .30, wait_time)
-			await burst.finished
+				if not crate_hits.has(index):
+					var style := 8 if board.bricks.has(index) else candy_style(board.cells[index], active_level)
+					palace_flash("burst", tile_center(index), PIECE_FLASH[style], 46.0 if kite_hits.has(index) else 33.0, .30, wait_time)
+			if not removed.is_empty() or not crate_hits.is_empty():
+				await burst.finished
+			else:
+				burst.kill()
 		var falls: Dictionary = board.collapse(removed)
 		render_board()
 		if not rapid and not falls.is_empty():
@@ -1194,7 +1237,7 @@ func resolve(step: Dictionary) -> void:
 		save_checkpoint()
 		render_board()
 		message("«" + POWER_NAMES[crafted] + "» ساختی. آن را جابه‌جا کن تا فعال شود." if crafted else
-			("ترکیب زنجیره‌ای × " + fa(round) if round > 1 else "روی هدف‌های باقی‌مانده تمرکز کن."))
+			("ترکیب زنجیره‌ای × " + fa(round) if round > 1 else "هدف‌ها سمت راستن."))
 
 func confirm_leave_stage() -> void:
 	if busy or done:
@@ -1270,7 +1313,7 @@ func toss_to_goal(kind: int,index: int, delay: float = 0.0) -> void:
 	var goal_slot := keys.find(str(kind))
 	if goal_slot<0:
 		return
-	var finish := Vector2(95+(goal_slot%2)*52,262+(goal_slot/2)*37)
+	var finish := Vector2(RIGHT_RAIL_X + 19.0, 198.0 + goal_slot * 24.0)
 	var token := picture(sugar_layer,Rect2(origin,Vector2(28,28)),candy_texture(kind))
 	var flight := token.create_tween()
 	token.hide()
@@ -1329,8 +1372,10 @@ func palace_flash(kind: String, center: Vector2, tint: Color, radius: float, len
 	effect.z_index = 4
 	sugar_layer.add_child(effect)
 
-func play_boosters(removed: Dictionary, kite_destinations: Dictionary) -> Dictionary:
+func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hits: Dictionary = {}) -> Dictionary:
 	var impacts := {}
+	var affected := removed.duplicate()
+	affected.merge(crate_hits)
 	var active_count := 0
 	var link_budget := 9
 	var hero := Vector2.ZERO
@@ -1346,28 +1391,30 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary) -> Dictio
 		if major_fx:
 			palace_flash("power_charge", center, POWER_INK[kind], 40, .24)
 		if kind <= 2:
-			if major_fx:
-				var source := picture(sugar_layer, Rect2(center - Vector2(30, 30), Vector2(60, 60)), "fan.webp")
-				source.z_index = 5
-				source.pivot_offset = Vector2(30, 30)
-				var spin := source.create_tween().set_parallel(true)
-				spin.tween_property(source, "rotation", TAU * 1.7, .36).set_trans(Tween.TRANS_CUBIC)
-				spin.tween_property(source, "scale", Vector2(1.19, 1.19), .20)
-				spin.tween_property(source, "modulate:a", .0, .28).set_delay(.09)
-				spin.chain().tween_callback(source.queue_free)
 			var axis := Vector2.RIGHT if kind == 1 else Vector2.DOWN
 			var along: float = (index % Board.SIDE) * STEP if kind == 1 else (index / Board.SIDE) * STEP
 			if major_fx:
-				palace_flash("fan_sweep", center, POWER_INK[kind], 40, .46, .06, axis * (GRID_SIZE - along - TILE_SIZE * .5))
-				palace_flash("fan_sweep", center, POWER_INK[kind], 40, .46, .06, -axis * (along + TILE_SIZE * .5))
-			for target: int in removed:
+				for distance: float in [GRID_SIZE - along - TILE_SIZE * .5, -along - TILE_SIZE * .5]:
+					var span := axis * distance
+					var duration := .07 + span.length() * .00058
+					palace_flash("rocket_trail", center, Color("#ffb85b"), 24.0, duration, .04, span)
+					var rocket := picture(sugar_layer, Rect2(center - Vector2(22, 22), Vector2(44, 44)), "rocket.svg")
+					rocket.z_index = 5
+					rocket.pivot_offset = Vector2(22, 22)
+					rocket.rotation = span.angle()
+					var flight := rocket.create_tween()
+					flight.tween_interval(.04)
+					flight.tween_property(rocket, "position", center + span - Vector2(22, 22), duration)
+					flight.tween_property(rocket, "modulate:a", 0.0, .07)
+					flight.tween_callback(rocket.queue_free)
+			for target: int in affected:
 				var delta := tile_center(target) - center
 				if absf(delta.cross(axis)) < 1:
-					impacts[target] = maxf(impacts.get(target, 0.0), .075 + absf(delta.dot(axis)) * .00053)
+					impacts[target] = maxf(impacts.get(target, 0.0), .095 + absf(delta.dot(axis)) * .00058)
 		elif kind == 3:
 			if major_fx:
 				palace_flash("bomb_bloom", center, POWER_INK[kind], 112, .55, .094)
-			for target: int in removed:
+			for target: int in affected:
 				var distance := tile_center(target).distance_to(center)
 				if distance < STEP * 1.5:
 					impacts[target] = maxf(impacts.get(target, 0.0), .095 + distance * .00085)
@@ -1375,7 +1422,7 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary) -> Dictio
 			if major_fx:
 				palace_flash("spectrum_ring", center, POWER_INK[kind], 140, .58, .08)
 			var destinations: Array[int] = []
-			for target: int in removed:
+			for target: int in affected:
 				if target != index:
 					destinations.append(target)
 				impacts[target] = maxf(impacts.get(target, 0.0), .105 + tile_center(target).distance_to(center) * .00046)

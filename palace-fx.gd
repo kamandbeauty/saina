@@ -45,7 +45,13 @@ func _draw() -> void:
 	match kind:
 		"fan_sweep", "beam":
 			_fan(t, fade)
-		"bomb_bloom", "wave":
+		"rocket_trail":
+			_draw_rocket(t)
+		"bomb_bloom":
+			_draw_bomb(t, open, fade)
+		"crate_crack", "crate_shatter":
+			_draw_wood(t, fade, kind == "crate_shatter")
+		"wave":
 			_bomb(t, open, fade)
 		"kite_trail":
 			_kite(t, fade)
@@ -250,3 +256,99 @@ func _star(center: Vector2, extent: float, points: int, rotation: float, depth: 
 		var r := extent if i % 2 == 0 else extent * depth
 		shape.append(center + Vector2.from_angle(rotation + TAU * float(i) / float(points * 2)) * r)
 	draw_colored_polygon(shape, color)
+
+
+# Cartoon candy firework. Travel is in board pixels; negative spans flip the
+# entire silhouette and exhaust so row/column and left/up remain unambiguous.
+func _draw_rocket(t: float) -> void:
+	var direction := span.normalized() if not span.is_zero_approx() else Vector2.RIGHT
+	var wing := direction.orthogonal()
+	var distance := span.length() if not span.is_zero_approx() else radius * 2.0
+	var motion := clampf(t / .93, 0.0, 1.0)
+	var pos := direction * distance * (motion * (.65 + .35 * motion))
+	var trail := minf(114.0, 21.0 + pos.length() * .54)
+	var tail := pos - direction * (trail * (.70 + .30 * t))
+	var fade := 1.0 - smoothstep(.80, 1.0, t)
+	draw_line(tail, pos, Color("#ff7820", .22 * fade), 26.0 * fade + 3.0, true)
+	draw_line(tail + direction * 13.0, pos, Color("#ff9138", .84 * fade), 13.0 * fade + 1.0, true)
+	draw_line(tail + direction * 29.0, pos, Color("#fff1ac", .94 * fade), 5.2 * fade + 1.0, true)
+	for i in 6:
+		var ratio := float(i + 1) / 7.0
+		var wobble := sin(float(i) * 2.7 + t * 11.0) * (3.0 + ratio * 15.0)
+		var spark := pos.lerp(tail, ratio) + wing * wobble
+		var spark_color := Color("#ffcc51" if i % 2 == 0 else "#fff6bf", (1.0-ratio*.64) * fade)
+		draw_line(spark, spark - direction * (10.0 - ratio * 4.0), spark_color, 2.8, true)
+	var rear := pos - direction * 16.0
+	var join := pos + direction * 4.2
+	var tip := pos + direction * 15.0
+	draw_colored_polygon(PackedVector2Array([rear + wing * 3.2, rear - wing * 3.2,
+		join - wing * 7.5, tip, join + wing * 7.5]), Color("#763b74", fade))
+	draw_colored_polygon(PackedVector2Array([rear + wing * 1.8, rear - wing * 1.8,
+		join - wing * 5.1, tip - direction * 3.0, join + wing * 5.1]), Color(tint.lerp(Color("#ff7b55"), .50), fade))
+	draw_line(rear - wing, join - wing * 2.7, Color("#fff5d5", fade), 2.6, true)
+	draw_colored_polygon(PackedVector2Array([join + wing * 5.8, pos - direction * 7.0 + wing * 10.1,
+		rear + wing * 1.9]), Color("#ff7d59", fade))
+	draw_colored_polygon(PackedVector2Array([join - wing * 5.8, pos - direction * 7.0 - wing * 10.1,
+		rear - wing * 1.9]), Color("#ffb358", fade))
+
+
+func _draw_bomb(t: float, openness: float, fade: float) -> void:
+	var spread := maxf(radius, 35.0)
+	# Body of smoke grows more slowly than the flame front, without hiding
+	# the board. The actual flash and smoke can be read separately.
+	var smoke := smoothstep(.05, .29, t) * (1.0 - smoothstep(.50, 1.0, t))
+	for i in 6:
+		var drift := Vector2.from_angle(TAU * float(i) / 6.0 + .26)
+		var p := drift * spread * (.24 + .44 * t) + Vector2.UP * spread * t * .18
+		draw_circle(p, spread * (.14 + t * .21), Color("#553b59", smoke * .33), true, -1.0, true)
+		draw_circle(p + drift * 4.0, spread * (.09 + t * .15), Color("#a26778", smoke * .27), true, -1.0, true)
+	var flame := 1.0 - smoothstep(.27, .88, t)
+	var swell := spread * (.25 + .92 * openness)
+	if flame > .001:
+		_draw_flame_ring(swell, t * 1.0, Color("#f65b33", .24 * flame))
+		_draw_flame_ring(swell * .79, t * -1.3 + .28, Color("#ff852b", .88 * flame))
+		_draw_flame_ring(swell * .53, t * .95 + .44, Color("#ffbb47", .92 * flame))
+		draw_circle(Vector2.ZERO, swell * .23 + 4.0, Color("#fff3a7", .90 * flame), true, -1.0, true)
+		draw_circle(Vector2.ZERO, 4.0 + spread * .16 * (1.0 - t), Color("#fffdf0", flame), true, -1.0, true)
+	var shock := smoothstep(.01, .13, t) * (1.0 - smoothstep(.16, .60, t))
+	if shock > .001:
+		draw_arc(Vector2.ZERO, spread * (.17 + 1.10 * openness), 0.0, TAU, 28,
+			Color("#ffae55", .58 * shock), 2.4, true)
+	for i in rays.size():
+		var axis := rays[i].normalized()
+		var p := rays[i] * spread * (openness + .45 * t) + Vector2.DOWN * spread * .25 * t * t
+		var glint := axis * lerpf(8.0, 2.0, t)
+		var ember := Color("#ff8050" if i % 3 == 0 else "#ffd57d", fade)
+		draw_line(p - glint, p + glint * .35, ember, 2.1, true)
+		if i % 2 == 0:
+			draw_circle(p + glint * .4, 2.8 * fade + .6, Color("#fff4d0", fade), true, -1.0, true)
+
+
+func _draw_flame_ring(r: float, twist: float, pigment: Color) -> void:
+	var points := PackedVector2Array()
+	for i in 18:
+		var a := TAU * float(i) / 18.0 + twist
+		var rump := 1.0 + .085 * sin(float(i) * 2.54)
+		var length := r * rump * (1.0 if i % 2 == 0 else .60)
+		points.append(Vector2.from_angle(a) * length)
+	draw_colored_polygon(points, pigment)
+
+
+func _draw_wood(t: float, fade: float, shatter: bool) -> void:
+	var parts := rays.size() if shatter else mini(rays.size(), 4)
+	var throw_distance := (maxf(radius, 29.0) * 1.14) if shatter else (maxf(radius, 22.0) * .52)
+	var dust := (1.0 - t) * (.27 if shatter else .14)
+	draw_circle(Vector2.ZERO, 7.0 + throw_distance * .43 * t, Color("#d6a86f", dust), true, -1.0, true)
+	for i in parts:
+		var dir := rays[i]
+		var tip := dir.normalized().rotated((5.0 + float(i) * .37) * t) * (5.0 if shatter else 3.0)
+		var side := tip.orthogonal() * .43
+		var p := dir * throw_distance * t * (1.34 - .34 * t) + Vector2.DOWN * throw_distance * .46 * t * t
+		draw_colored_polygon(PackedVector2Array([p - tip - side, p + tip - side * .65,
+			p + tip * .73 + side, p - tip * .57 + side * .77]), Color("#986341" if i % 2 == 0 else "#d09860", fade))
+		draw_line(p - tip - side, p + tip - side * .65, Color("#ffe4ac", .84 * fade), 1.35, true)
+	if not shatter:
+		var a := Vector2(-1, -1) * (4.0 + radius * .12)
+		var b := Vector2(1, 1) * (5.0 + radius * .12)
+		draw_polyline(PackedVector2Array([a, Vector2(-1.0, 2.5), Vector2(3.0, -.5), b]),
+			Color("#693929", fade * .89), 2.4, true)

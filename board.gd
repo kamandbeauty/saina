@@ -436,6 +436,14 @@ func restore(data: Dictionary, level: Dictionary) -> bool:
 		return false
 	if not initial.is_empty() and not data.has("obstacles"):
 		return false
+	# Upgrade older checkpoints without reviving already cleared blockers.
+	saved_obstacles = saved_obstacles.duplicate(true)
+	for index in initial:
+		if initial[index].kind == "crate" and data.bricks.has(index):
+			if not saved_obstacles.has(index):
+				saved_obstacles[index] = {"kind":"crate", "hp":2}
+			elif saved_obstacles[index] is Dictionary and saved_obstacles[index].get("kind") == "crate" and saved_obstacles[index].get("hp") is int:
+				saved_obstacles[index].hp = mini(2, saved_obstacles[index].hp)
 	var allowed_tray_columns := {}
 	for index in initial:
 		if initial[index].kind == "tray":
