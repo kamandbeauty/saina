@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+<defs>
+ <linearGradient id="frame" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#fff3ac"/><stop offset=".26" stop-color="#edba62"/><stop offset=".56" stop-color="#f8d083"/><stop offset=".82" stop-color="#a86631"/><stop offset="1" stop-color="#ffe2a1"/></linearGradient>
+ <linearGradient id="left" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#c5fff3"/><stop offset=".24" stop-color="#65eed5"/><stop offset=".64" stop-color="#1cbdb5"/><stop offset="1" stop-color="#126c8d"/></linearGradient>
+ <linearGradient id="right" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#7fece1"/><stop offset=".39" stop-color="#2DBDB7"/><stop offset=".73" stop-color="#149aa9"/><stop offset="1" stop-color="#235679"/></linearGradient>
+ <linearGradient id="fold" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#42d0bd"/><stop offset=".45" stop-color="#189ba1"/><stop offset="1" stop-color="#204875"/></linearGradient>
+ <linearGradient id="ruby" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#ffb38d"/><stop offset=".27" stop-color="#ff7c77"/><stop offset=".63" stop-color="#df4267"/><stop offset="1" stop-color="#88334e"/></linearGradient>
+ <linearGradient id="silk" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#f4fff5" stop-opacity=".85"/><stop offset="1" stop-color="#dcfff9" stop-opacity=".06"/></linearGradient>
+</defs>
+<!-- A curled silk tail is deliberately well-separated from the lozenge. -->
+<path d="M96 128C104 146 84 148 79 158C74 168 86 178 107 173c16-4 23-5 29 5" fill="none" stroke="#432d4b" stroke-width="9.7" stroke-linecap="round"/>
+<path d="M96 128C104 146 84 148 79 158C74 168 86 178 107 173c16-4 23-5 29 5" fill="none" stroke="url(#frame)" stroke-width="5.0" stroke-linecap="round"/>
+<path d="M77 156Q62 142 58 154c0 6 9 10 16 11-2 8 0 13 5 13 7 0 10-10 5-18Z" fill="url(#ruby)" stroke="#77384f" stroke-width="3.0" stroke-linejoin="round"/>
+<path d="M62 152q8 0 12 7m5 7q-2 5 0 8" fill="none" stroke="#ffd19e" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M126 172c4-11 13-14 17-11 5 4 0 10-7 12 10 4 14 9 9 13-5 2-14-4-19-14Z" fill="url(#ruby)" stroke="#723853" stroke-width="3.0" stroke-linejoin="round"/>
+<path d="M133 169q3-5 7-6m-2 14q4 2 6 6" fill="none" stroke="#ffca94" stroke-width="2.5" stroke-linecap="round"/>
+<!-- Gilded frame and tight satin canopy. -->
+<path d="M96 10c6 0 9 4 14 8l61 49c6 5 8 11 2 17l-62 57c-10 9-17 9-27 0L18 84c-6-5-5-12 1-17l63-50c5-4 9-7 14-7Z" fill="#243052" stroke="#243052" stroke-width="4" stroke-linejoin="round"/>
+<path d="M96 11c6 0 9 4 14 8l60 49c5 4 6 9 1 14l-62 56c-9 8-16 8-25 0L19 82c-4-4-4-9 1-14l62-50c5-4 8-7 14-7Z" fill="url(#frame)" stroke="#68482f" stroke-width="2.8" stroke-linejoin="round"/>
+<path d="M97 19q6 0 12 6l53 44q6 6 1 10l-57 53q-9 8-18 0L27 80q-6-5 0-11l58-45q6-5 12-5Z" fill="url(#left)" stroke="#237184" stroke-width="2.0"/>
+<path d="M97 19c13 22 17 40 14 60 17 .8 35-1 52-5l-55-49q-6-6-11-6Z" fill="url(#right)"/>
+<path d="M27 77q39 5 68 3c-6 18-7 35-6 53Z" fill="url(#fold)"/>
+<path d="M97 79q35 4 66-4l-57 57q-6 5-12 3 6-30 3-56Z" fill="url(#right)"/>
+<path d="M31 70 86 26q6-5 11-5-9 14-5 46-31 6-61 3Z" fill="url(#silk)"/>
+<path d="M31 79q39 5 65-1 30-7 63-3M98 22q-5 34-2 56-3 24-2 52" fill="none" stroke="#fae598" stroke-width="3.4" stroke-linecap="round" opacity=".77"/>
+<path d="M23 70 84 21q6-5 11-5m13 115q24-18 45-41" fill="none" stroke="#fff1b1" stroke-width="4.3" stroke-linecap="round" opacity=".84"/>
+<path d="M43 69q11-10 23-13m62 44 14-14" fill="none" stroke="#ebffec" stroke-width="3.5" stroke-linecap="round" opacity=".65"/>
+<!-- One bold ruby blossom, like a small Persian woven medallion. -->
+<path d="M97 49c7 10 15 13 25 14-6 8-7 18-4 27-9-2-17 2-22 10-4-8-13-12-22-10 3-10 2-19-4-27 11-1 19-5 27-14Z" fill="#1d5d74" opacity=".65" transform="translate(0 3)"/>
+<path d="M97 49c7 10 15 13 25 14-6 8-7 18-4 27-9-2-17 2-22 10-4-8-13-12-22-10 3-10 2-19-4-27 11-1 19-5 27-14Z" fill="url(#ruby)" stroke="#eeb76a" stroke-width="4.2" stroke-linejoin="round"/>
+<path d="M97 62q6 8 12 10-7 3-12 12-5-8-12-11 8-3 12-11Z" fill="#ffe1a3"/>
+<path d="M96 62q4 4 8 7l-7 5-5-4Z" fill="#fff3c9"/>
+</svg>

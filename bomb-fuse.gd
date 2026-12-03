@@ -1,5 +1,5 @@
 extends Node2D
-## Tiny, non-interactive overlay for assets/power-v6/bomb.webp.
+## Tiny, non-interactive overlay for assets/power-v17/bomb.svg.
 ## Add under the bomb TextureRect without an extra positional offset. Its native
 ## coordinates are normalized to the whole 192px source image (transparent edges included).
 ## setup(GEM_SIZE, tile_index); set_enabled(show_power and kind == 3).

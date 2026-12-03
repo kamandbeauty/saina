@@ -89,7 +89,8 @@ const BombFuseEffect = preload("res://bomb-fuse.gd")
 const PowerIdleShine = preload("res://power-idle-shine.gd")
 const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#9de875"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76"), Color("#a5ea56")]
 const POWER_INK := [Color.WHITE, Color("#77edff"), Color("#77edff"), Color("#ffae77"), Color("#ff9de9"), Color("#ddd0ff")]
-const POWER_TILES := [Color.WHITE, Color("#2f4d76"), Color("#2f4d76"), Color("#713555"), Color("#664079"), Color("#49376d")]
+const POWER_TILES := [Color.WHITE, Color("#34536a"), Color("#34536a"), Color("#663d50"), Color("#285e67"), Color("#5b477c")]
+const POWER_TILE_EDGES := [Color.WHITE, Color("#e6bc6c"), Color("#e6bc6c"), Color("#ffb76a"), Color("#8bfbe4"), Color("#e1befb")]
 const PUZZLE_ART := {
 	"palace-piece-0.webp": preload("res://assets/candy-v6/piece-00.webp"),
 	"palace-piece-1.webp": preload("res://assets/candy-v6/piece-01.webp"),
@@ -105,10 +106,10 @@ const PUZZLE_ART := {
 	"palace-piece-11.webp": preload("res://assets/candy-v6/piece-11.webp"),
 	"palace-piece-12.webp": preload("res://assets/candy-v6/piece-12.webp"),
 	"candy-lime-round.svg": preload("res://assets/candy-v6/piece-13.webp"),
-	"bomb.webp": preload("res://assets/power-v15/bomb.svg"),
-	"color-bomb.svg": preload("res://assets/power-v15/color-bomb.svg"),
-	"rocket.svg": preload("res://assets/power-v15/rocket.svg"),
-	"kite.webp": preload("res://assets/power-v15/kite.svg"),
+	"bomb.webp": preload("res://assets/power-v17/bomb.svg"),
+	"color-bomb.svg": preload("res://assets/power-v17/color-bomb.svg"),
+	"rocket.svg": preload("res://assets/power-v17/rocket.svg"),
+	"kite.webp": preload("res://assets/power-v17/kite.svg"),
 	"palace-ui-back.png": preload("res://assets/palace-ui-back.png"),
 	"palace-ui-chest.png": preload("res://assets/palace-ui-chest.png"),
 	"palace-ui-hammer.png": preload("res://assets/palace-ui-hammer.png"),
@@ -847,6 +848,8 @@ func stage_brief(index: int) -> void:
 		if kind == PowerBank.ROCKET:
 			option.tooltip_text += "  ·  جهت موشک هنگام ورود تعیین می‌شود"
 		var art := picture(option, Rect2(19, 3, 39, 39), POWER_FILES[kind])
+		if kind == 3:
+			attach_bomb_fuse(art, 7)
 		art.modulate.a = .40 if count <= 0 else 1.0
 		var badge := panel(option, Rect2(54, 3, 19, 16), Color("#5b376a"), Color("#aa7f55"), 7)
 		var counter := label(badge, Rect2(0, 0, 19, 15), fa(count), 10, CREAM)
@@ -1242,7 +1245,9 @@ func show_power_guide() -> void:
 	var captions := ["چهار در خط", "تقاطع", "چهار در مربع", "پنج در خط"]
 	for i in files.size():
 		var x := 23 + i * 94
-		picture(card, Rect2(x + 17, 61, 60, 55), files[i])
+		var art := picture(card, Rect2(x + 19.5, 61, 55, 55), files[i])
+		if i == 1:
+			attach_bomb_fuse(art, 11)
 		label(card, Rect2(x, 118, 94, 29), captions[i], 12, INK)
 	var recipes := hud_inset(card, Rect2(21, 153, 378, 117), Color("#e9d8b7"), Color("#ba9657"), 12)
 	for i in 4:
@@ -1250,14 +1255,19 @@ func show_power_guide() -> void:
 			"دو بمب: انفجار کل صفحه", "کایت با بمب یا موشک: بمب روی یکی از هدف‌ها"][i]
 		label(recipes, Rect2(7, 6 + i * 26, 364, 24), recipe, 14, INK)
 
+func attach_bomb_fuse(gem: TextureRect, phase: int) -> BombFuseEffect:
+	# A square art rect keeps the ember over the same point in every view.
+	var fuse := BombFuseEffect.new()
+	fuse.name = "BombFuse"
+	gem.add_child(fuse)
+	fuse.setup(gem.size.x, phase)
+	return fuse
+
 func set_tile_fuse(index: int, lit: bool) -> void:
 	var gem := gems[index]
 	var fuse := gem.get_node_or_null("BombFuse") as BombFuseEffect
 	if lit and fuse == null:
-		fuse = BombFuseEffect.new()
-		fuse.name = "BombFuse"
-		gem.add_child(fuse)
-		fuse.setup(GEM_SIZE, index)
+		fuse = attach_bomb_fuse(gem, index)
 	if fuse != null:
 		fuse.set_enabled(lit)
 
@@ -1316,7 +1326,7 @@ func render_board() -> void:
 		var border := Color("#e9b966") if selected_now else Color("#a08f7e")
 		if show_power:
 			tint = POWER_TILES[kind].lightened(.20) if selected_now else POWER_TILES[kind]
-			border = GOLD if selected_now else POWER_INK[kind]
+			border = GOLD if selected_now else POWER_TILE_EDGES[kind]
 		var style_key := str(tint) + str(border) + str(show_power)
 		if not tile_styles.has(style_key):
 			var base := box(tint, border, 7)
