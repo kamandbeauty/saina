@@ -1,8 +1,8 @@
 extends RefCounted
 
 const BLOCKERS = ["crate", "jam", "lock"]
-const TYPES = ["crate", "tile", "lock", "jam", "rug", "chocolate", "tray"]
-const NAMES = {"crate":"جعبهٔ چوبی", "tile":"کاشی شکسته", "lock":"قفل طلایی", "key":"کلید", "jam":"شیشهٔ مربا", "rug":"فرش خاک‌گرفته", "chocolate":"شکلات یخ‌زده", "tray":"سینی پذیرایی"}
+const TYPES = ["crate", "tile", "lock", "jam", "rug", "chocolate", "tray", "honey"]
+const NAMES = {"crate":"جعبهٔ چوبی", "tile":"کاشی شکسته", "lock":"قفل طلایی", "key":"کلید", "jam":"شیشهٔ مربا", "rug":"فرش خاک‌گرفته", "chocolate":"شکلات یخ‌زده", "tray":"سینی پذیرایی", "honey":"عسل"}
 const HELP = {
 	"crate":"کنار جعبه مهره جور کن: ضربهٔ اول می‌شکنه، ضربهٔ دوم خردش می‌کنه.",
 	"tile":"مهره‌های روی کاشی را جور کن.",
@@ -10,7 +10,8 @@ const HELP = {
 	"jam":"کنار شیشهٔ مربا مهره جور کن.",
 	"rug":"روی فرش چند بار مهره جور کن.",
 	"chocolate":"لایه‌های روی شکلات را با جور کردن بشکن.",
-	"tray":"مهره‌های زیر سینی را حذف کن تا به پایین برسد."
+	"tray":"مهره‌های زیر سینی را حذف کن تا به پایین برسد.",
+	"honey":"مهرهٔ روی عسل رو جور کن یا با قدرتی بزن. اگه عسل نزنی، ممکنه به یه خونهٔ کناری پخش شه."
 }
 
 static func initial(level: Dictionary) -> Dictionary:
@@ -19,7 +20,7 @@ static func initial(level: Dictionary) -> Dictionary:
 	var kind: String = config.get("kind", "")
 	if TYPES.has(kind):
 		for cell in config.get("cells", []):
-			var hp := 2 if kind == "crate" else clampi(int(config.get("hp", 1)), 1, 3)
+			var hp := 2 if kind == "crate" else (1 if kind == "honey" else clampi(int(config.get("hp", 1)), 1, 3))
 			result[int(cell)] = {"kind":kind, "hp":hp}
 		if kind == "lock":
 			for cell in config.get("keys", []):
@@ -28,8 +29,13 @@ static func initial(level: Dictionary) -> Dictionary:
 	var holes: Array[int] = []
 	for hole in level.get("holes", []):
 		holes.append(int(hole))
+	if kind == "honey":
+		for hole in holes:
+			result.erase(hole)
 	for cell in level.get("bricks", []):
 		var index := int(cell)
+		if kind == "honey":
+			result.erase(index)
 		if not holes.has(index) and not result.has(index):
 			result[index] = {"kind":"crate", "hp":2}
 	return result

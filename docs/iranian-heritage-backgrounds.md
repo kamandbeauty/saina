@@ -1,6 +1,6 @@
 # Iranian heritage backgrounds
 
-Original stylized game illustrations created with the built-in image generation tool, not documentary photographs or measured reconstructions. The neutral central composition leaves space for the fixed 10×9 board. Stages cycle through the three scenes in this order; the menu and gameplay are unchanged. Packaged WebP assets live in `assets/iran-heritage/`.
+Original stylized game illustrations created with the built-in image generation tool, not documentary photographs or measured reconstructions. The neutral central composition leaves space for the fixed 10×9 board. Stages 1–7 use Persepolis, 8–14 use Pasargadae, and 15–20 use Naqsh-e Rostam. Later stages keep the original three-scene rotation. Packaged WebP assets live in `assets/iran-heritage/`.
 
 ## Historical references
 

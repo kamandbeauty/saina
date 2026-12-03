@@ -3,7 +3,7 @@ extends Node
 const RATE = 16000
 const NOTES = [0, 2, 3, 5, 7, 8, 11, 12]
 const MOTIF = [0, 2, 3, 4, 3, 2, 1, 0, 2, 4, 5, 4, 3, 2, 1, 0]
-const EFFECTS = {"match":[440.0,.10], "fall":[208.0,.07], "power":[92.0,.25], "work":[523.0,.23], "win":[659.0,.28]}
+const EFFECTS = {"match":[440.0,.10], "fall":[208.0,.07], "chain":[660.0,.17], "honey":[245.0,.15], "power":[92.0,.25], "work":[523.0,.23], "win":[659.0,.28]}
 
 var music := AudioStreamPlayer.new()
 var effects := AudioStreamPlayer.new()
@@ -29,11 +29,11 @@ func cue(kind: String, options: Dictionary) -> void:
 	if options.get("sound", true) and EFFECTS.has(kind):
 		if not bank.has(kind):
 			var tone: Array = EFFECTS[kind]
-			bank[kind] = pluck(tone[0], tone[1], kind == "power")
+			bank[kind] = polished_cue(kind, tone[0], tone[1]) if kind in ["chain", "honey"] else pluck(tone[0], tone[1], kind == "power")
 		effects.stream = bank[kind]
 		effects.play()
-	if kind in ["power","win"] and options.get("haptic", true) and OS.has_feature("mobile"):
-		Input.vibrate_handheld(35 if kind == "power" else 60)
+	if kind in ["power", "chain", "win"] and options.get("haptic", true) and OS.has_feature("mobile"):
+		Input.vibrate_handheld(int({"power":35, "chain":18, "win":60}[kind]))
 
 func pcm(data: PackedByteArray, loop: bool = false) -> AudioStreamWAV:
 	var stream := AudioStreamWAV.new()
@@ -54,6 +54,25 @@ func pluck(frequency: float, length: float, low: bool) -> AudioStreamWAV:
 		var phase := TAU * frequency * t
 		var value := sin(phase) + .32 * sin(phase * (1.51 if low else 2.01))
 		data.encode_s16(i*2, int(value * decay * 16000))
+	return pcm(data)
+
+func polished_cue(kind: String, frequency: float, length: float) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(int(RATE * length) * 2)
+	for i in data.size() / 2:
+		var t := float(i) / RATE
+		var progress := t / length
+		var envelope := minf(1.0, t * 170.0) * pow(1.0 - progress, 2.3)
+		var sample: float
+		if kind == "chain":
+			var chord := TAU * frequency * t
+			var echo := maxf(0.0, t - .047)
+			sample = .62 * sin(chord) + .27 * sin(chord * 1.50)
+			sample += .31 * minf(1.0, echo * 140.0) * sin(TAU * frequency * 2.0 * echo)
+		else:
+			var phase := TAU * frequency * t * (1.0 - progress * .30)
+			sample = .73 * sin(phase) + .19 * sin(phase * 2.02)
+		data.encode_s16(i * 2, roundi(sample * envelope * 15000))
 	return pcm(data)
 
 func compose() -> AudioStreamWAV:

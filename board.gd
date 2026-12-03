@@ -6,7 +6,9 @@ const COUNT = COLS * ROWS
 const TYPES = 5
 const Obstacles = preload("res://obstacles.gd")
 const TRAY = -3
+const MAX_HONEY_GROWTH := 4
 var obstacles: Dictionary = {}
+var _honey_seeds: Array[int] = []
 var trays: Dictionary = {}
 
 var cells: Array[int] = []
@@ -23,6 +25,7 @@ func create(level: Dictionary) -> void:
 	blocked.clear()
 	bricks.clear()
 	obstacles = Obstacles.initial(level)
+	_honey_seeds = _honey_seeds_for(obstacles)
 	trays.clear()
 	for index in obstacles.keys():
 		var kind: String = obstacles[index].kind
@@ -45,6 +48,20 @@ func create(level: Dictionary) -> void:
 		if not blocked.has(index) and not bricks.has(index):
 			frost[index] = 2 if i < int(level.get("hard", 0)) else 1
 	shuffle()
+	_plant_starter_powers(level.get("starter_powers", {}))
+
+func _plant_starter_powers(raw: Variant) -> void:
+	if not raw is Dictionary:
+		return
+	for key in raw:
+		if not key is int and not (key is String and key.is_valid_int()):
+			continue
+		var cell := int(key)
+		var value = raw[key]
+		if cell < 0 or cell >= COUNT or cells[cell] < 0 or not (value is int or value is float):
+			continue
+		if value >= 1 and value <= 5 and value == int(value):
+			specials[cell] = int(value)
 
 func shuffle() -> void:
 	# Preserve earned powers during reshuffles.
@@ -181,7 +198,9 @@ func _hint_rank(preview: Dictionary, goals: Dictionary) -> int:
 			rank += 16
 	for index: int in preview.hits:
 		var kind: String = obstacles[index].kind
-		if kind == "key" or kind == "lock":
+		if kind == "honey":
+			rank += 24
+		elif kind == "key" or kind == "lock":
 			rank += 22
 		else:
 			rank += 14 if obstacles[index].hp == 1 else 10
@@ -421,8 +440,67 @@ func ice_left() -> int:
 			total += 1
 	return total
 
+# Main decides whether the completed move is allowed to spread. The layer
+# belongs to the board slot, not the candy: the candy falls and swaps normally.
+func spread_honey() -> int:
+	if _honey_seeds.is_empty():
+		return -1
+	var count := obstacle_count("honey")
+	if count == 0 or count >= _honey_seeds.size() + MAX_HONEY_GROWTH:
+		return -1
+	var destinations: Dictionary = {}
+	for index: int in obstacles:
+		if obstacles[index].kind != "honey":
+			continue
+		for other: int in [index - COLS, index + COLS, index - 1, index + 1]:
+			if (not adjacent(index, other) or cells[other] < 0 or blocked.has(other)
+					or bricks.has(other) or trays.has(other) or obstacles.has(other)):
+				continue
+			destinations[other] = true
+	if destinations.is_empty():
+		return -1
+	# Sorting keeps the RNG result independent of dictionary insertion order.
+	var candidates := destinations.keys()
+	candidates.sort()
+	var grown: int = candidates[rng.randi_range(0, candidates.size() - 1)]
+	obstacles[grown] = {"kind":"honey", "hp":1}
+	return grown
+
+func _honey_seeds_for(initial: Dictionary) -> Array[int]:
+	var seeds: Array[int] = []
+	for index: int in initial.keys():
+		if initial[index].kind != "honey":
+			continue
+		if index < 0 or index >= COUNT:
+			initial.erase(index)
+			continue
+		seeds.append(index)
+	seeds.sort()
+	return seeds
+
+func _honey_reachable(seeds: Array[int], holes: Dictionary) -> Dictionary:
+	var reachable: Dictionary = {}
+	var queue := seeds.duplicate()
+	for index: int in seeds:
+		reachable[index] = true
+	var cursor := 0
+	while cursor < queue.size():
+		var index: int = queue[cursor]
+		cursor += 1
+		# Crates and trays may have cleared before this save, but holes cannot.
+		for other: int in [index - COLS, index + COLS, index - 1, index + 1]:
+			if adjacent(index, other) and not holes.has(other) and not reachable.has(other):
+				reachable[other] = true
+				queue.append(other)
+	return reachable
+
 func snapshot() -> Dictionary:
-	return {"cells":cells.duplicate(), "specials":specials.duplicate(), "frost":frost.duplicate(), "blocked":blocked.duplicate(), "bricks":bricks.duplicate(), "obstacles":obstacles.duplicate(true), "trays":trays.duplicate(), "rng":rng.state}
+	var data := {"cells":cells.duplicate(), "specials":specials.duplicate(), "frost":frost.duplicate(), "blocked":blocked.duplicate(), "bricks":bricks.duplicate(), "obstacles":obstacles.duplicate(true), "trays":trays.duplicate(), "rng":rng.state}
+	if not _honey_seeds.is_empty():
+		# The static layout distinguishes two honey levels with identical holes,
+		# including when every original honey tile has already been cleared.
+		data["honey_seeds"] = _honey_seeds.duplicate()
+	return data
 
 func restore(data: Dictionary, level: Dictionary) -> bool:
 	for key in ["cells", "specials", "frost"]:
@@ -431,6 +509,12 @@ func restore(data: Dictionary, level: Dictionary) -> bool:
 	if not data.get("blocked") is Dictionary or not data.get("bricks") is Dictionary or not data.get("rng") is int:
 		return false
 	var initial := Obstacles.initial(level)
+	var honey_seeds := _honey_seeds_for(initial)
+	var saved_honey_seeds = data.get("honey_seeds", [])
+	if not saved_honey_seeds is Array or saved_honey_seeds != honey_seeds:
+		return false
+	var honey_reachable := _honey_reachable(honey_seeds, data.blocked)
+	var saved_honey_count := 0
 	var saved_obstacles = data.get("obstacles", {})
 	var saved_trays = data.get("trays", {})
 	if not saved_obstacles is Dictionary or not saved_trays is Dictionary:
@@ -450,11 +534,22 @@ func restore(data: Dictionary, level: Dictionary) -> bool:
 		if initial[index].kind == "tray":
 			allowed_tray_columns[index % COLS] = index
 	for index in saved_obstacles:
-		if not initial.has(index) or initial[index].kind == "tray":
+		if not index is int or index < 0 or index >= COUNT:
 			return false
 		var entry = saved_obstacles[index]
-		if not entry is Dictionary or entry.get("kind") != initial[index].kind or not entry.get("hp") is int or entry.hp < 1 or entry.hp > initial[index].hp:
+		if not entry is Dictionary or not entry.get("hp") is int or entry.hp < 1:
 			return false
+		if entry.get("kind") == "honey":
+			if (entry.hp != 1 or not honey_reachable.has(index) or data.blocked.has(index)
+					or data.bricks.has(index) or saved_trays.has(index)
+					or not data.cells[index] is int or data.cells[index] < 0):
+				return false
+			saved_honey_count += 1
+		elif (not initial.has(index) or initial[index].kind in ["tray", "honey"]
+				or entry.get("kind") != initial[index].kind or entry.hp > initial[index].hp):
+			return false
+	if saved_honey_count > honey_seeds.size() + MAX_HONEY_GROWTH:
+		return false
 	for index in saved_trays:
 		if not index is int or index < 0 or index >= (ROWS - 1) * COLS or not allowed_tray_columns.has(index % COLS) or index < allowed_tray_columns[index % COLS]:
 			return false
@@ -492,6 +587,7 @@ func restore(data: Dictionary, level: Dictionary) -> bool:
 	bricks = data.bricks.duplicate()
 	obstacles = saved_obstacles.duplicate(true)
 	trays = saved_trays.duplicate()
+	_honey_seeds = honey_seeds
 	rng.state = data.rng
 	return runs().is_empty() and not hint().is_empty()
 

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs>
+ <radialGradient id="depth" cx="47%" cy="44%" r="66%">
+  <stop offset="0" stop-color="#ffd873" stop-opacity=".04"/>
+  <stop offset=".47" stop-color="#ffc84f" stop-opacity=".13"/>
+  <stop offset=".73" stop-color="#fbb834" stop-opacity=".53"/>
+  <stop offset=".94" stop-color="#efa02b" stop-opacity=".93"/>
+  <stop offset="1" stop-color="#b66b1e" stop-opacity=".97"/>
+ </radialGradient>
+ <linearGradient id="lip" x1="0" y1="0" x2="0.35" y2="1">
+  <stop stop-color="#fff5aa"/>
+  <stop offset=".32" stop-color="#ffd16b"/>
+  <stop offset=".76" stop-color="#e89c29"/>
+  <stop offset="1" stop-color="#af621b"/>
+ </linearGradient>
+ <linearGradient id="light" x1="0" y1="0" x2="1" y2="1">
+  <stop stop-color="#fffdda" stop-opacity=".96"/>
+  <stop offset=".75" stop-color="#fff5a8" stop-opacity=".8"/>
+  <stop offset="1" stop-color="#ffe17f" stop-opacity=".20"/>
+ </linearGradient>
+</defs>
+<!-- A sheet of translucent honey: heavy rounded edge, a clear dip in the
+     center where the candy remains readable, and a molten amber contour. -->
+<path fill="none" stroke="#915121" stroke-width="4" opacity=".27" transform="translate(0 2)" d="M17 16C29 8 39 15 51 15c12 0 19-4 30-4 13 0 27 4 33 12 7 11 2 22 3 35 1 11 5 20 1 32-4 14-9 24-25 26-10 2-23-4-34-4-12 0-23 6-35 3-13-3-18-11-18-24 0-10 5-23 4-33-2-10-4-18-3-28 1-7 4-10 10-14Z"/>
+<path fill="url(#depth)" stroke="#ae641f" stroke-opacity=".86" stroke-width="3" d="M17 15C29 7 39 14 51 14c12 0 19-4 30-4 13 0 27 4 33 12 7 11 2 22 3 35 1 11 5 20 1 32-4 14-9 24-25 26-10 2-23-4-34-4-12 0-23 6-35 3-13-3-18-11-18-24 0-10 5-23 4-33-2-10-4-18-3-28 1-7 4-10 10-14Z"/>
+<path fill="none" stroke="url(#lip)" stroke-opacity=".95" stroke-width="4.3" stroke-linecap="round" d="M12 32c1-8 9-16 20-16 7 1 14 3 22 2 7 0 14-3 22-4 11-2 20 1 25 4m12 50c2 10 2 17-3 27-4 10-11 15-21 15-9 0-20-4-27-4m-31 6c-13 0-21-9-21-20 1-9 5-21 4-28"/>
+<path fill="none" stroke="url(#light)" stroke-width="3.6" stroke-linecap="round" d="M15 31q2-9 11-11m64-3q10 1 16 6m-2 71q-4 10-15 12m-70 2q-5-3-6-10"/>
+<path d="M17 21q5-4 9-3M100 102q4-3 6-7" fill="none" stroke="#fffde1" stroke-width="2.1" stroke-linecap="round" opacity=".88"/>
+<!-- A few large honeycomb facets hug the corners, not the playable center. -->
+<g fill="#ffc650" stroke="#aa6124" stroke-width="1.45" stroke-linejoin="round">
+ <path d="m25 26 6-3 6 3v7l-6 3-6-3Z" opacity=".57"/>
+ <path d="m17 37 6-3 6 3v7l-6 3-6-3Z" opacity=".36"/>
+ <path d="m94 90 6-3 6 3v7l-6 3-6-3Z" opacity=".60"/>
+ <path d="m85 100 6-3 6 3v7l-6 3-6-3Z" opacity=".34"/>
+</g>
+<circle cx="106" cy="31" r="2.5" fill="#ffef9f" opacity=".90"/>
+<circle cx="20" cy="89" r="2.1" fill="#ffed99" opacity=".74"/>
+<circle cx="109" cy="40" r="1.6" fill="#fff3ba" opacity=".79"/>
+</svg>

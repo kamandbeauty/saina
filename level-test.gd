@@ -1,13 +1,16 @@
 extends SceneTree
 # Deterministic greedy player uses the production board rules, without UI.
 const Board = preload("res://board.gd")
-const WideGrid = preload("res://wide-grid.gd")
+const IntroCampaign = preload("res://intro-campaign.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
 
 func value(board: Board, step: Dictionary, goals: Dictionary) -> float:
 	var result: float = float(step.removed.size()) * .15 + step.creations.size()*4.0 + step.hits.size()*18.0
+	for i: int in step.hits:
+		if board.obstacles.get(i, {}).get("kind", "") == "honey":
+			result += 17.0
 	for i: int in step.removed:
 		if board.bricks.has(i):
 			result += 9.0
@@ -45,14 +48,21 @@ func best_move(board: Board, goals: Dictionary) -> Array:
 			board.swap_cells(a,b)
 	return choice
 
-func resolve(board: Board, step: Dictionary, goals: Dictionary) -> void:
+func resolve(board: Board, step: Dictionary, goals: Dictionary, spread: bool = false) -> void:
 	var rounds := 0
+	var honey_cleared := false
 	while board.has_effect(step) and rounds < Board.MAX_CASCADE:
+		for i: int in step.hits:
+			honey_cleared = honey_cleared or board.obstacles.get(i, {}).get("kind", "") == "honey"
 		board.apply_round(step,goals)
 		board.collapse(step.removed)
 		step = board.plan([],[],goals)
 		rounds += 1
-	if board.has_effect(step) or board.hint().is_empty():
+	if board.has_effect(step):
+		board.shuffle()
+	if spread and rounds > 0 and not honey_cleared:
+		board.spread_honey()
+	if board.hint().is_empty():
 		board.shuffle()
 
 func play(level: Dictionary, seed_value: int) -> bool:
@@ -91,26 +101,39 @@ func play(level: Dictionary, seed_value: int) -> bool:
 		for i in move:
 			if board.specials[i] > 0:
 				forced.append(i)
-		resolve(board,board.plan(forced,[move[1],move[0]],goals),goals)
+		resolve(board,board.plan(forced,[move[1],move[0]],goals),goals,turn + 1 < int(level.moves))
 	return board.won(goals)
 
 func run() -> void:
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://puzzle-levels.json"))
+	var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://puzzle-levels.json"))
+	var intro: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://puzzle-intro-v9.json"))
+	var levels := IntroCampaign.assemble(authored.levels, intro.levels)
 	var unsolved: Array = []
 	var total := 0
 	var count := 0
-	var obstacles_only := "--obstacles-only" in OS.get_cmdline_user_args()
-	for index in data.levels.size():
-		if obstacles_only and not data.levels[index].has("obstacle"):
+	var args := OS.get_cmdline_user_args()
+	var obstacles_only := "--obstacles-only" in args
+	var start := 1
+	var end := IntroCampaign.INTRO_COUNT if "--intro-only" in args else levels.size()
+	var attempts := 8
+	for arg in args:
+		if arg.begins_with("--from="):
+			start = clampi(int(arg.get_slice("=", 1)), 1, levels.size())
+		elif arg.begins_with("--to="):
+			end = clampi(int(arg.get_slice("=", 1)), 1, levels.size())
+		elif arg.begins_with("--attempts="):
+			attempts = clampi(int(arg.get_slice("=", 1)), 1, 50)
+	for index in range(start - 1, end):
+		if obstacles_only and not levels[index].has("obstacle"):
 			continue
 		count += 1
 		var wins := 0
-		for attempt in 8:
-			if play(WideGrid.expand_level(data.levels[index]), (index+1)*1000+attempt):
+		for attempt in attempts:
+			if play(levels[index], (index+1)*1000+attempt):
 				wins += 1
 		total += wins
-		print("Level %02d: %d/8 wins" % [index+1,wins])
+		print("Level %02d: %d/%d wins" % [index+1,wins,attempts])
 		if wins == 0:
 			unsolved.append(index+1)
-	print("Total: %d/%d wins. Unsolved: %s" % [total,count*8,str(unsolved)])
+	print("Total: %d/%d wins. Unsolved: %s" % [total,count*attempts,str(unsolved)])
 	quit(0 if unsolved.is_empty() else 1)
