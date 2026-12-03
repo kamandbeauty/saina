@@ -14,11 +14,4 @@
 
 برای بررسی پس از دانلود، در لینوکس `sha256sum Saina-Puzzle-v18-Glass-arm64.apk` و در ویندوز `Get-FileHash .\Saina-Puzzle-v18-Glass-arm64.apk -Algorithm SHA256` را اجرا کنید. آزمون امضا با `apksigner verify --verbose` انجام می‌شود.
 
-اگر کار ساخت فایل تک‌تکه هنوز تمام نشده باشد، نسخهٔ اولیه به صورت قطعه‌های شماره‌دار در `builds/apk-v18-parts` همین شاخه است. در پوشهٔ اصلی مخزن روی لینوکس یا Git Bash می‌توانید همان فایل امضاشده را بدون بیلد یا امضای دوباره جمع کنید:
-
-```sh
-cat builds/apk-v18-parts/part-* > Saina-Puzzle-v18-Glass-arm64.apk
-sha256sum -c builds/apk-v18-parts/SHA256SUMS
-```
-
 در انتشارهای بعدی، APK، گزارش تغییرات و منابع بازی را در همین شاخه کنار هم نگه دارید. کلید امضا نباید وارد مخزن شود.
