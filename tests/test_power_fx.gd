@@ -38,7 +38,11 @@ func _run() -> void:
 					var span: Vector2 = effect.span
 					require((is_zero_approx(span.y) and not is_zero_approx(span.x)) if kind == 1 else (is_zero_approx(span.x) and not is_zero_approx(span.y)), "Rocket flight follows its real gameplay axis")
 		elif kind == 3:
-			require("bomb_bloom" in effects, "Bomb uses layered bloom")
+			var fire: Variant = game.sugar_layer.get_node_or_null("PuzzleCellFire")
+			require(fire != null, "Bomb uses one masked board fire effect")
+			if fire != null:
+				for cell in game.board.COUNT:
+					require(fire.has_cell(cell) == plan.removed.has(cell), "Single bomb burns only cells removed by this local blast")
 		elif kind == 4:
 			var target: int = plan.kite_destinations.get(15, -1)
 			require(target >= 0 and "kite_trail" in effects and "kite_impact" in effects and is_equal_approx(timings.get(target, 0.0), .43), "Kite flies to actual target before impact")

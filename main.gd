@@ -81,6 +81,7 @@ class BoardBed extends Control:
 		return style
 
 const PalaceFx = preload("res://palace-fx.gd")
+const CellFire = preload("res://puzzle-cell-fire.gd")
 const BombFuseEffect = preload("res://bomb-fuse.gd")
 const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#9de875"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76"), Color("#a5ea56")]
 const POWER_INK := [Color.WHITE, Color("#77edff"), Color("#77edff"), Color("#ffae77"), Color("#ff9de9"), Color("#ddd0ff")]
@@ -463,11 +464,11 @@ func _set_hud_x(left_x: float, right_x: float) -> void:
 	for node_name: String in ["PuzzleObjectiveRail", "PuzzleMenuFooter"]:
 		var left := view.get_node_or_null(node_name) as Control
 		if left != null:
-			left.position.x = left_x
+			left.position.x = left_x + (RAIL_WIDTH - left.size.x) * .5
 	for node_name: String in ["PuzzleToolRail", "PuzzleHelpFooter"]:
 		var right := view.get_node_or_null(node_name) as Control
 		if right != null:
-			right.position.x = right_x
+			right.position.x = right_x + (RAIL_WIDTH - right.size.x) * .5
 
 func new_view() -> void:
 	_reset_hint_idle()
@@ -570,28 +571,30 @@ func puzzle_help() -> void:
 	help()
 
 const PUZZLE_RAIL_BACKPLATE := preload("res://assets/puzzle-hud-rail.svg")
-const HUD_PLUM := Color("#4b274e")
-const HUD_DARK := Color("#4d2b37")
-const HUD_PAPER := Color("#fff1d2")
-const HUD_BRONZE := Color("#a4704d")
-const HUD_LIGHT := Color("#fddeae")
+const HUD_INK := Color("#122a34")
+const HUD_PAPER := Color("#f5ecda")
+const HUD_BRONZE := Color("#b39972")
+const HUD_LIGHT := Color("#f0d7a4")
+const HUD_RAIL_Y := 54.0
+const HUD_RAIL_HEIGHT := 376.0
+const HUD_ICON_CARD := 62.0
 
 func ornamented_rail(parent: Control, rect: Rect2) -> Panel:
-	var frame := panel(parent, rect, Color.TRANSPARENT, Color.TRANSPARENT, 17)
+	var frame := panel(parent, rect, Color.TRANSPARENT, Color.TRANSPARENT, 37)
 	var artwork := picture(frame, Rect2(Vector2.ZERO, rect.size), "")
 	artwork.texture = PUZZLE_RAIL_BACKPLATE
 	artwork.stretch_mode = TextureRect.STRETCH_SCALE
 	return frame
 
-# Small recessed panels render embossed highlights without external textures.
+# Recessed petrol enamel with a single champagne highlight.
 func hud_inset(parent: Control, rect: Rect2, fill: Color, rim: Color = HUD_BRONZE, radius: int = 9) -> Panel:
 	var part := panel(parent, rect, fill, rim, radius)
 	var face := box(fill, rim, radius, true)
-	face.shadow_color = Color("#572f403b")
+	face.shadow_color = Color("#071a25a0")
 	face.shadow_size = 3
 	face.shadow_offset = Vector2(0, 1)
 	part.add_theme_stylebox_override("panel", face)
-	flat(part, Rect2(7, 2, rect.size.x - 14, 1), Color("#fff2d88c"))
+	flat(part, Rect2(7, 2, rect.size.x - 14, 1), Color("#e1c39352"))
 	return part
 
 func hud_tool_card(parent: Control, rect: Rect2, title: String, action: Callable, artfile: String, tooltip: String, amount: bool = true) -> Button:
@@ -599,73 +602,45 @@ func hud_tool_card(parent: Control, rect: Rect2, title: String, action: Callable
 	card.toggle_mode = amount
 	card.accessibility_name = title
 	card.tooltip_text = tooltip
+	card.set_meta(&"tool_title", title)
+	card.set_meta(&"tool_help", tooltip)
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		var fill: Color = {
-			"normal": Color("#f0d7b8"), "hover": Color("#ffedce"), "pressed": Color("#edb686"),
-			"hover_pressed": Color("#f7ca9b"), "disabled": Color("#e0c3aa"),
+			"normal": Color("#213d46"), "hover": Color("#2d5158"), "pressed": Color("#315a5e"),
+			"hover_pressed": Color("#396469"), "disabled": Color("#152b35"),
 		}[state]
-		var rim := Color("#784876") if state in ["pressed", "hover_pressed"] else HUD_BRONZE
+		var rim := HUD_LIGHT if state in ["pressed", "hover_pressed"] else HUD_BRONZE
+		if state == "disabled":
+			rim = Color("#6a6457")
 		var face := box(fill, rim, 10, true)
-		face.shadow_color = Color("#4e2d443a")
-		face.shadow_size = 3
-		face.shadow_offset = Vector2(0, 1)
+		face.shadow_color = Color("#07141f9b")
+		face.shadow_size = 4
+		face.shadow_offset = Vector2(0, 2)
 		face.set_border_width_all(2 if state in ["pressed", "hover_pressed"] else 1)
 		card.add_theme_stylebox_override(state, face)
-	flat(card, Rect2(10, 3, rect.size.x - 20, 1), Color("#fff3d4"))
-	var icon := picture(card, Rect2(13, 3.5, 37, 37), artfile)
+	flat(card, Rect2(10, 4, rect.size.x - 20, 1), Color("#d4d7b858"))
+	var icon_width := minf(46.0, rect.size.x - 12.0)
+	var icon := picture(card, Rect2((rect.size - Vector2.ONE * icon_width) * .5, Vector2.ONE * icon_width), artfile)
 	icon.name = "ToolIcon"
-	var caption := label(card, Rect2(1, 38, rect.size.x - 2, 16), title, 12, HUD_DARK)
-	caption.name = "ToolCaption"
 	if amount:
-		var chip := hud_inset(card, Rect2(rect.size.x - 19, 4, 17, 17), HUD_PLUM, HUD_BRONZE, 8)
-		var count := label(chip, Rect2(0, 0, 17, 16), "", 10, HUD_LIGHT)
-		count.name = "ToolCount"
+		for i in 3:
+			var dot := panel(card, Rect2(rect.size.x - 10.0 - i * 6.0, rect.size.y - 10.0, 4.0, 4.0),
+				HUD_LIGHT, Color("#efcb8d"), 2)
+			dot.name = "ToolDot%d" % i
 	return card
 
-func refresh_hud_tool(card: Button, caption: String, remaining: int, active: bool) -> void:
-	var count := card.find_child("ToolCount", true, false) as Label
-	var face := card.get_node("ToolCaption") as Label
+func refresh_hud_tool(card: Button, _caption: String, remaining: int, active: bool) -> void:
 	var icon := card.get_node("ToolIcon") as TextureRect
-	count.text = fa(remaining)
-	face.text = caption
-	icon.modulate.a = .53 if remaining <= 0 else 1.0
+	icon.modulate.a = .51 if remaining <= 0 else 1.0
+	for i in 3:
+		var dot := card.get_node("ToolDot%d" % i) as Panel
+		dot.visible = i < remaining
+	var title: String = card.get_meta(&"tool_title")
+	var note := "مانده: " + fa(remaining)
+	card.tooltip_text = str(card.get_meta(&"tool_help")) + "  ·  " + note
+	card.accessibility_name = title + "، " + note + ("، انتخاب شده" if active else "")
 	card.set_pressed_no_signal(active)
-
-func rail_button(parent: Control, rect: Rect2, caption: String, action: Callable, icon: String = "", accent: bool = false) -> Button:
-	var control := button(parent, rect, caption, action, accent)
-	var base := Color("#e5be77") if accent else Color("#53316d")
-	var border := Color("#ffe4aa") if accent else Color("#b981c6")
-	for state in ["normal", "hover", "pressed"]:
-		var fill: Color = {"normal":base, "hover":base.lightened(.13), "pressed":base.darkened(.17)}[state]
-		var face := box(fill, border, 9, state == "normal")
-		face.content_margin_left = 7
-		face.content_margin_right = 7
-		face.content_margin_top = 4
-		face.content_margin_bottom = 4
-		control.add_theme_stylebox_override(state, face)
-	control.add_theme_font_size_override("font_size", 14)
-	if not icon.is_empty():
-		control.icon = texture_asset(icon)
-		control.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		control.add_theme_constant_override("icon_max_width", 22)
-		control.add_theme_constant_override("h_separation", 6)
-	return control
-
-func compact_rail_button(parent: Control, rect: Rect2, caption: String, action: Callable, icon: String) -> Button:
-	var control := rail_button(parent, rect, caption, action)
-	control.add_theme_font_size_override("font_size", 11)
-	control.add_theme_constant_override("h_separation", 2)
-	control.add_theme_constant_override("icon_max_width", 16)
-	control.icon = texture_asset(icon)
-	control.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	control.clip_text = true
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var face := control.get_theme_stylebox(state).duplicate() as StyleBoxFlat
-		face.content_margin_left = 3
-		face.content_margin_right = 3
-		control.add_theme_stylebox_override(state, face)
-	return control
 
 func album_corners(parent: Control, rect: Rect2) -> void:
 	var corners := Palette.Corners.new()
@@ -929,27 +904,27 @@ func start_level(index: int, starter: Variant = [], resume: bool = true) -> void
 	save_checkpoint()
 
 	# Level, moves and goals share the left rail so the board stays clear.
-	var objectives := ornamented_rail(view, Rect2(LEFT_RAIL_X, 80, RAIL_WIDTH, 340))
+	var objectives := ornamented_rail(view, Rect2(LEFT_RAIL_X, HUD_RAIL_Y, RAIL_WIDTH, HUD_RAIL_HEIGHT))
 	objectives.name = "PuzzleObjectiveRail"
-	var stage_header := hud_inset(objectives, Rect2(8, 11, 64.5, 43), HUD_PLUM, HUD_BRONZE, 9)
+	var stage_header := hud_inset(objectives, Rect2(8, 25, 64.5, 43), HUD_INK, HUD_BRONZE, 9)
 	stage_header.name = "PuzzleStageBadge"
 	label(stage_header, Rect2(0, 3, 64.5, 22), "مرحلهٔ " + fa(index + 1), 13)
 	var best_stars := clampi(int(progress.stars.get(index, 1 if progress.scores.has(index) else 0)), 0, 3)
 	label(stage_header, Rect2(0, 24, 64.5, 15), "★".repeat(best_stars) + "☆".repeat(3 - best_stars), 11, GOLD)
-	var countdown := hud_inset(objectives, Rect2(8, 59, 64.5, 59), Color("#fff0d4"), HUD_BRONZE, 9)
+	var countdown := hud_inset(objectives, Rect2(8, 76, 64.5, 59), Color("#28444a"), HUD_BRONZE, 9)
 	countdown.name = "PuzzleMovesBadge"
-	moves_label = label(countdown, Rect2(0, 0, 64.5, 38), "", 29, HUD_PLUM)
-	label(countdown, Rect2(0, 36, 64.5, 18), "حرکت مانده", 11, HUD_DARK)
-	label(objectives, Rect2(8, 121, 64.5, 20), "هدف‌ها", 14, HUD_PLUM)
+	moves_label = label(countdown, Rect2(0, 0, 64.5, 38), "", 29, HUD_LIGHT)
+	label(countdown, Rect2(0, 36, 64.5, 18), "حرکت مانده", 11, HUD_PAPER)
+	label(objectives, Rect2(8, 141, 64.5, 20), "هدف‌ها", 14, HUD_PAPER)
 	target_strip = GridContainer.new()
 	target_strip.name = "PuzzleTargetStrip"
 	target_strip.columns = 1
 	target_strip.add_theme_constant_override("v_separation", 2)
 	target_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(target_strip, objectives, Rect2(11, 145, 58, 145))
-	var score_plate := hud_inset(objectives, Rect2(8, 293, 64.5, 36), HUD_PLUM, HUD_BRONZE, 8)
-	label(score_plate, Rect2(0, 2, 64.5, 15), "امتیاز", 10, HUD_PAPER)
-	score_label = label(score_plate, Rect2(0, 15, 64.5, 17), "", 14, HUD_LIGHT)
+	place(target_strip, objectives, Rect2(11, 165, 58, 145))
+	var score_plate := hud_inset(objectives, Rect2(9, 313, 62.5, 34), HUD_INK, HUD_BRONZE, 8)
+	label(score_plate, Rect2(0, 2, 62.5, 15), "امتیاز", 10, HUD_PAPER)
+	score_label = label(score_plate, Rect2(0, 15, 62.5, 17), "", 14, HUD_LIGHT)
 
 	var bed := BoardBed.new()
 	bed.name = "PuzzleBoardBed"
@@ -984,26 +959,32 @@ func start_level(index: int, starter: Variant = [], resume: bool = true) -> void
 	sugar_layer = Control.new()
 	sugar_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(sugar_layer, view, Rect2(0, 0, WIDTH, HEIGHT))
-	var tools := ornamented_rail(view, Rect2(RIGHT_RAIL_X, 80, RAIL_WIDTH, 340))
+	var tools := ornamented_rail(view, Rect2(RIGHT_RAIL_X, HUD_RAIL_Y, RAIL_WIDTH, HUD_RAIL_HEIGHT))
 	tools.name = "PuzzleToolRail"
-	var tool_title := hud_inset(tools, Rect2(8, 11, 64.5, 28), HUD_PLUM, HUD_BRONZE, 8)
-	label(tool_title, Rect2(0, 1, 64.5, 25), "ابزارها", 13, HUD_PAPER)
-	hammer_button = hud_tool_card(tools, Rect2(8, 44, 64.5, 56), "چکش", toggle_hammer, "palace-ui-hammer.png",
+	var card_x := (RAIL_WIDTH - HUD_ICON_CARD) * .5
+	hammer_button = hud_tool_card(tools, Rect2(card_x, 26, HUD_ICON_CARD, HUD_ICON_CARD), "چکش", toggle_hammer, "palace-ui-hammer.png",
 		"چکش: یک مهره را بشکن.")
 	hammer_button.name = "PuzzleHammerTool"
-	hand_button = hud_tool_card(tools, Rect2(8, 105, 64.5, 56), "دست", toggle_free_swap, "palace-ui-hand.png",
+	hand_button = hud_tool_card(tools, Rect2(card_x, 93, HUD_ICON_CARD, HUD_ICON_CARD), "دست", toggle_free_swap, "palace-ui-hand.png",
 		"دست: دو مهره را آزاد جابه‌جا کن.")
 	hand_button.name = "PuzzleHandTool"
-	tool_button = hud_tool_card(tools, Rect2(8, 166, 64.5, 56), "جعبه‌ابزار", show_tools, "palace-ui-chest.png",
+	tool_button = hud_tool_card(tools, Rect2(card_x, 160, HUD_ICON_CARD, HUD_ICON_CARD), "جعبه‌ابزار", show_tools, "palace-ui-chest.png",
 		"ابزارهای کمکی و راهنمای قدرتی‌ها", false)
 	tool_button.name = "PuzzleToolbox"
-	hint_button = compact_rail_button(tools, Rect2(9, 227, 62.5, 27), "سرنخ", show_hint, "palace-ui-hint.png")
+	hint_button = hud_tool_card(tools, Rect2(card_x, 227, HUD_ICON_CARD, HUD_ICON_CARD), "سرنخ", show_hint, "palace-ui-hint.png",
+		"سرنخ: یک حرکت مناسب رو نشون بده.", false)
 	hint_button.name = "PuzzleManualHint"
-	var tip := hud_inset(tools, Rect2(8, 260, 64.5, 69), Color("#f5dec0"), HUD_BRONZE, 8)
-	notice = wrap_label(tip, Rect2(4, 3, 56.5, 63), "", 10, HUD_DARK)
-	back_button = compact_rail_button(view, Rect2(LEFT_RAIL_X, 435, RAIL_WIDTH, 48), "منو", confirm_leave_stage, "palace-ui-back.png")
+	var tip := hud_inset(tools, Rect2(8, 294, 64.5, 58), Color("#223b45"), HUD_BRONZE, 10)
+	tip.clip_contents = true
+	notice = wrap_label(tip, Rect2(3, 2, 58.5, 53), "", 10, HUD_PAPER)
+	notice.add_theme_constant_override("line_spacing", -2)
+	notice.max_lines_visible = 3
+	notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
+	back_button = hud_tool_card(view, Rect2(LEFT_RAIL_X, 436, 56, 56), "منو", confirm_leave_stage,
+		"palace-ui-back.png", "بازگشت به منوی اصلی", false)
 	back_button.name = "PuzzleMenuFooter"
-	var help_button := compact_rail_button(view, Rect2(RIGHT_RAIL_X, 435, RAIL_WIDTH, 48), "راهنما", help, "palace-ui-help.png")
+	var help_button := hud_tool_card(view, Rect2(RIGHT_RAIL_X, 436, 56, 56), "راهنما", help,
+		"palace-ui-help.png", "راهنمای بازی", false)
 	help_button.name = "PuzzleHelpFooter"
 	layout_screen()
 	render_board()
@@ -1319,12 +1300,12 @@ func add_target(file: String, left: int) -> void:
 	target.custom_minimum_size = Vector2(58, 22)
 	target.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	target_strip.add_child(target)
-	hud_inset(target, Rect2(0, 0, 58, 22), Color("#fae8c9"), HUD_BRONZE, 6)
+	hud_inset(target, Rect2(0, 0, 58, 22), Color("#233d46"), Color("#8d826c"), 6)
 	if file.is_empty():
 		label(target, Rect2(0, 0, 24, 22), "❄", 18, Color("#b1ecff"))
 	else:
 		picture(target, Rect2(4, 1, 20, 20), file)
-	label(target, Rect2(25, 0, 31, 22), "✓" if left == 0 else fa(left), 15, Color("#426637") if left == 0 else HUD_PLUM)
+	label(target, Rect2(25, 0, 31, 22), "✓" if left == 0 else fa(left), 15, Color("#b9e8c6") if left == 0 else HUD_PAPER)
 
 func message(text: String) -> void:
 	if is_instance_valid(notice):
@@ -1856,20 +1837,26 @@ func palace_flash(kind: String, center: Vector2, tint: Color, radius: float, len
 	effect.z_index = 4
 	sugar_layer.add_child(effect)
 
+func ignite_removed_cells(hits: Dictionary) -> void:
+	if not hits.is_empty():
+		CellFire.new().play(sugar_layer, Vector2(GRID_X, GRID_Y), Board.COLS, Board.ROWS, STEP, TILE_SIZE, hits)
+
 func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hits: Dictionary = {}, full_blast: bool = false) -> Dictionary:
 	var impacts := {}
+	var fire_hits := {}
 	var affected := removed.duplicate()
 	affected.merge(crate_hits)
 	if full_blast:
 		var middle := Vector2(GRID_X, GRID_Y) + Vector2(GRID_WIDTH, GRID_HEIGHT) * .5
-		var reach := Vector2(GRID_WIDTH, GRID_HEIGHT).length() * .525
-		palace_flash("mega_bomb_wave", middle, Color("#ffb263"), reach, .64, .02)
 		for index: int in affected:
 			impacts[index] = .045 + tile_center(index).distance_to(middle) * .00068
+			if removed.has(index) and not board.blocked.has(index):
+				fire_hits[index] = impacts[index]
 			if board.specials[index] == 3:
 				set_tile_fuse(index, false)
-		# Every gameplay power still resolves through Board. One legible wave
-		# visually represents the whole group instead of stacking many flashes.
+		# A wave of ignition times, not an airborne flame. The only active
+		# cells are from the removal plan, so damaged crates and holes stay clear.
+		ignite_removed_cells(fire_hits)
 		return impacts
 	var active_count := 0
 	var link_budget := 9
@@ -1883,7 +1870,7 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 			hero = center
 		active_count += 1
 		var major_fx := active_count <= 10
-		if major_fx:
+		if major_fx and kind != 3:
 			palace_flash("power_charge", center, POWER_INK[kind], 40, .24)
 		if kind <= 2:
 			var axis := Vector2.RIGHT if kind == 1 else Vector2.DOWN
@@ -1911,12 +1898,12 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 					impacts[target] = maxf(impacts.get(target, 0.0), .095 + absf(delta.dot(axis)) * .00058)
 		elif kind == 3:
 			set_tile_fuse(index, false)
-			if major_fx:
-				palace_flash("bomb_bloom", center, POWER_INK[kind], 112, .59, .08)
 			for target: int in affected:
 				var distance := tile_center(target).distance_to(center)
 				if distance < STEP * 1.5:
-					impacts[target] = maxf(impacts.get(target, 0.0), .095 + distance * .00085)
+					impacts[target] = maxf(impacts.get(target, 0.0), .075 + distance * .00078)
+					if removed.has(target) and not board.blocked.has(target):
+						fire_hits[target] = 0.0
 		elif kind == 5:
 			if major_fx:
 				palace_flash("spectrum_ring", center, POWER_INK[kind], 140, .58, .08)
@@ -1955,6 +1942,9 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 			flight.tween_callback(kite.queue_free)
 	if active_count > 1:
 		palace_flash("combo", hero, GOLD, 108, .52, .12)
+	for cell: int in fire_hits:
+		fire_hits[cell] = impacts[cell]
+	ignite_removed_cells(fire_hits)
 	return impacts
 
 func sparkles(parent: Control, center: Vector2, amount: int, radius: float) -> void:
