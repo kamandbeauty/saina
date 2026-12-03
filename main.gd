@@ -16,6 +16,8 @@ const GOLD = Color("#ebc97f")
 const INK = Color("#3d2935")
 const Rewards = preload("res://saina-rewards.gd")
 const GameAudio = preload("res://saina-audio.gd")
+const PuzzleFoley = preload("res://puzzle-foley.gd")
+const SfxPlan = preload("res://puzzle-sfx-plan.gd")
 const NAMES = ["شکلات خط‌دار", "شکلات قلبی", "کاپ‌کیک گیلاسی", "آب‌نبات صورتی", "آب‌نبات رنگین‌کمانی", "دونات پسته‌ای", "پیتزا", "برگر", "بلوک کاخ", "آب‌نبات بنفش", "آب‌نبات نعنایی", "ماکارون", "کیک توت‌فرنگی", "آب‌نبات سبز گرد"]
 const CANDY_SETS = [[0, 1, 2, 13, 4], [0, 2, 3, 5, 6], [1, 5, 6, 7, 9], [0, 2, 4, 13, 11], [3, 6, 9, 10, 12]]
 const POWER_NAMES = ["", "موشک افقی", "موشک عمودی", "بمب", "کایت", "بمب رنگی"]
@@ -131,6 +133,7 @@ const PUZZLE_ART := {
 	"obstacle-tray.svg": preload("res://assets/obstacle-tray.svg"),
 }
 var audio: GameAudio
+var foley: PuzzleFoley
 var checkpoint: Dictionary = {}
 var target_signature: Array = []
 var tile_styles: Dictionary = {}
@@ -222,6 +225,8 @@ func _ready() -> void:
 		audio = GameAudio.new()
 		add_child(audio)
 		audio.settings(progress.options)
+		foley = PuzzleFoley.new()
+		add_child(foley)
 	go_home()
 	apply_window_mode()
 
@@ -1183,9 +1188,13 @@ func use_tool_pack() -> void:
 	save_checkpoint()
 	show_tools()
 
-func play_audio(kind: String) -> void:
+func play_audio(kind: String, haptic_only: bool = false) -> void:
 	if is_instance_valid(audio):
-		audio.cue(kind, progress.options)
+		audio.cue(kind, progress.options, haptic_only)
+
+func play_round_foley(event: Dictionary) -> void:
+	if is_instance_valid(foley) and bool(progress.options.get("sound", true)):
+		foley.cue(event.kind, event.gain, event.pitch)
 
 func audio_menu() -> void:
 	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 343)
@@ -1197,6 +1206,8 @@ func audio_menu() -> void:
 			progress.options[key] = not enabled
 			if is_instance_valid(audio):
 				audio.settings(progress.options)
+			if key == "sound" and not progress.options.sound and is_instance_valid(foley):
+				foley.stop_all()
 			save_progress()
 			audio_menu(), enabled)
 	button(card, Rect2(28, 64+3*59, 316, 46), "نمایش  ·  "+("تمام‌صفحه" if is_fullscreen() else "پنجره‌ای"), func():
@@ -1637,18 +1648,31 @@ func resolve(step: Dictionary, spend_turn: bool = false, from_swap: bool = false
 				honey_hits.append(index)
 		cleared_honey = cleared_honey or not honey_hits.is_empty()
 		var iced_count := {}
+		var powers := {}
+		var candy_cells: Array[int] = []
 		for cell: int in removed:
 			if board.frost[cell] > 0:
-				iced_count[cell] = true
+				iced_count[cell] = int(board.frost[cell])
+			if board.specials[cell] > 0:
+				powers[cell] = int(board.specials[cell])
+			if board.cells[cell] >= 0 and not board.obstacles.has(cell) and not iced_count.has(cell) and not powers.has(cell):
+				candy_cells.append(cell)
+		for creation: Dictionary in step.creations:
+			if board.frost[creation.index] > 0:
+				iced_count[creation.index] = int(board.frost[creation.index])
 		board.apply_round(step, goals)
 		var sand_spread: Array[int] = board.last_sand_spread.duplicate()
 		round += 1
 		score += removed.size() * 10 * round
 		render_board()
 		if not rapid:
-			var used_power: bool = removed.keys().any(func(cell): return board.specials[cell] > 0)
 			var full_blast: bool = step.get("full_blast", false)
-			play_audio("mega" if full_blast else ("power" if used_power else ("chain" if round > 1 else "match")))
+			var legacy_kind := "mega" if full_blast else ("power" if not powers.is_empty() else ("chain" if round > 1 else "match"))
+			if is_instance_valid(foley):
+				# Keep existing haptics, not the old generic tone on top of foley.
+				play_audio(legacy_kind, true)
+			else:
+				play_audio(legacy_kind)
 			for cell: int in honey_hits:
 				palace_flash("burst", tile_center(cell), Color("#ffb338"), 29, .30)
 			var impact_delay := play_boosters(removed, step.kite_destinations, crate_hits, full_blast, step)
@@ -1659,6 +1683,9 @@ func resolve(step: Dictionary, spend_turn: bool = false, from_swap: bool = false
 				var source_index: int = goal_tokens[fruit]
 				toss_to_goal(int(fruit), source_index, impact_delay.get(source_index, 0.0))
 			var burst := create_tween().set_parallel(true)
+			var sounds := SfxPlan.events(step, powers, crate_hits, iced_count, impact_delay, candy_cells, round)
+			for effect: Dictionary in sounds:
+				burst.tween_callback(play_round_foley.bind(effect)).set_delay(effect.time)
 			for cell: int in iced_count:
 				palace_flash("match_snap", tile_center(cell), Color("#a5eaff"), 25, .26, impact_delay.get(cell, 0.0))
 			for cell: int in sand_spread:

@@ -25,8 +25,8 @@ func settings(options: Dictionary) -> void:
 	else:
 		music.stop()
 
-func cue(kind: String, options: Dictionary) -> void:
-	if options.get("sound", true) and EFFECTS.has(kind):
+func cue(kind: String, options: Dictionary, haptic_only: bool = false) -> void:
+	if not haptic_only and options.get("sound", true) and EFFECTS.has(kind):
 		if not bank.has(kind):
 			var tone: Array = EFFECTS[kind]
 			bank[kind] = polished_cue(kind, tone[0], tone[1]) if kind in ["chain", "honey", "mega"] else pluck(tone[0], tone[1], kind == "power")
