@@ -43,19 +43,21 @@ func _run() -> void:
 	var game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
-	require(inventory(game) == 5, "A new bank has one of each type")
+	require(inventory(game) == 3, "A new bank has one rocket, one bomb and one kite")
 	game.stage_brief(0)
 	await process_frame
-	for i: int in [1, 3, 5]:
+	require(game.overlay.find_child("StarterPower2", true, false) == null
+		and game.overlay.find_child("StarterPower5", true, false) == null, "Vertical rocket and color bomb are not separate selectable entries")
+	for i: int in [1, 3, 4]:
 		var picker := game.overlay.find_child("StarterPower" + str(i), true, false) as Button
-		require(picker != null and not picker.disabled, "Real picker displays all available power types")
+		require(picker != null and not picker.disabled, "Real picker displays all three available categories")
 		tap(picker)
 		require(picker.button_pressed, "Real pointer selected the requested power")
-	require(inventory(game) == 5, "Selecting does not spend the stock")
+	require(inventory(game) == 3, "Selecting does not spend the stock")
 	var start := button_inside(game.overlay, "شروع مرحله")
 	require(start != null, "Find the launch button")
 	tap(start)
-	require(game.screen == "board" and inventory(game) == 2, "Starting consumes exactly the three actually selected types")
+	require(game.screen == "board" and inventory(game) == 0, "Starting consumes exactly the three actually selected types")
 	if game.screen != "board":
 		quit(1)
 		return
@@ -63,14 +65,16 @@ func _run() -> void:
 	for i in game.board.COUNT:
 		if game.board.specials[i] > 0:
 			planted[game.board.specials[i]] = i
-	require(planted.size() == 3 and planted.has(1) and planted.has(3) and planted.has(5), "Three selected powers occupy distinct playable cells")
+	require(planted.size() == 3 and (planted.has(1) != planted.has(2)) and planted.has(3) and planted.has(4),
+		"Rocket has exactly one direction and selected starters occupy distinct playable cells")
 	for cell: int in planted.values():
 		require(not game.board.blocked.has(cell) and not game.board.bricks.has(cell) and game.board.cells[cell] >= 0, "Delivery avoids holes and blockers")
 	var saved: Dictionary = game.checkpoint.board.duplicate(true)
 	var moves: int = game.moves
 	game.go_home()
 	game.start_level(0, [1, 2, 3, 4, 5], true)
-	require(game.board.snapshot() == saved and inventory(game) == 2 and game.moves == moves, "Resume neither redeems nor places a second set")
+	require(game.board.snapshot() == saved and inventory(game) == 0 and game.moves == moves,
+		"Resume preserves rocket direction and neither redeems nor places a second set")
 	# Launch an authored pair so this resolves through the actual two-power input path.
 	game.progress.level = 6
 	game.start_level(6, [], false)

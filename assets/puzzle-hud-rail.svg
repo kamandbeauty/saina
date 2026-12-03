@@ -1,25 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="322" height="1504" viewBox="0 0 161 752">
  <defs>
-  <linearGradient id="frame" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
-   <stop stop-color="#41666a"/><stop offset=".18" stop-color="#15363d"/><stop offset=".53" stop-color="#091d25"/><stop offset=".84" stop-color="#16383e"/><stop offset="1" stop-color="#07171f"/>
+  <linearGradient id="oak" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
+   <stop stop-color="#f2bc78"/><stop offset=".14" stop-color="#d89c5b"/><stop offset=".38" stop-color="#ac6d38"/><stop offset=".61" stop-color="#8d522c"/><stop offset=".82" stop-color="#c5864c"/><stop offset="1" stop-color="#8a5129"/>
   </linearGradient>
-  <linearGradient id="metal" x1="0" x2=".28" y1="0" y2="1" gradientUnits="objectBoundingBox">
-   <stop stop-color="#f8dfa9"/><stop offset=".24" stop-color="#b99b6f"/><stop offset=".51" stop-color="#907557"/><stop offset=".82" stop-color="#d1bb89"/><stop offset="1" stop-color="#aa8d64"/>
+  <linearGradient id="carved" x1="0" x2=".95" y1="0" y2="1" gradientUnits="objectBoundingBox">
+   <stop stop-color="#ffe1a3"/><stop offset=".27" stop-color="#ebbb80"/><stop offset=".49" stop-color="#bd8550"/><stop offset="1" stop-color="#8d522f"/>
   </linearGradient>
-  <linearGradient id="glass" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
-   <stop stop-color="#314f54"/><stop offset=".23" stop-color="#1a3840"/><stop offset=".65" stop-color="#122833"/><stop offset="1" stop-color="#0b2028"/>
+  <linearGradient id="linen" x1="0" x2="1" y1="0" y2="1" gradientUnits="objectBoundingBox">
+   <stop stop-color="#fff8e9"/><stop offset=".48" stop-color="#fff2dc"/><stop offset="1" stop-color="#f0ddbd"/>
   </linearGradient>
-  <linearGradient id="shine" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox">
-   <stop stop-color="#d4e4d4" stop-opacity=".28"/><stop offset=".63" stop-color="#d4e4d4" stop-opacity=".05"/><stop offset="1" stop-color="#d4e4d4" stop-opacity="0"/>
-  </linearGradient>
+  <clipPath id="body"><rect x="3" y="3" width="155" height="744" rx="77.5"/></clipPath>
  </defs>
- <rect x="4" y="6" width="153" height="744" rx="76" fill="#141819" opacity=".58"/>
- <rect x="2.5" y="2.5" width="156" height="747" rx="78" fill="url(#frame)" stroke="#071a23" stroke-width="2.3"/>
- <rect x="6" y="6" width="149" height="740" rx="74.5" fill="none" stroke="url(#metal)" stroke-width="3.1"/>
- <rect x="10" y="10" width="141" height="732" rx="70.5" fill="none" stroke="#f3d9aa" stroke-opacity=".31" stroke-width="1.0"/>
- <rect x="14" y="14" width="133" height="724" rx="66.5" fill="url(#glass)" stroke="#638183" stroke-opacity=".63" stroke-width="1.2"/>
- <path d="M22 236V86a58.5 58.5 0 0 1 117 0v19C122 84 98 72 70 76 41 80 25 139 22 236Z" fill="url(#shine)"/>
- <path d="M21 645V95a67 67 0 0 1 117-43m2 47v553" fill="none" stroke="#bad1c5" stroke-opacity=".32" stroke-width="1.1" stroke-linecap="round"/>
- <path d="M69 20h23M69 733h23" stroke="#ccad7c" opacity=".58" stroke-width=".8" stroke-linecap="round"/>
- <path d="m80.5 14 4 4-4 4-4-4Zm0 716 4 4-4 4-4-4Z" fill="#e5c28d"/>
+ <rect x="4" y="7" width="153" height="742" rx="76" fill="#362316" opacity=".58"/>
+ <rect x="2.5" y="2.5" width="156" height="747" rx="78" fill="url(#oak)" stroke="#5d3925" stroke-width="2.1"/>
+ <g clip-path="url(#body)" fill="none" stroke-linecap="round">
+  <g stroke="#fff1bc" stroke-opacity=".31" stroke-width="1.25">
+   <path d="M7 101C23 135 3 182 9 232S11 361 5 408 12 646 6 703"/>
+   <path d="M12 52C27 96 10 151 16 195S17 346 12 399 21 623 17 692"/>
+   <path d="M25 25C47 83 21 113 22 189S26 307 20 430 25 626 26 724"/>
+   <path d="M29 12C63 67 21 180 33 231S33 433 32 527 38 670 49 747"/>
+   <path d="M147 16C131 84 150 136 148 193S143 299 149 375 140 646 151 707"/>
+   <path d="M155 51C140 96 157 164 152 243S153 383 155 450 147 647 156 715"/>
+  </g>
+  <g stroke="#6b3d25" stroke-opacity=".43" stroke-width="1.3">
+   <path d="M5 68C20 129 4 200 11 259S8 397 11 494 6 674 13 736"/>
+   <path d="M18 46C34 120 18 174 19 244S22 370 17 447 18 615 21 692"/>
+   <path d="M134 32C141 109 137 149 140 220S144 333 138 420 146 613 144 691"/>
+   <path d="M153 80C145 156 156 212 151 282S155 414 153 505 144 688 154 720"/>
+  </g>
+ </g>
+ <rect x="6" y="6" width="149" height="740" rx="74.5" fill="none" stroke="url(#carved)" stroke-width="3.1"/>
+ <rect x="12.5" y="13" width="136" height="722" rx="68" fill="url(#linen)" stroke="#6b4126" stroke-width="2.3"/>
+ <rect x="16.5" y="16.5" width="128" height="714" rx="64" fill="none" stroke="#fffdfa" stroke-opacity=".82" stroke-width="1.35"/>
+ <path d="M19.5 630V90A61 61 0 0 1 124 46m17 48v538" fill="none" stroke="#b48153" stroke-opacity=".29" stroke-width="1.05" stroke-linecap="round"/>
+ <path d="M67 18q13.5-6 27 0m-27 716q13.5 6 27 0" fill="none" stroke="#ac783e" opacity=".66" stroke-width="1.1" stroke-linecap="round"/>
+ <path d="m80.5 13 5 5-5 5-5-5Zm0 715 5 5-5 5-5-5Z" fill="#be854d" stroke="#f6ddb3" stroke-width=".8"/>
 </svg>

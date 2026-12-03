@@ -130,7 +130,7 @@ var checkpoint: Dictionary = {}
 var target_signature: Array = []
 var tile_styles: Dictionary = {}
 var content: Dictionary
-var progress := {"level":0, "coins":0, "scores":{}, "stars":{}, "events":{}, "options":{}, "power_bank":PowerBank.normalize(null), "combo_awarded_through":-1}
+var progress := {"level":0, "coins":0, "diamonds":1, "scores":{}, "stars":{}, "events":{}, "options":{}, "power_bank":PowerBank.normalize(null), "combo_awarded_through":-1}
 var stage_combo_reward := 0
 var board = Board.new()
 var view: Control
@@ -175,6 +175,7 @@ var hint_gem_poses: Array[Dictionary] = []
 var hint_screen_touches: Dictionary = {}
 var hint_mouse_held := false
 var tool_button: Button
+const DIAMOND_SKIP_COST := 1
 const EXTRA_COST = 90
 const MOVE_REWARD = 10
 var hammer_active := false
@@ -225,7 +226,9 @@ func load_progress() -> void:
 		return
 	progress.level = maxi(0, int(file.get_value("game", "level", 0)))
 	progress.coins = maxi(0, int(file.get_value("game", "coins", 0)))
-	progress.power_bank = PowerBank.normalize(file.get_value("game", "power_bank", null))
+	var stored_diamonds: Variant = file.get_value("game", "diamonds", 1)
+	progress.diamonds = maxi(0, stored_diamonds) if stored_diamonds is int else 0
+	progress.power_bank = PowerBank.normalize(file.get_value("game", "power_bank") if file.has_section_key("game", "power_bank") else null)
 	var awarded: Variant = file.get_value("game", "combo_awarded_through", -1)
 	if awarded is int:
 		progress.combo_awarded_through = clampi(awarded, -1, int(progress.level))
@@ -501,7 +504,13 @@ func update_wallet() -> void:
 func next_level() -> int:
 	return int(progress.level)
 
-func reward(index: int) -> int:
+func collected_stars() -> int:
+	var total := 0
+	for value: int in progress.stars.values():
+		total += value
+	return total
+
+func reward(_index: int) -> int:
 	return 300
 
 func level_data(index: int) -> Dictionary:
@@ -542,13 +551,16 @@ func puzzle_levels(_page: int = -1) -> void:
 	var frontier := int(progress.level)
 	var resume := checkpoint_matches_layout(frontier)
 	var card := show_dialog("مسیر بی‌پایان", "", "ادامهٔ مرحله" if resume else "بازیِ مرحلهٔ فعلی",
-		puzzle_play, Callable(), 329, 446)
+		puzzle_play, Callable(), 356, 446)
 	var route := ProvinceTour.for_stage(frontier)
 	var current := hud_inset(card, Rect2(31, 67, 384, 111), Color("#203940"), HUD_BRONZE, 16)
 	label(current, Rect2(7, 9, 370, 45), "مرحلهٔ فعلی: " + fa(frontier + 1), 26, HUD_PAPER)
 	label(current, Rect2(7, 58, 370, 33), str(route.province) + "  ·  " + str(route.place) + "  ·  " + difficulty_name(frontier), 15, HUD_LIGHT)
 	label(card, Rect2(28, 192, 390, 27), "مرحلهٔ بعد با بردن همین مرحله باز می‌شه.", 15, INK)
 	label(card, Rect2(28, 222, 390, 25), "مراحل انتها ندارن؛ همیشه از همین‌جا جلو می‌ری.", 13, INK)
+	var skip := button(card, Rect2(46, 248, 354, 36), "رد کردن مرحله · ۱ الماس", func(): confirm_stage_skip(frontier, false))
+	skip.name = "PuzzleRouteSkip"
+	skip.disabled = int(progress.diamonds) < DIAMOND_SKIP_COST
 
 func puzzle_help() -> void:
 	help()
@@ -561,6 +573,10 @@ const HUD_LIGHT := Color("#f0d7a4")
 const HUD_RAIL_Y := 54.0
 const HUD_RAIL_HEIGHT := 376.0
 const HUD_ICON_CARD := 62.0
+const WOOD_DARK := Color("#4b2d20")
+const WOOD_RIM := Color("#b18459")
+const WOOD_LABEL := Color("#f3d9b3")
+const WOOD_PAPER := Color("#fff3de")
 
 func ornamented_rail(parent: Control, rect: Rect2) -> Panel:
 	var frame := panel(parent, rect, Color.TRANSPARENT, Color.TRANSPARENT, 37)
@@ -580,6 +596,18 @@ func hud_inset(parent: Control, rect: Rect2, fill: Color, rim: Color = HUD_BRONZ
 	flat(part, Rect2(7, 2, rect.size.x - 14, 1), Color("#e1c39352"))
 	return part
 
+# The rails use warm paper and softer brown shadows. Keep the existing modal
+# badges on their own color scheme.
+func wood_inset(parent: Control, rect: Rect2, fill: Color, rim: Color = WOOD_RIM, radius: int = 9) -> Panel:
+	var part := panel(parent, rect, fill, rim, radius)
+	var face := box(fill, rim, radius, true)
+	face.shadow_color = Color("#6b432749")
+	face.shadow_size = 3
+	face.shadow_offset = Vector2(0, 1)
+	part.add_theme_stylebox_override("panel", face)
+	flat(part, Rect2(7, 2, rect.size.x - 14, 1), Color("#fff9e3b8"))
+	return part
+
 func hud_tool_card(parent: Control, rect: Rect2, title: String, action: Callable, artfile: String, tooltip: String, amount: bool = true) -> Button:
 	var card := button(parent, rect, "", action)
 	card.toggle_mode = amount
@@ -590,26 +618,35 @@ func hud_tool_card(parent: Control, rect: Rect2, title: String, action: Callable
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		var fill: Color = {
-			"normal": Color("#213d46"), "hover": Color("#2d5158"), "pressed": Color("#315a5e"),
-			"hover_pressed": Color("#396469"), "disabled": Color("#152b35"),
+			"normal": Color("#f1dab9"), "hover": Color("#fff2db"), "pressed": Color("#deb488"),
+			"hover_pressed": Color("#e8bf95"), "disabled": Color("#e6d5bd"),
 		}[state]
-		var rim := HUD_LIGHT if state in ["pressed", "hover_pressed"] else HUD_BRONZE
+		var rim := Color("#996037") if state in ["pressed", "hover_pressed"] else WOOD_RIM
 		if state == "disabled":
-			rim = Color("#6a6457")
+			rim = Color("#b6a084")
 		var face := box(fill, rim, 10, true)
-		face.shadow_color = Color("#07141f9b")
+		face.shadow_color = Color("#633b256b")
 		face.shadow_size = 4
 		face.shadow_offset = Vector2(0, 2)
 		face.set_border_width_all(2 if state in ["pressed", "hover_pressed"] else 1)
 		card.add_theme_stylebox_override(state, face)
-	flat(card, Rect2(10, 4, rect.size.x - 20, 1), Color("#d4d7b858"))
+	var bevel := panel(card, Rect2(4, 4, rect.size.x - 8, rect.size.y - 8),
+		Color.TRANSPARENT, Color("#fff7df95"), 8)
+	bevel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flat(card, Rect2(10, 4, rect.size.x - 20, 1), Color("#fff8e2d9"))
+	var focus_ring := box(Color.TRANSPARENT, Color("#86512d"), 11)
+	focus_ring.set_border_width_all(2)
+	focus_ring.set_expand_margin_all(1)
+	card.add_theme_stylebox_override("focus", focus_ring)
 	var icon_width := minf(46.0, rect.size.x - 12.0)
 	var icon := picture(card, Rect2((rect.size - Vector2.ONE * icon_width) * .5, Vector2.ONE * icon_width), artfile)
 	icon.name = "ToolIcon"
+	if artfile == "palace-ui-back.png":
+		icon.self_modulate = Color("#80532f")
 	if amount:
 		for i in 3:
 			var dot := panel(card, Rect2(rect.size.x - 10.0 - i * 6.0, rect.size.y - 10.0, 4.0, 4.0),
-				HUD_LIGHT, Color("#efcb8d"), 2)
+				Color("#9c633e"), Color("#fff2d6"), 2)
 			dot.name = "ToolDot%d" % i
 	return card
 
@@ -793,30 +830,35 @@ func stage_brief(index: int) -> void:
 		return
 	var title := label(card, Rect2(16, 149, 340, 26), "قدرتی‌های شروع  ·  از هر مدل یکی", 13, GOLD)
 	title.name = "StarterChooserTitle"
-	var nicknames := ["افقی", "عمودی", "بمب", "کایت", "رنگی"]
-	for kind in range(1, 6):
-		var x := 20 + (5 - kind) * 67
-		var count: int = int(progress.power_bank.stock.get(str(kind), 0))
-		var option := button(card, Rect2(x, 179, 63, 64), "", Callable())
+	for slot in PowerBank.KINDS.size():
+		var kind: int = PowerBank.KINDS[slot]
+		var x := 54 + (PowerBank.KINDS.size() - 1 - slot) * 94
+		var count := PowerBank.remaining(progress.power_bank, kind)
+		var option := button(card, Rect2(x, 179, 76, 64), "", Callable())
 		option.name = "StarterPower" + str(kind)
 		option.toggle_mode = true
 		option.disabled = count <= 0
-		option.accessibility_name = POWER_NAMES[kind] + "، موجودی " + fa(count)
-		option.tooltip_text = POWER_NAMES[kind] + "  ·  موجودی " + fa(count)
-		var art := picture(option, Rect2(12, 3, 39, 39), POWER_FILES[kind])
-		art.pivot_offset = art.size * .5
-		art.rotation = PI * .5 if kind == 2 else 0.0
+		var category := starter_power_name(kind)
+		option.accessibility_name = category + "، موجودی " + fa(count)
+		option.tooltip_text = category + "  ·  موجودی " + fa(count)
+		if kind == PowerBank.ROCKET:
+			option.tooltip_text += "  ·  جهت موشک هنگام ورود تعیین می‌شود"
+		var art := picture(option, Rect2(19, 3, 39, 39), POWER_FILES[kind])
 		art.modulate.a = .40 if count <= 0 else 1.0
-		var badge := panel(option, Rect2(43, 3, 16, 16), Color("#5b376a"), Color("#aa7f55"), 7)
-		var counter := label(badge, Rect2(0, 0, 16, 15), fa(count), 10, CREAM)
+		var badge := panel(option, Rect2(54, 3, 19, 16), Color("#5b376a"), Color("#aa7f55"), 7)
+		var counter := label(badge, Rect2(0, 0, 19, 15), fa(count), 10, CREAM)
 		counter.name = "Stock"
-		label(option, Rect2(2, 42, 59, 20), nicknames[kind - 1], 12, INK)
+		label(option, Rect2(2, 42, 72, 20), category, 12, INK)
 		option.toggled.connect(func(on: bool):
 			if on:
 				picks.append(kind)
 			else:
 				picks.erase(kind)
 			title.text = "قدرتی‌های شروع  ·  " + (fa(picks.size()) + " انتخاب شد" if not picks.is_empty() else "از هر مدل یکی"))
+
+
+func starter_power_name(kind: int) -> String:
+	return "موشک" if kind == PowerBank.ROCKET else POWER_NAMES[kind]
 
 
 func help() -> void:
@@ -893,25 +935,25 @@ func start_level(index: int, starter: Variant = [], resume: bool = true) -> void
 	# Level, moves and goals share the left rail so the board stays clear.
 	var objectives := ornamented_rail(view, Rect2(LEFT_RAIL_X, HUD_RAIL_Y, RAIL_WIDTH, HUD_RAIL_HEIGHT))
 	objectives.name = "PuzzleObjectiveRail"
-	var stage_header := hud_inset(objectives, Rect2(8, 25, 64.5, 43), HUD_INK, HUD_BRONZE, 9)
+	var stage_header := wood_inset(objectives, Rect2(8, 25, 64.5, 43), WOOD_LABEL, WOOD_RIM, 9)
 	stage_header.name = "PuzzleStageBadge"
-	label(stage_header, Rect2(0, 3, 64.5, 22), "مرحلهٔ " + fa(index + 1), 13)
+	label(stage_header, Rect2(0, 3, 64.5, 22), "مرحلهٔ " + fa(index + 1), 13, WOOD_DARK)
 	var best_stars := clampi(int(progress.stars.get(index, 1 if progress.scores.has(index) else 0)), 0, 3)
-	label(stage_header, Rect2(0, 24, 64.5, 15), "★".repeat(best_stars) + "☆".repeat(3 - best_stars), 11, GOLD)
-	var countdown := hud_inset(objectives, Rect2(8, 76, 64.5, 59), Color("#28444a"), HUD_BRONZE, 9)
+	label(stage_header, Rect2(0, 24, 64.5, 15), "★".repeat(best_stars) + "☆".repeat(3 - best_stars), 11, Color("#80532d"))
+	var countdown := wood_inset(objectives, Rect2(8, 76, 64.5, 59), WOOD_PAPER, WOOD_RIM, 9)
 	countdown.name = "PuzzleMovesBadge"
-	moves_label = label(countdown, Rect2(0, 0, 64.5, 38), "", 29, HUD_LIGHT)
-	label(countdown, Rect2(0, 36, 64.5, 18), "حرکت مانده", 11, HUD_PAPER)
-	label(objectives, Rect2(8, 141, 64.5, 20), "هدف‌ها", 14, HUD_PAPER)
+	moves_label = label(countdown, Rect2(0, 0, 64.5, 38), "", 29, WOOD_DARK)
+	label(countdown, Rect2(0, 36, 64.5, 18), "حرکت مانده", 11, WOOD_DARK)
+	label(objectives, Rect2(8, 141, 64.5, 20), "هدف‌ها", 14, WOOD_DARK)
 	target_strip = GridContainer.new()
 	target_strip.name = "PuzzleTargetStrip"
 	target_strip.columns = 1
 	target_strip.add_theme_constant_override("v_separation", 2)
 	target_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(target_strip, objectives, Rect2(11, 165, 58, 145))
-	var score_plate := hud_inset(objectives, Rect2(9, 313, 62.5, 34), HUD_INK, HUD_BRONZE, 8)
-	label(score_plate, Rect2(0, 2, 62.5, 15), "امتیاز", 10, HUD_PAPER)
-	score_label = label(score_plate, Rect2(0, 15, 62.5, 17), "", 14, HUD_LIGHT)
+	var score_plate := wood_inset(objectives, Rect2(9, 313, 62.5, 34), WOOD_LABEL, WOOD_RIM, 8)
+	label(score_plate, Rect2(0, 2, 62.5, 15), "امتیاز", 10, WOOD_DARK)
+	score_label = label(score_plate, Rect2(0, 15, 62.5, 17), "", 14, WOOD_DARK)
 
 	var bed := BoardBed.new()
 	bed.name = "PuzzleBoardBed"
@@ -965,9 +1007,9 @@ func start_level(index: int, starter: Variant = [], resume: bool = true) -> void
 	hint_button = hud_tool_card(tools, Rect2(card_x, 227, HUD_ICON_CARD, HUD_ICON_CARD), "سرنخ", show_hint, "palace-ui-hint.png",
 		"سرنخ: یک حرکت مناسب رو نشون بده.", false)
 	hint_button.name = "PuzzleManualHint"
-	var tip := hud_inset(tools, Rect2(8, 294, 64.5, 58), Color("#223b45"), HUD_BRONZE, 10)
+	var tip := wood_inset(tools, Rect2(8, 294, 64.5, 58), WOOD_PAPER, WOOD_RIM, 10)
 	tip.clip_contents = true
-	notice = wrap_label(tip, Rect2(3, 2, 58.5, 53), "", 10, HUD_PAPER)
+	notice = wrap_label(tip, Rect2(3, 2, 58.5, 53), "", 10, WOOD_DARK)
 	notice.add_theme_constant_override("line_spacing", -2)
 	notice.max_lines_visible = 3
 	notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS
@@ -1020,6 +1062,10 @@ func plant_starter_powers(requested: Array) -> Dictionary:
 	for i in mini(claimed.size(), cells.size()):
 		var index: int = cells[i]
 		var kind: int = claimed[i]
+		# Draw independently from the board RNG. A saved board keeps the
+		# delivered direction, but fresh boards get a fair 50/50 roll.
+		if kind == PowerBank.ROCKET:
+			kind = chooser.randi_range(1, 2)
 		board.specials[index] = kind
 		deliveries[index] = kind
 	# All installed layouts have room; defend against narrower future boards.
@@ -1298,12 +1344,12 @@ func add_target(file: String, left: int) -> void:
 	target.custom_minimum_size = Vector2(58, 22)
 	target.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	target_strip.add_child(target)
-	hud_inset(target, Rect2(0, 0, 58, 22), Color("#233d46"), Color("#8d826c"), 6)
+	wood_inset(target, Rect2(0, 0, 58, 22), Color("#f5e1c5"), Color("#bd9974"), 6)
 	if file.is_empty():
-		label(target, Rect2(0, 0, 24, 22), "❄", 18, Color("#b1ecff"))
+		label(target, Rect2(0, 0, 24, 22), "❄", 18, Color("#2b6174"))
 	else:
 		picture(target, Rect2(4, 1, 20, 20), file)
-	label(target, Rect2(25, 0, 31, 22), "✓" if left == 0 else fa(left), 15, Color("#b9e8c6") if left == 0 else HUD_PAPER)
+	label(target, Rect2(25, 0, 31, 22), "✓" if left == 0 else fa(left), 15, Color("#3c613d") if left == 0 else WOOD_DARK)
 
 func message(text: String) -> void:
 	if is_instance_valid(notice):
@@ -1690,7 +1736,7 @@ func maybe_award_combo_power() -> int:
 		var notice_chip := hud_inset(sugar_layer, Rect2(270, 7, 360, 32), Color("#482558"), Color("#ddac64"), 8)
 		notice_chip.z_index = 12
 		picture(notice_chip, Rect2(8, 2, 28, 28), POWER_FILES[stage_combo_reward])
-		label(notice_chip, Rect2(31, 0, 326, 32), "جایزهٔ کمبو: " + POWER_NAMES[stage_combo_reward], 14, CREAM)
+		label(notice_chip, Rect2(31, 0, 326, 32), "جایزهٔ کمبو: " + starter_power_name(stage_combo_reward), 14, CREAM)
 		var fade := notice_chip.create_tween()
 		fade.tween_interval(1.40)
 		fade.tween_property(notice_chip, "modulate:a", 0.0, .24)
@@ -1711,22 +1757,65 @@ func leave_failed(retry: bool) -> void:
 		PowerBank.reset_streak(progress.power_bank)
 		checkpoint.clear()
 	save_progress()
+	go_home()
 	if retry:
-		enter_stage(active_level, 0, false)
-	else:
-		go_home()
+		stage_brief(int(progress.level))
+
+func puzzle_market() -> void:
+	var card := show_dialog("بازارچه", "", "", Callable(), Callable(), 381, 512)
+	label(card, Rect2(22, 53, 468, 27), "خرید بسته‌ها بعد از اتصال به پولکی بازار فعال می‌شه.", 14, INK)
+	PuzzleMenu.market_shelf(self, card, Rect2(22, 94, 227, 195), true)
+	PuzzleMenu.market_shelf(self, card, Rect2(263, 94, 227, 195), false)
+	label(card, Rect2(22, 304, 468, 27), "سکه برای حرکت اضافه‌ست؛ با الماس می‌تونی مرحله رو رد کنی.", 14, INK)
+	button(card, Rect2(127, 338, 258, 32), "بازگشت به منو", close_dialog)
+
+func can_skip_stage(index: int, from_failure: bool) -> bool:
+	if loading or busy or index != int(progress.level) or int(progress.diamonds) < DIAMOND_SKIP_COST:
+		return false
+	if from_failure:
+		return screen == "board" and active_level == index and done and moves == 0 and not board.won(goals)
+	return screen == "home"
+
+func confirm_stage_skip(index: int, from_failure: bool) -> void:
+	if not can_skip_stage(index, from_failure):
+		return
+	var back := func():
+		if from_failure:
+			show_out_of_moves()
+		else:
+			puzzle_levels()
+	var card := show_dialog("مرحله رو رد می‌کنی؟", "", "رد کردن با ۱ الماس",
+		func(): spend_diamond_to_skip(index, from_failure), back, 267, 418)
+	label(card, Rect2(16, 61, 386, 31), "مرحلهٔ "+fa(index+1)+"  ·  موجودی: "+fa(int(progress.diamonds))+" الماس", 16, INK)
+	label(card, Rect2(16, 97, 386, 31), "مرحلهٔ ردشده سکه یا ستاره نمی‌ده.", 14, INK)
+	button(card, Rect2(59, 140, 300, 41), "نه، همین مرحله", close_dialog)
+
+func spend_diamond_to_skip(index: int, from_failure: bool) -> void:
+	if not can_skip_stage(index, from_failure):
+		return
+	progress.diamonds -= DIAMOND_SKIP_COST
+	progress.level += 1
+	PowerBank.reset_streak(progress.power_bank)
+	checkpoint.clear()
+	save_progress()
+	go_home()
+	stage_brief(int(progress.level))
 
 func show_out_of_moves() -> void:
 	var can_buy := int(progress.coins) >= extra_price
-	var card := show_dialog("حرکت‌ها تمام شد", "", "تلاش دوباره", func(): leave_failed(true), func(): leave_failed(false), 325)
+	var card := show_dialog("حرکت‌ها تمام شد", "", "تلاش دوباره", func(): leave_failed(true), func(): leave_failed(false), 366)
 	label(card, Rect2(16, 58, 340, 36), "مرحلهٔ "+fa(active_level+1)+"  ·  امتیاز "+fa(score), 17)
 	label(card, Rect2(16, 94, 340, 36), "موجودی "+fa(int(progress.coins))+" سکه", 15)
 	var buy := button(card, Rect2(28, 140, 316, 51), "۵ حرکت اضافه · "+fa(extra_price)+" سکه", buy_extra_moves, true)
 	buy.disabled = not can_buy
-	button(card, Rect2(28, 200, 316, 42), "بازگشت به منو", func(): leave_failed(false))
+	var skip := button(card, Rect2(28, 197, 316, 39), "رد کردن مرحله · ۱ الماس",
+		func(): confirm_stage_skip(active_level, true))
+	skip.name = "PuzzleFailureSkip"
+	skip.disabled = not can_skip_stage(active_level, true)
+	button(card, Rect2(28, 244, 316, 39), "بازگشت به منو", func(): leave_failed(false))
 
 func buy_extra_moves() -> void:
-	if not done or moves > 0 or int(progress.coins) < extra_price:
+	if screen != "board" or active_level != int(progress.level) or busy or not done or moves != 0 or board.won(goals) or int(progress.coins) < extra_price:
 		return
 	progress.coins -= extra_price
 	extra_purchases += 1

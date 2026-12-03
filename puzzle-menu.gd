@@ -83,9 +83,11 @@ static func build(game: Control) -> void:
 	var coins := maxi(0, int(progress.get("coins", 0)))
 	var events: Dictionary = progress.get("events", {})
 	var lives := clampi(int(events.get("lives", 5)), 0, 5)
-	game.wallet = _counter(game, card, Rect2(26, 25, 115, 35), "◆", "%s سکه" % game.fa(coins), GOLD)
-	game.life_label = _counter(game, card, Rect2(149, 25, 111, 35), "♥", "%s جان" % game.fa(lives), Color("#ff90b7"))
-	var rewards := _action(game, card, Rect2(274, 23, 115, 40), "جوایز", Callable(game, "reward_menu"))
+	game.wallet = _counter(game, card, Rect2(22, 25, 106, 35), "●", "%s سکه" % game.fa(coins), GOLD)
+	_counter(game, card, Rect2(133, 25, 86, 35), "◆", game.fa(int(progress.diamonds)), Color("#8de9ff"))
+	_counter(game, card, Rect2(224, 25, 83, 35), "★", game.fa(game.collected_stars()), GOLD)
+	game.life_label = _counter(game, card, Rect2(312, 25, 81, 35), "♥", "%s جان" % game.fa(lives), Color("#ff90b7"))
+	var rewards := _action(game, card, Rect2(26, 376, 82, 33), "جوایز", Callable(game, "reward_menu"))
 	rewards.name = "PuzzleRewards"
 	var title := _label(game, card, Rect2(25, 73, 356, 65), "شیرینی‌چین", 54, CREAM, true)
 	title.add_theme_color_override("font_shadow_color", Color("#aa4b905b"))
@@ -103,16 +105,33 @@ static func build(game: Control) -> void:
 	var state: String = "از آخرین حرکت ادامه بده" if resume else "هدف تازه، مهره‌های آشنا"
 	_label(game, card, Rect2(26, 276, 363, 24), state, 13, SOFT, false)
 
-	var levels := _action(game, card, Rect2(26, 317, 363, 50), "مسیر بی‌پایان", Callable(game, "puzzle_levels"))
+	var levels := _action(game, card, Rect2(211, 317, 178, 50), "مسیر بی‌پایان", Callable(game, "puzzle_levels"))
+	var market := _action(game, card, Rect2(26, 317, 174, 50), "بازارچه", Callable(game, "puzzle_market"))
+	market.name = "PuzzleMarket"
+	market.focus_neighbor_top = NodePath("../PuzzlePlay")
+	market.focus_neighbor_bottom = NodePath("../PuzzleRewards")
 	levels.name = "PuzzleLevels"
-	var help := _action(game, card, Rect2(26, 376, 174, 33), "راهنمای بازی", Callable(game, "puzzle_help"))
+	var help := _action(game, card, Rect2(115, 376, 133, 33), "راهنمای بازی", Callable(game, "puzzle_help"))
 	help.name = "PuzzleHelp"
-	var settings := _action(game, card, Rect2(211, 376, 178, 33), "تنظیمات", Callable(game, "audio_menu"))
+	var settings := _action(game, card, Rect2(255, 376, 134, 33), "تنظیمات", Callable(game, "audio_menu"))
 	settings.name = "PuzzleSettings"
 	levels.focus_neighbor_bottom = NodePath("../PuzzleSettings")
 	levels.focus_neighbor_top = NodePath("../PuzzlePlay")
 	settings.focus_neighbor_top = NodePath("../PuzzleLevels")
 	help.focus_neighbor_top = NodePath("../PuzzleLevels")
+
+static func market_shelf(game: Control, parent: Control, rect: Rect2, is_coin: bool) -> void:
+	var tone := Color("#ffe39b") if is_coin else Color("#a2efff")
+	var shelf := _panel(game, parent, rect, Color("#462c42") if is_coin else Color("#26364f"), Color("#bb9068") if is_coin else Color("#6290ab"), 16, true)
+	_panel(game, shelf, Rect2(13, 12, 46, 46), Color("#65444c") if is_coin else Color("#355a72"), tone, 14)
+	_label(game, shelf, Rect2(13, 12, 46, 46), "●" if is_coin else "◆", 28, tone, false)
+	_label(game, shelf, Rect2(66, 10, 146, 29), "سکه" if is_coin else "الماس", 20, CREAM, true)
+	_label(game, shelf, Rect2(66, 37, 146, 21), "موجودی: " + game.fa(int(game.progress.coins if is_coin else game.progress.diamonds)), 13, tone, true)
+	var sizes: Array = [500, 1200, 3000] if is_coin else [3, 8, 20]
+	for i in sizes.size():
+		var tile := _panel(game, shelf, Rect2(13, 69 + i*37, 201, 31), Color("#20142383"), Color("#ffffff24"), 8)
+		_label(game, tile, Rect2(95, 0, 96, 31), game.fa(sizes[i]) + (" سکه" if is_coin else " الماس"), 14, CREAM, true)
+		_label(game, tile, Rect2(6, 0, 87, 31), "به‌زودی", 12, tone, false)
 
 static func _candy_tile(game: Control, parent: Control, spec: Array) -> void:
 	var a: bool = bool(spec[4])
@@ -131,8 +150,8 @@ static func _label(game: Control, parent: Control, rect: Rect2, content: String,
 
 static func _counter(game: Control, parent: Control, rect: Rect2, symbol: String, amount: String, accent: Color) -> Label:
 	var panel := _panel(game, parent, rect, Color("#382243"), Color("#875e82"), 17)
-	_label(game, panel, Rect2(81, 3, 28, 29), symbol, 16, accent, false)
-	var value := _label(game, panel, Rect2(8, 3, 78, 29), amount, 13, CREAM, false)
+	_label(game, panel, Rect2(rect.size.x - 26, 3, 23, 29), symbol, 16, accent, false)
+	var value := _label(game, panel, Rect2(5, 3, rect.size.x - 31, 29), amount, 13, CREAM, false)
 	value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	return value
 
