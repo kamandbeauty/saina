@@ -48,23 +48,21 @@ func full_extent_and_local_power() -> bool:
 func crate_and_frost() -> bool:
 	var board := patterned({"holes":[0,80], "bricks":[84], "ice":[7,82], "hard":1})
 	var whole := double_power(board, 12, 13)
-	if not verify(whole.full_blast and whole.removed.size() == 87
+	if not verify(whole.full_blast and whole.removed.size() == 86
 			and not whole.removed.has(0) and not whole.removed.has(80)
-			and whole.hits.has(84) and not whole.removed.has(84) and whole.hits.size() == 1,
-			"The wave skips holes and deals one hit to a distant uncracked crate"):
+			and whole.hits.has(84) and whole.removed.has(84)
+			and whole.thawed.has(7) and whole.thawed.has(82),
+			"The wave shatters the crate and protects both frozen candies"):
 		return false
+	var candy := board.cells[7]
 	board.apply_round(whole, {})
-	board.collapse(whole.removed)
-	if not verify(board.bricks.has(84) and board.cells[84] == -2 and board.obstacles[84].hp == 1
-			and board.frost[7] == 1 and board.frost[82] == 0
-			and board.cells[0] == -1 and board.cells[80] == -1,
-			"Crates survive the first hit; a double frost layer loses only one layer"):
+	if not verify(board.cells[7] == candy and not whole.removed.has(7), "Thawing preserves the underlying candy"):
 		return false
-	whole = double_power(board, 12, 13)
-	board.apply_round(whole, {})
 	board.collapse(whole.removed)
-	return verify(not board.bricks.has(84) and not board.obstacles.has(84) and board.frost[7] == 0,
-			"A second actual wave finishes weakened obstacles")
+	return verify(not board.bricks.has(84) and not board.obstacles.has(84)
+			and board.frost[7] == 0 and board.frost[82] == 0,
+			"One impact breaks both crate and ice")
+
 
 func keys_and_trays() -> bool:
 	var board := patterned({"obstacle":{"kind":"lock", "cells":[85,89], "keys":[8,78]}})

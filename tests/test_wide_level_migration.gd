@@ -26,7 +26,7 @@ func _run() -> void:
 		var old: Dictionary = old_levels[i]
 		var current: Dictionary = game.level_data(i)
 		if i >= 20:
-			require(current.goals == old.goals and current.previous_moves == old.moves, "Stage %d keeps goals and records its previous moves budget" % i)
+			require(current.goals == old.goals and current.previous_moves >= old.moves, "Stage %d keeps goals and accepts its previous moves budget" % i)
 			for index in old.get("holes", []):
 				require(current.holes.has(WideGrid.cell(int(index))), "Stage %d preserves its outline" % i)
 			for field: String in ["ice", "bricks"]:

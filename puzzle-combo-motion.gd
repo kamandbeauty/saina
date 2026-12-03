@@ -3,8 +3,8 @@ extends Node2D
 ## No effects in this helper select targets, damage cells or mutate game state.
 
 const PowerMotion = preload("res://puzzle-power-motion.gd")
-const DURATION := .60
-const AIR_START := .08
+const DURATION := .88
+const AIR_START := .32
 const LAND := .80
 const MILK := Color("#fff9d8")
 const GOLD := Color("#ffd281")
@@ -92,18 +92,13 @@ func _advance(t: float) -> void:
 
 
 func point_at_progress(index: int, t: float) -> Vector2:
-	var start := _source[index]
-	var wind := smoothstep(0.0,AIR_START,t)
-	var lift := clampf((t-AIR_START)/(LAND-AIR_START),0.0,1.0)
-	var direction := (-1.0 if index == 0 else 1.0)
-	var normal := _heading.orthogonal()
-	var prepared := start + wind * (Vector2.DOWN*3.3 + normal * direction*2.7)
-	var loft := clampf(prepared.distance_to(_dest)*.29+35.0,42.0,95.0)
-	loft = minf(loft,maxf(26.0,minf(prepared.y,_dest.y)*.86))
-	var ease := lerpf(lift,smoothstep(0.0,1.0,lift),.55)
-	var lead := prepared.lerp(_dest,.21) + Vector2.UP*loft + normal*direction*19.0
-	var tuck := prepared.lerp(_dest,.70) + Vector2.UP*loft*.86 - normal*direction*19.0
-	return prepared.bezier_interpolate(lead,tuck,_dest,ease)
+	var dock := Vector2(0, -_size * .20) if index == 1 else Vector2.ZERO
+	if t < AIR_START:
+		return _source[index].lerp(_source[0] + dock, smoothstep(0.0, AIR_START, t))
+	var flight := smoothstep(AIR_START, LAND, t)
+	var lift := sin(PI * flight) * minf(66.0, _source[0].distance_to(_dest) * .32)
+	return _source[0].lerp(_dest, flight) + Vector2.UP * lift + dock * (1.0 - flight)
+
 
 
 func _texture(art: Texture2D, location: Vector2, angle: float, scale_now: float, opacity: float) -> void:
@@ -174,7 +169,7 @@ func _draw() -> void:
 			var tangent := point_at_progress(i,minf(1.0,t+.012))-point_at_progress(i,maxf(0.0,t-.012))
 			var bank := clampf(sin(tangent.angle())*.32 + sin(t*TAU)*.105,-.43,.43) * airborne
 			var puff := 1.0 + .22*airborne - .27*merge
-			_texture(_art[i],p,_rotations[i]+bank,puff,source_alpha)
+			_texture(_art[i],p,_rotations[i]+bank,puff * (lerpf(1.0,.62,smoothstep(0.0,AIR_START,t)) if i == 1 else 1.0),source_alpha)
 	var seal := smoothstep(LAND-.024,LAND+.047,t)
 	var finish := 1.0 - smoothstep(.92,1.0,t)
 	var joined := seal*finish

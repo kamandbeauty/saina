@@ -290,6 +290,7 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 	var combo_target := -1
 	var combo_cells := {}
 	var combo_sources := {}
+	var direct := {}
 	var full_blast := false
 	if preferred.size() == 2 and adjacent(preferred[0], preferred[1]):
 		var a: int = preferred[0] # The first preferred cell is the swap destination.
@@ -313,8 +314,11 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 				removed[a] = true
 				removed[b] = true
 				removed.merge(combo_cells)
+				direct.merge(combo_cells)
 			else:
-				_legacy_pair(ka, kb, a, b, removed, goals)
+				_legacy_pair(ka, kb, a, b, direct, goals)
+				removed.merge(direct)
+	var thawed := {}
 	var queue := removed.keys()
 	var kite_destinations := {}
 	var cursor := 0
@@ -323,6 +327,8 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 		cursor += 1
 		# The two ingredients are consumed, not separately activated.
 		if combo_sources.has(origin):
+			continue
+		if direct.has(origin) and frost[origin] > 0:
 			continue
 		var kind: int = specials[origin]
 		if kind == 0:
@@ -334,6 +340,8 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 					if int(goals.get(str(candidate), 0)) > int(goals.get(str(color), 0)):
 						color = candidate
 			for i in COUNT:
+				if cells[i] == color:
+					direct[i] = true
 				if cells[i] == color and not removed.has(i):
 					removed[i] = true
 					queue.append(i)
@@ -341,18 +349,26 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 		if kind == 4:
 			var target := kite_target(removed, goals)
 			if target >= 0:
+				direct[target] = true
 				kite_destinations[origin] = target
 				removed[target] = true
 				queue.append(target)
 			continue
 		for index in COUNT:
-			if (cells[index] < 0 and not bricks.has(index)) or removed.has(index):
+			if (cells[index] < 0 and not bricks.has(index)):
 				continue
 			var dx: int = abs(index % COLS - origin % COLS)
 			var dy: int = abs((index / COLS) - (origin / COLS))
 			if (kind == 1 and dy == 0) or (kind == 2 and dx == 0) or (kind == 3 and dx <= 1 and dy <= 1):
-				removed[index] = true
-				queue.append(index)
+				direct[index] = true
+				if not removed.has(index):
+					removed[index] = true
+					queue.append(index)
+	for cell in direct:
+		if frost[cell] > 0:
+			thawed[cell] = true
+			removed.erase(cell)
+	creations = creations.filter(func(c): return not thawed.has(c.index))
 	var converted := {}
 	for creation in creations:
 		converted[creation.index] = true
@@ -380,7 +396,7 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 		hits[index] = true
 		if obstacle.kind == "key":
 			keys_hit = true
-		if obstacle.kind in Obstacles.BLOCKERS and obstacle.hp > 1:
+		if obstacle.kind in Obstacles.BLOCKERS and obstacle.hp > 1 and not (obstacle.kind == "crate" and direct.has(index)):
 			removed.erase(index)
 	if keys_hit:
 		var remaining_keys := 0
@@ -393,7 +409,7 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 					hits[index] = true
 					removed[index] = true
 	return {
-		"hits":hits, "removed":removed, "creations":creations,
+		"direct":direct, "thawed":thawed, "hits":hits, "removed":removed, "creations":creations,
 		"creation":creations[0] if not creations.is_empty() else {},
 		"kite_destinations":kite_destinations, "full_blast":full_blast,
 		"combo_kind":combo_kind, "combo_target":combo_target, "combo_cells":combo_cells,
@@ -408,7 +424,7 @@ func _paired_effect(first: int, second: int) -> String:
 		return "triple_cross"
 	if first == 3 and second == 3:
 		return "mega_bomb"
-	if (first == 4 and (second == 3 or second_rocket)) or (second == 4 and (first == 3 or first_rocket)):
+	if first == 4 or second == 4:
 		return "kite_bomb"
 	return ""
 
@@ -812,13 +828,18 @@ func obstacle_count(kind: String) -> int:
 	return count
 
 func apply_round(step: Dictionary, goals: Dictionary) -> void:
+	for cell in step.get("thawed", {}):
+		frost[cell] = 0
 	last_sand_spread = _sand_extensions(step.removed)
 	for index: int in last_sand_spread:
 		sand[index] = true
 	for index in step.hits:
 		if not obstacles.has(index):
 			continue
-		obstacles[index].hp -= 1
+		if obstacles[index].kind == "crate" and step.get("direct", {}).has(index):
+			obstacles[index].hp = 0
+		else:
+			obstacles[index].hp -= 1
 		if obstacles[index].hp <= 0 and not bricks.has(index):
 			obstacles.erase(index)
 	for creation in step.creations:

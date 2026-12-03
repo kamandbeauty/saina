@@ -64,7 +64,7 @@ func frost_fallback_is_legal() -> bool:
 		return false
 	board.swap_cells(45, 46)
 	var rescued := board.plan([46], [46, 45])
-	if not verify(rescued.removed.has(44), "The rescue move is actually playable and can break nearby ice"):
+	if not verify(rescued.thawed.has(44) and not rescued.removed.has(44), "The rescue move is actually playable and can break nearby ice"):
 		return false
 	holes.clear()
 	for i in Board.COUNT:

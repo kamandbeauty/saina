@@ -55,27 +55,34 @@ static func build(game: Control) -> void:
 	var backdrop := MenuBackdrop.new()
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(backdrop)
+	var scenery: TextureRect = game.picture(backdrop, Rect2(0,0,900,500), "")
+	scenery.texture = load(game.ProvinceTour.texture_path(int(game.progress.level)))
+	scenery.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	scenery.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	scenery.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scenery.modulate = Color(.71,.64,.78,.62)
 	backdrop.fit(game)
 	game.resized.connect(backdrop.fit.bind(game))
 
-	var stage := _panel(game, parent, Rect2(31, 35, 405, 430), Color("#221630"), Color("#795d80"), 27, true)
+	var stage := _panel(game, parent, Rect2(31, 35, 405, 430), Color("#281c39d9"), Color("#c3926c"), 27, true)
 	_panel(game, stage, Rect2(11, 11, 383, 408), Color("#130e211f"), Color("#ebba802d"), 21)
 	var flourishes := CandyStageInk.new()
 	flourishes.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	game.place(flourishes, stage, Rect2(0, 0, 405, 357))
-	var tiles : Array[Array] = [
-		[11, 87.0, 82.0, -10.0, false], [1, 161.0, 70.0, 2.0, false], [2, 235.0, 58.0, 9.0, false],
-		[3, 92.0, 159.0, -7.0, true], [3, 168.0, 149.0, 2.0, true], [3, 244.0, 138.0, 9.0, true],
-		[10, 103.0, 234.0, -8.0, false], [9, 183.0, 225.0, 1.0, false], [0, 257.0, 214.0, 10.0, false],
-	]
-	for spec in tiles:
-		_candy_tile(game, stage, spec)
-	_panel(game, stage, Rect2(83, 342, 239, 44), Color("#4b2852"), Color("#ad71a1"), 22)
-	_label(game, stage, Rect2(95, 345, 215, 37), "سه مهره، یک ترکیب", 17, Color("#ffe3b6"), false)
-	_label(game, stage, Rect2(34, 392, 337, 22), "جورچین سه‌تایی", 12, SOFT, false)
+	var pedestal := _panel(game, stage, Rect2(98,267,208,34), Color("#523751"), GOLD, 16, true)
+	_panel(game,pedestal,Rect2(10,6,188,5),Color("#c7967a"),Color.TRANSPARENT,3)
+	var hero: TextureRect = game.picture(stage,Rect2(116,88,174,174),"palace-piece-2.webp")
+	if not game.rapid:
+		var float_motion := hero.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		float_motion.tween_property(hero,"position:y",81.0,1.9)
+		float_motion.tween_property(hero,"position:y",88.0,1.9)
+	for spec in [[1,45,138,-13],[9,295,91,14],[11,293,222,10],[3,52,239,-8]]:
+		_candy_tile(game,stage,[spec[0],spec[1],spec[2],spec[3],false])
+	_label(game,stage,Rect2(28,328,349,45),str(game.ProvinceTour.for_stage(int(game.progress.level)).place),24,CREAM,false)
+	_label(game,stage,Rect2(28,373,349,30),str(game.ProvinceTour.for_stage(int(game.progress.level)).province),16,GOLD,false)
 	game.add_audio_toggles(stage, Vector2(18, 17), 46)
 
-	var card := _panel(game, parent, Rect2(454, 35, 415, 430), Color("#200f30"), Color("#a674a3"), 27, true)
+	var card := _panel(game, parent, Rect2(454, 35, 415, 430), Color("#251532f3"), Color("#dfad78"), 27, true)
 	_panel(game, card, Rect2(11, 11, 393, 408), Color("#130e211f"), Color("#cb8cba41"), 21)
 	var progress: Dictionary = game.progress
 	var checkpoint: Dictionary = game.checkpoint
@@ -101,6 +108,7 @@ static func build(game: Control) -> void:
 	play.focus_neighbor_top = NodePath("../PuzzleRewards")
 	rewards.focus_neighbor_bottom = NodePath("../PuzzlePlay")
 	play.name = "PuzzlePlay"
+	game.arrive(card)
 	_panel(game, play, Rect2(15, 11, 18, 1), Color("#ffe1a791"), Color.TRANSPARENT, 1)
 	_panel(game, play, Rect2(330, 11, 18, 1), Color("#ffe1a791"), Color.TRANSPARENT, 1)
 	var state: String = "از آخرین حرکت ادامه بده" if resume else "هدف تازه، مهره‌های آشنا"

@@ -56,10 +56,10 @@ func goal_bursts() -> bool:
 			return false
 	var frosted := patterned({"ice":[77], "hard":1})
 	var ice_wave := pair(frosted, 1, 2, 4, 3, {"0":0, "1":0})
-	if not verify(ice_wave.combo_target == 77 and ice_wave.removed.has(77), "Ice counts as an active goal even when all candy quotas are completed"):
+	if not verify(ice_wave.combo_target == 77 and ice_wave.thawed.has(77) and not ice_wave.removed.has(77), "Ice counts as an active goal even when all candy quotas are completed"):
 		return false
 	frosted.apply_round(ice_wave, {})
-	if not verify(frosted.frost[77] == 1, "The target effect strikes each frozen layer only once"):
+	if not verify(frosted.frost[77] == 0, "The delivered power clears the ice in one impact"):
 		return false
 	var sand_board := patterned({"sand":[88]})
 	var sand_wave := pair(sand_board, 1, 2, 4, 1)
@@ -105,8 +105,8 @@ func immunity_and_chains() -> bool:
 	var board := patterned({"holes":[35], "bricks":[34,46], "obstacle":{"kind":"tray", "cells":[55]}})
 	var masked := pair(board, 44, 45, 1, 2)
 	if not verify(not masked.combo_cells.has(35) and not masked.combo_cells.has(55)
-			and not masked.hits.has(34) and masked.hits.has(46) and not masked.removed.has(46),
-			"Direct footprint excludes holes and trays; only in-footprint crates are struck and survive at two HP"):
+			and not masked.hits.has(34) and masked.hits.has(46) and masked.removed.has(46),
+			"Direct footprint excludes holes and trays; only in-footprint crates are shattered"):
 		return false
 	var key_board := patterned({"obstacle":{"kind":"lock", "cells":[78], "keys":[35]}})
 	var unlocked := pair(key_board, 1, 2, 4, 3)

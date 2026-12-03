@@ -25,14 +25,14 @@ func _run() -> void:
 	var index: int = int(level.bricks[0])
 	legacy.obstacles.erase(index)
 	require(game_board.restore(legacy, level) and game_board.obstacles[index].hp == 2, "Legacy blocker migrates without losing the board")
-	require(game.gems[index].texture.resource_path.ends_with("/obstacle-crate.svg"), "A full wooden crate appears on the actual board")
+	require(game.gems[index].texture.resource_path.ends_with("/obstacles-v24/crate.webp"), "A full wooden crate appears on the actual board")
 	var count: int = game_board.obstacle_count("crate")
 	game.rapid = false
 	game.hammer = 2
 	game.toggle_hammer()
 	await game.choose(index)
 	require(game_board.bricks.has(index) and game_board.obstacles.get(index, {}).get("hp", 0) == 1, "First hit leaves a half-broken blocker")
-	require(game.gems[index].texture.resource_path.ends_with("/obstacle-crate-cracked.svg"), "Half-broken art on board")
+	require(game.gems[index].texture.resource_path.ends_with("/obstacles-v24/crate-cracked.webp"), "Half-broken art on board")
 	var cracked: Dictionary = game_board.snapshot()
 	require(game_board.restore(cracked, level) and game_board.obstacles[index].hp == 1, "Checkpoint preserves the damage")
 	game.toggle_hammer()

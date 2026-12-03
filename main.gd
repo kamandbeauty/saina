@@ -29,13 +29,13 @@ const LEFT_RAIL_X := 116.0
 const RIGHT_RAIL_X := 703.5
 const WIDTH = 900.0
 const HEIGHT = 500.0
-const STEP := 46.0
+const STEP := 52.0
 const TILE_SIZE := STEP - 2.5
 const GRID_WIDTH := STEP * (Board.COLS - 1) + TILE_SIZE
 const GRID_HEIGHT := STEP * (Board.ROWS - 1) + TILE_SIZE
 const GRID_X := (WIDTH - GRID_WIDTH) * .5
 const GRID_Y := (HEIGHT - GRID_HEIGHT) * .5
-const GEM_PAD := 2.0
+const GEM_PAD := 1.0
 const GEM_SIZE := TILE_SIZE - 2.0 * GEM_PAD
 const TILE_ART_SCALE := TILE_SIZE / 53.0
 # Per-cell contour: added padding and rim only where active cells meet
@@ -121,18 +121,18 @@ const PUZZLE_ART := {
 	"palace-ui-hand.png": preload("res://assets/palace-ui-hand.png"),
 	"palace-ui-help.png": preload("res://assets/palace-ui-help.png"),
 	"palace-ui-hint.png": preload("res://assets/palace-ui-hint.png"),
-	"obstacle-crate.svg": preload("res://assets/obstacle-crate.svg"),
-	"obstacle-crate-cracked.svg": preload("res://assets/obstacle-crate-cracked.svg"),
-	"obstacle-tile.svg": preload("res://assets/obstacle-tile.svg"),
-	"obstacle-lock.svg": preload("res://assets/obstacle-lock.svg"),
-	"obstacle-key.svg": preload("res://assets/obstacle-key.svg"),
-	"obstacle-jam.svg": preload("res://assets/obstacle-jam.svg"),
-	"obstacle-honey.svg": preload("res://assets/obstacle-honey.svg"),
-	"obstacle-black-sand.svg": preload("res://assets/obstacle-black-sand.svg"),
-	"frozen-slot.svg": preload("res://assets/board-v13/frozen-slot.svg"),
-	"obstacle-rug.svg": preload("res://assets/obstacle-rug.svg"),
-	"obstacle-chocolate.svg": preload("res://assets/obstacle-chocolate.svg"),
-	"obstacle-tray.svg": preload("res://assets/obstacle-tray.svg"),
+	"obstacle-crate.svg": preload("res://assets/obstacles-v24/crate.webp"),
+	"obstacle-crate-cracked.svg": preload("res://assets/obstacles-v24/crate-cracked.webp"),
+	"obstacle-tile.svg": preload("res://assets/obstacles-v24/tile.webp"),
+	"obstacle-lock.svg": preload("res://assets/obstacles-v24/lock.webp"),
+	"obstacle-key.svg": preload("res://assets/obstacles-v24/key.webp"),
+	"obstacle-jam.svg": preload("res://assets/obstacles-v24/jam.webp"),
+	"obstacle-honey.svg": preload("res://assets/obstacles-v24/honey.webp"),
+	"obstacle-black-sand.svg": preload("res://assets/obstacles-v24/black-sand.webp"),
+	"frozen-slot.svg": preload("res://assets/obstacles-v24/frozen-slot.webp"),
+	"obstacle-rug.svg": preload("res://assets/obstacles-v24/rug.webp"),
+	"obstacle-chocolate.svg": preload("res://assets/obstacles-v24/chocolate.webp"),
+	"obstacle-tray.svg": preload("res://assets/obstacles-v24/tray.webp"),
 }
 var audio: GameAudio
 var audio_toggles: Array[AudioToggle] = []
@@ -190,6 +190,7 @@ const DIAMOND_SKIP_COST := 1
 const EXTRA_COST = 90
 const MOVE_REWARD = 10
 var hammer_active := false
+var last_power_tap := -1000
 var selected := -1
 var hints: Array[int] = []
 var screen := "home"
@@ -340,7 +341,7 @@ func restore_checkpoint(index: int, level: Dictionary) -> bool:
 	var saved_tools = checkpoint.get("tools", {})
 	if saved_tools is Dictionary:
 		for key in tools_left:
-			tools_left[key] = clampi(int(saved_tools.get(key, 1)), 0, 1)
+			tools_left[key] = maxi(0, int(saved_tools.get(key, 1)))
 	goals = saved_goals.duplicate()
 	return true
 
@@ -662,7 +663,7 @@ func hud_tool_card(parent: Control, rect: Rect2, title: String, action: Callable
 	focus_ring.set_border_width_all(2)
 	focus_ring.set_expand_margin_all(1)
 	card.add_theme_stylebox_override("focus", focus_ring)
-	var icon_width := minf(46.0, rect.size.x - 12.0)
+	var icon_width := minf(54.0, rect.size.x - 8.0)
 	var icon := picture(card, Rect2((rect.size - Vector2.ONE * icon_width) * .5, Vector2.ONE * icon_width), artfile)
 	icon.name = "ToolIcon"
 	if artfile == "palace-ui-back.png":
@@ -693,7 +694,7 @@ func album_corners(parent: Control, rect: Rect2) -> void:
 
 
 func album_style(node: Button, accent: bool, paper: bool = false) -> void:
-	var fill := Color("#43275b") if accent else (Palette.LINEN if paper else Palette.WALNUT)
+	var fill := Color("#943858") if accent else (Color("#f8e6ce") if paper else Color("#563754"))
 	var ink := Palette.INK if paper and not accent else Palette.LINEN
 	for state in ["normal", "hover", "pressed"]:
 		var color := fill
@@ -701,7 +702,7 @@ func album_style(node: Button, accent: bool, paper: bool = false) -> void:
 			color = fill.lightened(.12)
 		elif state == "pressed":
 			color = fill.darkened(.19)
-		var face := box(color, Palette.BRASS if accent or not paper else Color("#c7ab85"), 11, state == "normal")
+		var face := box(color, Color("#dbad76") if accent or not paper else Color("#bf956a"), 15, state == "normal")
 		face.border_width_bottom = 3 if state != "pressed" else 1
 		face.content_margin_left = 7
 		face.content_margin_right = 7
@@ -760,12 +761,15 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	panel(overlay, Rect2(bounds.position + Vector2(0, 6), bounds.size), Color("#081d19a0"), Color.TRANSPARENT, 15)
 	var card := panel(overlay, bounds, Color("#fff3dc"), Color("#ba9657"), 17)
 	card.set_meta("paper_menu", true)
-	card.add_theme_stylebox_override("panel", box(Palette.PAPER, Palette.BRASS, 13, true))
+	card.add_theme_stylebox_override("panel", box(Color("#fff0d9"), Color("#c68d59"), 22, true))
 	album_corners(card, Rect2(Vector2.ZERO, bounds.size))
 	var header_left := 61.0 if closable else 18.0
 	var header_width := width - header_left - 18.0
-	var ribbon := panel(card, Rect2(header_left, 10, header_width, 41), Color("#43275b"), Palette.BRASS, 9)
-	var heading := label(ribbon, Rect2(8, 0, header_width - 16, 40), title, 18)
+	var ribbon := panel(card, Rect2(header_left, 10, header_width, 41), Color("#543049"), Color("#d5a467"), 17)
+	for edge in [0,1]:
+		var ornament := picture(ribbon,Rect2(8 if edge == 0 else header_width - 30,10,22,22),"palace-piece-1.webp")
+		ornament.rotation = -.16 if edge == 0 else .16
+	var heading := label(ribbon, Rect2(32, 0, header_width - 64, 40), title, 18)
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if closable:
 		var dismiss := album_button(card, Rect2(14, 11, 39, 39), "", close_dialog, "close")
@@ -1000,7 +1004,9 @@ func start_level(index: int, starter: Variant = [], resume: bool = true) -> void
 		var tile := button(view, Rect2(x, y, TILE_SIZE, TILE_SIZE), "", func(): choose(i))
 		tile.visible = not board.blocked.has(i)
 		tiles.append(tile)
-		var sand := picture(tile, Rect2(0, 0, TILE_SIZE, TILE_SIZE), "obstacle-black-sand.svg")
+		var sand_back := flat(tile, Rect2(-2, -2, STEP + 1, STEP + 1), Color("#232124"))
+		sand_back.name = "SandBacking"
+		var sand := picture(tile, Rect2(-2, -2, STEP + 1, STEP + 1), "obstacle-black-sand.svg")
 		sand.hide()
 		sand_layers.append(sand)
 		var honey := picture(tile, Rect2(0, 0, TILE_SIZE, TILE_SIZE), "obstacle-honey.svg")
@@ -1170,7 +1176,7 @@ func reward_menu() -> void:
 	stock.disabled = int(progress.coins) < Rewards.TOOL_PRICE
 	label(card, Rect2(24, 324, 324, 30), "بستهٔ ابزار در انبار "+fa(int(state.get("stock",0))), 14)
 	var achievements: Array[String] = []
-	if int(progress.level) >= 1:
+	if not progress.stars.is_empty():
 		achievements.append("اولین پیروزی")
 	if int(progress.level) >= 50:
 		achievements.append("پنجاه مرحله")
@@ -1251,7 +1257,9 @@ func toggle_audio_option(kind: String) -> void:
 
 func audio_menu() -> void:
 	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 305)
-	add_audio_toggles(card, Vector2(123, 65), 60)
+	var sound_panel := panel(card, Rect2(27,61,318,80), Color("#52304c"), Color("#cda373"), 16)
+	label(sound_panel,Rect2(144,7,160,63),"موسیقی و افکت",18,CREAM)
+	add_audio_toggles(sound_panel, Vector2(12,13), 53)
 	var enabled := bool(progress.options.get("haptic", true))
 	button(card, Rect2(28, 143, 316, 44), "لرزش گوشی  ·  "+("روشن" if enabled else "خاموش"), func():
 		progress.options.haptic = not enabled
@@ -1260,7 +1268,8 @@ func audio_menu() -> void:
 	button(card, Rect2(28, 197, 316, 46), "نمایش  ·  "+("تمام‌صفحه" if is_fullscreen() else "پنجره‌ای"), func():
 		toggle_fullscreen()
 		audio_menu())
-	label(card, Rect2(28, 253, 316, 24), "کلید F11 هم میان تمام‌صفحه و پنجره جابه‌جا می‌کند.", 11, GOLD)
+	if not OS.has_feature("mobile"):
+		label(card, Rect2(28, 253, 316, 24), "کلید F11 هم میان تمام‌صفحه و پنجره جابه‌جا می‌کند.", 11, GOLD)
 
 func show_tools() -> void:
 	if busy or done:
@@ -1407,6 +1416,7 @@ func render_board() -> void:
 		tiles[i].tooltip_text = Obstacles.NAMES[obstacle_kind] if not obstacle_kind.is_empty() else ("بلوک کاخ" if brick else (POWER_NAMES[kind] if kind else NAMES[candy_style(board.cells[i], active_level)]))
 		var file: String = Obstacles.art(obstacle_kind, int(obstacle.get("hp", 2))) if tray or (brick and not obstacle_kind.is_empty()) else ("palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else POWER_FILES[kind]))
 		gems[i].texture = texture_asset(file)
+		tiles[i].get_node("SandBacking").visible = board.sand.has(i)
 		sand_layers[i].visible = board.sand.has(i)
 		sand_layers[i].modulate.a = 1.0
 		honey_layers[i].visible = obstacle_kind == "honey"
@@ -1534,6 +1544,16 @@ func choose(index: int) -> void:
 	if hammer_active and board.obstacles.get(index, {}).get("kind", "") == "lock":
 		message(Obstacles.HELP.lock)
 		return
+	if tool_mode.is_empty() and not hammer_active and board.specials[index] > 0:
+		var now := Time.get_ticks_msec()
+		if selected == index and now - last_power_tap <= 420:
+			selected = -1
+			last_power_tap = -1000
+			busy = true
+			moves -= 1
+			await resolve(board.plan([index], [], goals), true)
+			return
+		last_power_tap = now
 	if tool_mode in ["row", "column"] and tools_left[tool_mode] > 0:
 		var forced: Array = []
 		for i in Board.COUNT:
@@ -1592,8 +1612,9 @@ func exchange(a: int, b: int) -> void:
 			play_audio("chain")
 			var landing := int(combo_plan.get("combo_target", -1))
 			if combo_plan.get("combo_kind", "") == "kite_bomb" and landing >= 0:
-				await ComboMotion.kite_bomb_flight(sugar_layer, first.texture, second.texture,
-					texture_asset(POWER_FILES[3]), tile_center(a), tile_center(b), tile_center(landing),
+				var kite_first: bool = board.specials[a] == 4
+				await ComboMotion.kite_bomb_flight(sugar_layer, first.texture if kite_first else second.texture, second.texture if kite_first else first.texture,
+					second.texture if kite_first else first.texture, tile_center(a if kite_first else b), tile_center(b if kite_first else a), tile_center(landing),
 					first.rotation, second.rotation, GEM_SIZE)
 				# The two powers are already gone from their source tiles.
 				both_flight_sources_hidden = true
@@ -1648,29 +1669,15 @@ func animate_exchange(a: int, b: int, time: float) -> void:
 		return
 	var motion := create_tween().set_parallel(true)
 	var offset: Vector2 = tiles[b].position - tiles[a].position
-	var originals: Array[float] = [gems[a].rotation, gems[b].rotation]
-	var indexes: Array[int] = [a, b]
-	for slot in indexes.size():
-		var jewel: TextureRect = gems[indexes[slot]]
-		var travel := offset if slot == 0 else -offset
-		var sway := travel.normalized().orthogonal() * minf(12.0, travel.length() * .24)
-		var heading := originals[slot]
-		var twirl := .11 if slot == 0 else -.11
-		jewel.z_index = 2 if slot == 0 else 1
-		motion.tween_method(func(t: float):
-			var eased := smoothstep(0.0, 1.0, t)
-			var lift := sin(PI * t)
-			var thrust := sin(TAU * t)
-			jewel.position = Vector2.ONE * GEM_PAD + travel * eased + sway * lift
-			jewel.rotation = heading + twirl * thrust
-			jewel.scale = Vector2(1.0 + .11 * lift, 1.0 - .055 * lift) if absf(travel.x) >= absf(travel.y) else Vector2(1.0 - .055 * lift, 1.0 + .11 * lift),
-			0.0, 1.0, clampf(time, .10, .19))
+	for index: int in [a, b]:
+		var jewel: TextureRect = gems[index]
+		jewel.z_index = 2 if index == a else 1
+		var travel := offset if index == a else -offset
+		motion.tween_property(jewel, "position", Vector2.ONE * GEM_PAD + travel, time * 1.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await motion.finished
-	for slot in indexes.size():
-		var jewel: TextureRect = gems[indexes[slot]]
-		jewel.z_index = 0
-		jewel.scale = Vector2.ONE
-		jewel.rotation = originals[slot]
+	gems[a].z_index = 0
+	gems[b].z_index = 0
+
 
 func resolve(step: Dictionary, spend_turn: bool = false, from_swap: bool = false, double_power: bool = false) -> void:
 	var round := 0
@@ -1695,6 +1702,8 @@ func resolve(step: Dictionary, spend_turn: bool = false, from_swap: bool = false
 				honey_hits.append(index)
 		cleared_honey = cleared_honey or not honey_hits.is_empty()
 		var iced_count := {}
+		for cell: int in step.get("thawed", {}):
+			iced_count[cell] = 1
 		var powers := {}
 		var candy_cells: Array[int] = []
 		for cell: int in removed:
@@ -1789,7 +1798,7 @@ func resolve(step: Dictionary, spend_turn: bool = false, from_swap: bool = false
 			for index: int in falls:
 				var distance: int = falls[index].rows
 				var fresh: bool = falls[index].fresh
-				var flight_time := clampf(.09 + sqrt(float(distance)) * (.072 if round == 1 else .054), .117, .29)
+				var flight_time := clampf(.09 + sqrt(float(distance)) * (.099 if round == 1 else .082), .17, .39)
 				var lane_delay := float(index % Board.COLS) * .004
 				var jewel: TextureRect = gems[index]
 				var lift := float(distance) * STEP + (12.0 if fresh else 0.0)
@@ -1801,8 +1810,8 @@ func resolve(step: Dictionary, spend_turn: bool = false, from_swap: bool = false
 				fall.tween_property(jewel, "position:y", GEM_PAD, flight_time).set_delay(lane_delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 				# A short contact squash, then one small recoil, with no row drift.
 				var hit_time := lane_delay + flight_time
-				var squash := Vector2(1.15, .81) if distance >= 3 else Vector2(1.10, .86)
-				var bounce_height := clampf(float(distance) * 1.18, 2.0, 5.2)
+				var squash := Vector2(1.07, .94) if distance >= 3 else Vector2(1.04, .97)
+				var bounce_height := clampf(float(distance) * 1.18, 1.0, 2.5)
 				fall.tween_property(jewel, "scale", squash, .026).set_delay(hit_time).set_trans(Tween.TRANS_SINE)
 				fall.tween_property(jewel, "scale", Vector2.ONE, .088).from(squash).set_delay(hit_time + .026).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 				fall.tween_property(jewel, "position:y", GEM_PAD - bounce_height, .047).from(GEM_PAD).set_delay(hit_time + .017).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
@@ -2044,8 +2053,15 @@ func complete_stage() -> void:
 				puzzle_levels(),
 		go_home, 369)
 	var badge := panel(card, Rect2(47, 64, 278, 82), Color("#3d2255"), Color("#cfa65b"), 18)
-	var star := label(badge, Rect2(0, 0, 278, 82), "★".repeat(stars) + "☆".repeat(3 - stars), 42, CREAM)
-	arrive(star)
+	for slot in 3:
+		var earned := slot < stars
+		var star := label(badge,Rect2(27 + slot * 75, 0 if slot == 1 else 8, 74, 66), "★" if earned else "☆", 55 if slot == 1 else 45, Color("#ffcf69") if earned else Color("#af969d"))
+		star.pivot_offset = star.size * .5
+		if earned and not rapid:
+			star.scale = Vector2.ONE * .05
+			var reveal := star.create_tween()
+			reveal.tween_interval(.18 + slot * .21)
+			reveal.tween_property(star,"scale",Vector2.ONE,.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	label(card, Rect2(20, 148, 332, 36), "امتیاز " + fa(score) + "  ·  حرکت مانده " + fa(moves), 16)
 	var details := fa(reward(active_level) + maxi(0, moves)*MOVE_REWARD) + " سکه گرفتی." if first else "بهترین امتیازت ذخیره شد."
 	label(card, Rect2(24, 181, 324, 29), details, 15, GOLD)
