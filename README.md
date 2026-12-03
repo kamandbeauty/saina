@@ -3,9 +3,9 @@
 
 ## فایل‌ها و گزارش‌ها
 
-- [تاریخچهٔ تغییرات نسخه‌های ۱ تا ۱۹](docs/puzzle-changelog.fa.md)
+- [تاریخچهٔ تغییرات نسخه‌های ۱ تا ۲۰](docs/puzzle-changelog.fa.md)
 - [فایل نصب و روش بررسی آن](builds/PUZZLE-ANDROID.fa.md)
-- [طرح‌های انتخاب‌شدهٔ قدرتی‌ها](docs/puzzle-power-selected.md) و [جدول ترکیب قدرتی‌ها](docs/puzzle-combos.md)
+- [طرح فعلی قدرتی‌ها](docs/puzzle-power-v20.fa.md) و [جدول ترکیب قدرتی‌ها](docs/puzzle-combos.md)
 - [بازارچه و پاداش‌ها](docs/puzzle-market.md) و [منابع منظره‌های ایران](docs/iranian-heritage-backgrounds.md)
 
 ## نسخهٔ فعلی
@@ -49,6 +49,6 @@ godot --headless --path . --export-debug "Android Puzzle" Saina-Puzzle.apk
 ```
 
 ## طراحی مهره‌ها
-مهره‌های استاندارد در [assets/candy-v6](assets/candy-v6) و قدرتی‌های فعلی در [assets/power-v19](assets/power-v19) هستند. اسکریپت‌های استخراج تصویر در [tools](tools) با نام `import_power_v19_sheet_*.sh` قرار دارند. اسکریپت‌های مدل‌های سه‌بعدی نسخهٔ ۱۸ هم برای تاریخچهٔ طراحی در مخزن حفظ شده‌اند.
+مهره‌های استاندارد در [assets/candy-v6](assets/candy-v6) و قدرتی‌های این نسخه در [assets/power-v20](assets/power-v20) هستند؛ بمب مشکی از [نسخهٔ ۱۹](assets/power-v19) حفظ شده است. اسکریپت‌های استخراج و تولید در [tools](tools) قرار دارند.
 
 این شاخه از `feat/saina-family-story` جدا شده است؛ شاخهٔ عمارت و بیلدهای دیگر تغییر نکرده‌اند.

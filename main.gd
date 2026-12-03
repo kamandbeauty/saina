@@ -90,7 +90,7 @@ const PowerIdleShine = preload("res://power-idle-shine.gd")
 const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#9de875"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76"), Color("#a5ea56")]
 const POWER_INK := [Color.WHITE, Color("#77edff"), Color("#77edff"), Color("#ffae77"), Color("#ff9de9"), Color("#ddd0ff")]
 const POWER_TILES := [Color.WHITE, Color("#657983"), Color("#657983"), Color("#826675"), Color("#32666d"), Color("#5c4c76")]
-const POWER_TILE_EDGES := [Color.WHITE, Color("#e6bc6c"), Color("#e6bc6c"), Color("#ffb76a"), Color("#8bfbe4"), Color("#e1befb")]
+const POWER_TILE_EDGES := [Color.WHITE, Color("#b8cbd0"), Color("#b8cbd0"), Color("#ffb76a"), Color("#8bfbe4"), Color("#e1befb")]
 const PUZZLE_ART := {
 	"palace-piece-0.webp": preload("res://assets/candy-v6/piece-00.webp"),
 	"palace-piece-1.webp": preload("res://assets/candy-v6/piece-01.webp"),
@@ -107,10 +107,10 @@ const PUZZLE_ART := {
 	"palace-piece-12.webp": preload("res://assets/candy-v6/piece-12.webp"),
 	"candy-lime-round.svg": preload("res://assets/candy-v6/piece-13.webp"),
 	"bomb.webp": preload("res://assets/power-v19/bomb.webp"),
-	"color-bomb.svg": preload("res://assets/power-v19/color-bomb.webp"),
-	"rocket.svg": preload("res://assets/power-v19/rocket-horizontal.webp"),
-	"rocket-vertical.webp": preload("res://assets/power-v19/rocket-vertical.webp"),
-	"kite.webp": preload("res://assets/power-v19/kite.webp"),
+	"color-bomb.svg": preload("res://assets/power-v20/color-bomb.webp"),
+	"rocket.svg": preload("res://assets/power-v20/rocket-horizontal.webp"),
+	"rocket-vertical.webp": preload("res://assets/power-v20/rocket-vertical.webp"),
+	"kite.webp": preload("res://assets/power-v20/kite.webp"),
 	"palace-ui-back.png": preload("res://assets/palace-ui-back.png"),
 	"palace-ui-chest.png": preload("res://assets/palace-ui-chest.png"),
 	"palace-ui-hammer.png": preload("res://assets/palace-ui-hammer.png"),

@@ -25,11 +25,21 @@ func _run() -> void:
 	game.render_board()
 	for kind in range(1, 6):
 		var gem: TextureRect = game.gems[30 + kind]
-		var file := "res://assets/power-v19/" + str(refs[kind - 1]) + ".webp"
+		var folder := "power-v19" if kind == 3 else "power-v20"
+		var file := "res://assets/" + folder + "/" + str(refs[kind - 1]) + ".webp"
 		require(gem.texture != null and gem.texture.resource_path == file, "Art reaches board: " + file)
 		require(is_zero_approx(gem.rotation), "Approved sprites have their own correct board orientation")
 		require(gem.get_node_or_null("PowerIdleShine") != null if kind != 3 else gem.get_node_or_null("BombFuse") != null,
 			"Non-bomb shimmer or original fuse matches kind")
+	var colored: TextureRect = game.gems[35]
+	var orb := colored.texture.get_image()
+	var orb_bounds := orb.get_used_rect()
+	require(colored.get_node_or_null("BombFuse") == null and absi(orb_bounds.size.x - orb_bounds.size.y) <= 8,
+		"The glass orb is round and has no animated fuse")
+	var kite_bounds := game.gems[34].texture.get_image().get_used_rect() as Rect2i
+	var inside := Rect2i(1, 1, 254, 254)
+	require(inside.encloses(kite_bounds) and kite_bounds.size.x > kite_bounds.size.y,
+		"The tilted larger kite still fits inside its own square")
 	var shimmer: Node2D = game.gems[31].get_node("PowerIdleShine")
 	var state: Dictionary = game.board.snapshot()
 	await create_timer(.22).timeout
@@ -41,7 +51,7 @@ func _run() -> void:
 	var guide_icons := 0
 	var guide_fuse: Node2D
 	for node in game.overlay.find_children("*", "TextureRect", true, false):
-		if node.texture != null and "power-v19" in node.texture.resource_path:
+		if node.texture != null and ("power-v20" in node.texture.resource_path or node.texture.resource_path.ends_with("/power-v19/bomb.webp")):
 			guide_icons += 1
 			if node.texture.resource_path.ends_with("/bomb.webp"):
 				guide_fuse = node.get_node_or_null("BombFuse") as Node2D
@@ -67,5 +77,5 @@ func _run() -> void:
 	await process_frame
 	require(not is_instance_valid(shimmer), "Leaving the board frees the shimmer")
 	if not failed:
-		print("V19 SELECTED POWER ICON PASS: five exact artwork crops, original bomb fuse, non-bomb shimmer, board/guide integration")
+		print("V20 POWER ICON PASS: graphite rockets, fitted kite, fuse-less round orb and original black bomb with active fuse")
 	quit(1 if failed else 0)
