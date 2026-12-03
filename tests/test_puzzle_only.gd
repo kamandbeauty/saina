@@ -44,7 +44,7 @@ func _run() -> void:
 		quit(1)
 		return
 	start.pressed.emit()
-	if not require(game.screen == "board" and game.active_level == 0 and game.tiles.size() == 49, "Play starts the real match-three board"):
+	if not require(game.screen == "board" and game.active_level == 0 and game.tiles.size() == 90, "Play starts the real match-three board"):
 		quit(1)
 		return
 	var moves_before: int = game.moves

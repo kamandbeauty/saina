@@ -1,6 +1,7 @@
 extends SceneTree
 # Deterministic greedy player uses the production board rules, without UI.
 const Board = preload("res://board.gd")
+const WideGrid = preload("res://wide-grid.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -15,7 +16,7 @@ func value(board: Board, step: Dictionary, goals: Dictionary) -> float:
 		if goals.get(str(board.cells[i]), 0) > 0:
 			result += 2.0
 		for tray: int in board.trays:
-			if i % Board.SIDE == tray % Board.SIDE and i > tray:
+			if i % Board.COLS == tray % Board.COLS and i > tray:
 				result += 17.0
 	return result
 
@@ -25,7 +26,7 @@ func best_move(board: Board, goals: Dictionary) -> Array:
 	for a in Board.COUNT:
 		if board.cells[a] < 0:
 			continue
-		for b: int in [a+1 if a%Board.SIDE < Board.SIDE-1 else -1, a+Board.SIDE]:
+		for b: int in [a+1 if a%Board.COLS < Board.COLS-1 else -1, a+Board.COLS]:
 			if b < 0 or b >= Board.COUNT or board.cells[b] < 0:
 				continue
 			if board.cells[a] == board.cells[b] and board.specials[a] == 0 and board.specials[b] == 0:
@@ -94,7 +95,7 @@ func play(level: Dictionary, seed_value: int) -> bool:
 	return board.won(goals)
 
 func run() -> void:
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data.json"))
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://puzzle-levels.json"))
 	var unsolved: Array = []
 	var total := 0
 	var count := 0
@@ -105,7 +106,7 @@ func run() -> void:
 		count += 1
 		var wins := 0
 		for attempt in 8:
-			if play(data.levels[index], (index+1)*1000+attempt):
+			if play(WideGrid.expand_level(data.levels[index]), (index+1)*1000+attempt):
 				wins += 1
 		total += wins
 		print("Level %02d: %d/8 wins" % [index+1,wins])

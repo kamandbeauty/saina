@@ -1,6 +1,7 @@
 extends Control
 
 const Board = preload("res://board.gd")
+const WideGrid = preload("res://wide-grid.gd")
 const Obstacles = preload("res://obstacles.gd")
 const FONT = preload("res://assets/Vazirmatn.ttf")
 const SAVE_PATH = "user://saina-puzzle.cfg"
@@ -14,15 +15,66 @@ const NAMES = ["شکلات خط‌دار", "شکلات قلبی", "کاپ‌کی
 const CANDY_SETS = [[0, 1, 2, 13, 4], [0, 2, 3, 5, 6], [1, 5, 6, 7, 9], [0, 2, 4, 13, 11], [3, 6, 9, 10, 12]]
 const POWER_NAMES = ["", "موشکٔ افقی", "موشکٔ عمودی", "بمب", "کایت", "بمب رنگی"]
 const RAIL_WIDTH := 80.5
-const LEFT_RAIL_X := 145.0
-const RIGHT_RAIL_X := 674.5
+const LEFT_RAIL_X := 116.0
+const RIGHT_RAIL_X := 703.5
 const WIDTH = 900.0
 const HEIGHT = 500.0
-const GRID_X = 252.0
-const GRID_Y = 86.0
-const STEP = 57.0
-const TILE_SIZE = STEP - 4.0
-const GRID_SIZE = STEP * 7.0
+const STEP := 46.0
+const TILE_SIZE := STEP - 2.5
+const GRID_WIDTH := STEP * (Board.COLS - 1) + TILE_SIZE
+const GRID_HEIGHT := STEP * (Board.ROWS - 1) + TILE_SIZE
+const GRID_X := (WIDTH - GRID_WIDTH) * .5
+const GRID_Y := 74.0
+const GEM_PAD := 2.0
+const GEM_SIZE := TILE_SIZE - 2.0 * GEM_PAD
+const TILE_ART_SCALE := TILE_SIZE / 53.0
+# Per-cell contour: added padding and rim only where active cells meet
+# scenery, including enclosed holes. Adjacent backing cells merge visually.
+class BoardBed extends Control:
+	const NORTH := 1
+	const EAST := 2
+	const SOUTH := 4
+	const WEST := 8
+	const CREAM_BED := Color("#eadcca")
+	const RIM := Color("#837464")
+	const PAD := 3.8
+	var holes: Dictionary = {}
+	var styles: Dictionary = {}
+
+	func _draw() -> void:
+		for i in Board.COUNT:
+			if holes.has(i):
+				continue
+			@warning_ignore("integer_division")
+			var xy := Vector2i(i % Board.COLS, i / Board.COLS)
+			var n := xy.y == 0 or holes.has(i - Board.COLS)
+			var e := xy.x == Board.COLS - 1 or holes.has(i + 1)
+			var so := xy.y == Board.ROWS - 1 or holes.has(i + Board.COLS)
+			var w := xy.x == 0 or holes.has(i - 1)
+			var mask := (NORTH if n else 0) | (EAST if e else 0) | (SOUTH if so else 0) | (WEST if w else 0)
+			var start := Vector2(xy) * STEP - Vector2((PAD if w else .25) + 1.25, (PAD if n else .25) + 1.25)
+			var length := Vector2(STEP + (PAD if w else .25) + (PAD if e else .25),
+				STEP + (PAD if n else .25) + (PAD if so else .25))
+			draw_style_box(_rim_style(mask), Rect2(start, length))
+
+	func _rim_style(mask: int) -> StyleBoxFlat:
+		if styles.has(mask):
+			return styles[mask]
+		var style := StyleBoxFlat.new()
+		style.bg_color = CREAM_BED
+		style.border_color = RIM
+		style.border_width_top = 1 if mask & NORTH else 0
+		style.border_width_right = 1 if mask & EAST else 0
+		style.border_width_bottom = 1 if mask & SOUTH else 0
+		style.border_width_left = 1 if mask & WEST else 0
+		style.corner_radius_top_left = 7 if (mask & (NORTH | WEST)) == (NORTH | WEST) else 0
+		style.corner_radius_top_right = 7 if (mask & (NORTH | EAST)) == (NORTH | EAST) else 0
+		style.corner_radius_bottom_right = 7 if (mask & (SOUTH | EAST)) == (SOUTH | EAST) else 0
+		style.corner_radius_bottom_left = 7 if (mask & (SOUTH | WEST)) == (SOUTH | WEST) else 0
+		style.corner_detail = 8
+		styles[mask] = style
+		return style
+
 const PalaceFx = preload("res://palace-fx.gd")
 const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#9de875"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76"), Color("#a5ea56")]
 const POWER_INK := [Color.WHITE, Color("#77edff"), Color("#77edff"), Color("#ffae77"), Color("#ff9de9"), Color("#ddd0ff")]
@@ -123,6 +175,8 @@ const PuzzleMenu = preload("res://puzzle-menu.gd")
 
 func _ready() -> void:
 	content = JSON.parse_string(FileAccess.get_file_as_string("res://puzzle-levels.json"))
+	for index in content.levels.size():
+		content.levels[index] = WideGrid.expand_level(content.levels[index])
 	var launch_args := OS.get_cmdline_user_args()
 	test_mode = "--saina-test" in launch_args
 	rapid = test_mode
@@ -214,7 +268,11 @@ func restore_checkpoint(index: int, level: Dictionary) -> bool:
 		if not saved_goals.get(key) is int or saved_goals[key] < 0 or saved_goals[key] > int(level.goals[key]):
 			return false
 	var state = checkpoint.get("board")
-	if not state is Dictionary or not board.restore(state, level) or board.won(saved_goals):
+	if not state is Dictionary:
+		return false
+	if state.get("cells") is Array and state.cells.size() == WideGrid.OLD_COUNT:
+		state = WideGrid.expand_checkpoint(state, level)
+	if not board.restore(state, level) or board.won(saved_goals):
 		return false
 	moves = checkpoint.moves
 	score = checkpoint.score
@@ -727,10 +785,21 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 		# A failed restore may have touched the board; regenerate cleanly.
 		board.create(level)
 		if starter:
-			for cell: int in [24,23,25,17,31,16,18,22,26]:
-				if board.cells[cell]>=0:
+			var centre := floori(float(Board.ROWS - 1) * .5) * Board.COLS + floori(float(Board.COLS - 1) * .5)
+			var order := [0, 1, -1, Board.COLS, -Board.COLS, 1 - Board.COLS, -1 + Board.COLS,
+				2, -2, Board.COLS + 1, -Board.COLS - 1]
+			var planted := false
+			for offset: int in order:
+				var cell := centre + offset
+				if board.cells[cell] >= 0:
 					board.specials[cell] = starter
+					planted = true
 					break
+			if not planted:
+				for cell in Board.COUNT:
+					if board.cells[cell] >= 0:
+						board.specials[cell] = starter
+						break
 		if index == int(progress.level):
 			checkpoint.clear()
 	hammer_active = false
@@ -761,29 +830,30 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	label(objectives, Rect2(6, 282, 68.5, 15), "امتیاز", 11)
 	score_label = label(objectives, Rect2(6, 298, 68.5, 19), "", 14, GOLD)
 
-	if board.blocked.is_empty():
-		var bed := panel(view, Rect2(GRID_X - 9, GRID_Y - 9, GRID_SIZE + 15, GRID_SIZE + 15), Color("#271638"), Palette.BRASS, 17)
-		bed.add_theme_stylebox_override("panel", box(Color("#271638"), Palette.BRASS, 17, true))
+	var bed := BoardBed.new()
+	bed.name = "PuzzleBoardBed"
+	bed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bed.holes = board.blocked.duplicate()
+	place(bed, view, Rect2(GRID_X, GRID_Y, GRID_WIDTH, GRID_HEIGHT))
 	tiles.clear()
 	gems.clear()
 	frosts.clear()
 	obstacle_marks.clear()
 	obstacle_hp.clear()
 	for i in Board.COUNT:
-		var x: float = GRID_X + (i % Board.SIDE) * STEP
-		var y: float = GRID_Y + (i / Board.SIDE) * STEP
-		if not board.blocked.is_empty() and not board.blocked.has(i):
-			panel(view, Rect2(x-2, y-2, STEP, STEP), Color("#4a2c64"), Palette.BRASS, 9)
+		var x := GRID_X + (i % Board.COLS) * STEP
+		@warning_ignore("integer_division")
+		var y := GRID_Y + (i / Board.COLS) * STEP
 		var tile := button(view, Rect2(x, y, TILE_SIZE, TILE_SIZE), "", func(): choose(i))
 		tile.visible = not board.blocked.has(i)
 		tiles.append(tile)
-		var gem := picture(tile, Rect2(2, 2, TILE_SIZE - 4, TILE_SIZE - 4), "")
-		gem.pivot_offset = Vector2.ONE * (TILE_SIZE - 4) * .5
+		var gem := picture(tile, Rect2(GEM_PAD, GEM_PAD, GEM_SIZE, GEM_SIZE), "")
+		gem.pivot_offset = Vector2.ONE * GEM_SIZE * .5
 		gems.append(gem)
 		var frost := panel(tile, Rect2(1, 1, TILE_SIZE - 2, TILE_SIZE - 2), Color("#9fe4ff3c"), Color("#b1ecff"), 8)
 		frosts.append(frost)
-		obstacle_marks.append(picture(tile, Rect2(3, 3, 22, 22), ""))
-		obstacle_hp.append(label(tile, Rect2(34, 1, 17, 18), "", 11, GOLD))
+		obstacle_marks.append(picture(tile, Rect2(2, 2, 17, 17), ""))
+		obstacle_hp.append(label(tile, Rect2(TILE_SIZE - 16, 0, 15, 16), "", 10, GOLD))
 		obstacle_hp.back().add_theme_color_override("font_outline_color", Color("#20342b"))
 		obstacle_hp.back().add_theme_constant_override("outline_size", 4)
 	sugar_layer = Control.new()
@@ -962,20 +1032,22 @@ func render_board() -> void:
 		var obstacle_kind: String = obstacle.get("kind", "tray" if tray else "")
 		var selected_now := i == selected or hints.has(i)
 		var show_power := kind > 0 and not brick and not tray
-		var tint := Color("#fff2a1") if selected_now else (Color("#f5d6b0") if i % 2 == 0 else Color("#dfae92"))
-		var border := Color("#edce7f") if selected_now else Color("#ecdfeb")
+		@warning_ignore("integer_division")
+		var checker := ((i / Board.COLS) + i % Board.COLS) % 2
+		var tint := Color("#e8cca2") if selected_now else (Color("#b7a795") if checker == 0 else Color("#ae9d8b"))
+		var border := Color("#e9b966") if selected_now else Color("#a08f7e")
 		if show_power:
 			tint = POWER_TILES[kind].lightened(.20) if selected_now else POWER_TILES[kind]
 			border = GOLD if selected_now else POWER_INK[kind]
 		var style_key := str(tint) + str(border) + str(show_power)
 		if not tile_styles.has(style_key):
-			var base := box(tint, border, 9)
+			var base := box(tint, border, 7)
 			if show_power:
 				base.set_border_width_all(2)
 				base.shadow_color = Color(border, .25)
 				base.shadow_size = 3
 				base.shadow_offset = Vector2.ZERO
-			tile_styles[style_key] = [base, box(tint.lightened(.12), border, 9), box(tint, border, 9)]
+			tile_styles[style_key] = [base, box(tint.lightened(.08), border, 7), box(tint, border, 7)]
 		var styles: Array = tile_styles[style_key]
 		if tiles[i].get_theme_stylebox("normal") != styles[0]:
 			tiles[i].add_theme_stylebox_override("normal", styles[0])
@@ -990,7 +1062,7 @@ func render_board() -> void:
 		if mark_visible:
 			obstacle_marks[i].texture = texture_asset(Obstacles.art(obstacle_kind))
 		obstacle_hp[i].text = fa(int(obstacle.get("hp", 0))) if int(obstacle.get("hp", 0)) > 1 else ""
-		gems[i].position = Vector2(2, 2)
+		gems[i].position = Vector2.ONE * GEM_PAD
 		gems[i].scale = Vector2.ONE
 		gems[i].rotation = PI * .5 if show_power and kind == 2 else 0.0
 		gems[i].modulate = Color.WHITE
@@ -1050,7 +1122,7 @@ func choose(index: int) -> void:
 	if tool_mode in ["row", "column"] and tools_left[tool_mode] > 0:
 		var forced: Array = []
 		for i in Board.COUNT:
-			if not board.blocked.has(i) and ((tool_mode == "row" and i/Board.SIDE == index/Board.SIDE) or (tool_mode == "column" and i%Board.SIDE == index%Board.SIDE)):
+			if not board.blocked.has(i) and ((tool_mode == "row" and i/Board.COLS == index/Board.COLS) or (tool_mode == "column" and i%Board.COLS == index%Board.COLS)):
 				forced.append(i)
 		tools_left[tool_mode] -= 1
 		tool_mode = ""
@@ -1123,7 +1195,7 @@ func animate_exchange(a: int,b: int,time: float) -> void:
 	var offset: Vector2 = tiles[b].position-tiles[a].position
 	for index in [a,b]:
 		gems[index].z_index = 1
-		motion.tween_property(gems[index],"position",Vector2(2,2)+(offset if index==a else -offset),time).set_trans(Tween.TRANS_SINE)
+		motion.tween_property(gems[index],"position",Vector2.ONE * GEM_PAD + (offset if index==a else -offset),time).set_trans(Tween.TRANS_SINE)
 		motion.tween_property(gems[index],"scale",Vector2(1.045,1.045),time*.7).set_trans(Tween.TRANS_SINE)
 	await motion.finished
 	for index in [a,b]:
@@ -1192,12 +1264,12 @@ func resolve(step: Dictionary) -> void:
 				var distance: int = falls[index].rows
 				var fresh: bool = falls[index].fresh
 				var time := .13 + distance*.038
-				var delay := float(index%Board.SIDE)*.008
-				gems[index].position.y = 2 - distance*STEP -(12 if fresh else 0)
+				var delay := float(index%Board.COLS)*.008
+				gems[index].position.y = GEM_PAD - distance * STEP - (9 if fresh else 0)
 				if fresh:
 					gems[index].modulate.a = .0
 					fall.tween_property(gems[index],"modulate:a",1.0,.10).set_delay(delay)
-				fall.tween_property(gems[index],"position:y",2.0,time).set_delay(delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				fall.tween_property(gems[index],"position:y",GEM_PAD,time).set_delay(delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 				fall.tween_property(gems[index],"scale",Vector2(1.08,.93),.044).set_delay(delay+time)
 				fall.tween_property(gems[index],"scale",Vector2.ONE,.075).from(Vector2(1.08,.93)).set_delay(delay+time+.044)
 			await fall.finished
@@ -1207,7 +1279,7 @@ func resolve(step: Dictionary) -> void:
 			for creation in step.creations:
 				var destination: int = creation.index
 				for target: int in falls:
-					if not falls[target].fresh and target - int(falls[target].rows)*Board.SIDE == creation.index:
+					if not falls[target].fresh and target - int(falls[target].rows)*Board.COLS == creation.index:
 						destination = target
 						break
 				if board.specials[destination] == creation.kind:
@@ -1308,7 +1380,7 @@ func _process(delta: float) -> void:
 		show_hint()
 
 func toss_to_goal(kind: int,index: int, delay: float = 0.0) -> void:
-	var origin: Vector2 = tiles[index].position+Vector2(8,8)
+	var origin := tile_center(index) - Vector2(14, 14)
 	var keys := goals.keys()
 	var goal_slot := keys.find(str(kind))
 	if goal_slot<0:
@@ -1392,19 +1464,22 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 			palace_flash("power_charge", center, POWER_INK[kind], 40, .24)
 		if kind <= 2:
 			var axis := Vector2.RIGHT if kind == 1 else Vector2.DOWN
-			var along: float = (index % Board.SIDE) * STEP if kind == 1 else (index / Board.SIDE) * STEP
+			var offset_from_board: Vector2 = center - Vector2(GRID_X, GRID_Y)
+			var along: float = offset_from_board.x if kind == 1 else offset_from_board.y
+			var edge := GRID_WIDTH if kind == 1 else GRID_HEIGHT
 			if major_fx:
-				for distance: float in [GRID_SIZE - along - TILE_SIZE * .5, -along - TILE_SIZE * .5]:
+				for distance: float in [edge - along, -along]:
 					var span := axis * distance
 					var duration := .07 + span.length() * .00058
 					palace_flash("rocket_trail", center, Color("#ffb85b"), 24.0, duration, .04, span)
-					var rocket := picture(sugar_layer, Rect2(center - Vector2(22, 22), Vector2(44, 44)), "rocket.svg")
+					var half_size := Vector2.ONE * (22.0 * TILE_ART_SCALE)
+					var rocket := picture(sugar_layer, Rect2(center - half_size, half_size * 2.0), "rocket.svg")
 					rocket.z_index = 5
-					rocket.pivot_offset = Vector2(22, 22)
+					rocket.pivot_offset = half_size
 					rocket.rotation = span.angle()
 					var flight := rocket.create_tween()
 					flight.tween_interval(.04)
-					flight.tween_property(rocket, "position", center + span - Vector2(22, 22), duration)
+					flight.tween_property(rocket, "position", center + span - half_size, duration)
 					flight.tween_property(rocket, "modulate:a", 0.0, .07)
 					flight.tween_callback(rocket.queue_free)
 			for target: int in affected:
@@ -1441,13 +1516,14 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 			impacts[target] = maxf(impacts.get(target, 0.0), duration)
 			if not major_fx:
 				continue
-			var kite := picture(sugar_layer, Rect2(center - Vector2(24, 24), Vector2(48, 48)), "kite.webp")
+			var half_size := Vector2.ONE * (24.0 * TILE_ART_SCALE)
+			var kite := picture(sugar_layer, Rect2(center - half_size, half_size * 2.0), "kite.webp")
 			kite.z_index = 5
-			kite.pivot_offset = Vector2(24, 24)
+			kite.pivot_offset = half_size
 			var flight := kite.create_tween()
 			var vector := destination - center
 			flight.tween_method(func(t: float):
-				kite.position = center + vector * t + Vector2.UP * (sin(PI*t)*67.0) - Vector2(24,24)
+				kite.position = center + vector * t + Vector2.UP * (sin(PI*t)*67.0) - half_size
 				kite.rotation = clampf((vector + Vector2.UP * (cos(PI*t)*PI*67.0)).angle(), -PI, PI) * .28,
 				0.0, 1.0, duration)
 			palace_flash("kite_trail", center, POWER_INK[kind], 32, duration, 0, vector)
@@ -1476,9 +1552,9 @@ func celebrate(center: Vector2, amount: int) -> void:
 
 func hit_cell(pos: Vector2) -> int:
 	var local := pos - Vector2(GRID_X, GRID_Y)
-	if local.x < 0 or local.y < 0 or local.x >= STEP * 7 or local.y >= STEP * 7:
+	if local.x < 0 or local.y < 0 or local.x >= GRID_WIDTH or local.y >= GRID_HEIGHT:
 		return -1
-	var index := int(local.y / STEP) * Board.SIDE + int(local.x / STEP)
+	var index := int(local.y / STEP) * Board.COLS + int(local.x / STEP)
 	return index if not board.blocked.has(index) else -1
 
 func toggle_fullscreen() -> void:
@@ -1537,8 +1613,10 @@ func _input(event: InputEvent) -> void:
 			if hammer_active or not tool_mode.is_empty() or maxf(absf(delta.x), absf(delta.y)) < 18.0:
 				choose(from)
 			else:
-				var target := from + (signi(int(delta.x)) if absf(delta.x) > absf(delta.y) else signi(int(delta.y)) * Board.SIDE)
-				exchange(from, target)
+				var horizontal := absf(delta.x) > absf(delta.y)
+				var target := from + (signi(int(delta.x)) if horizontal else signi(int(delta.y)) * Board.COLS)
+				if target >= 0 and target < Board.COUNT and Board.adjacent(from, target):
+					exchange(from, target)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:

@@ -1,8 +1,8 @@
 # شیرینی‌چین ساینا
 نسخهٔ مستقل جورچین سه‌تایی ساینا. بازی مستقیماً با منوی فارسی جورچین باز می‌شود و نقشه، کاراکتر، داستان و خریدِ وسایل عمارت بخشی از این نسخه نیستند.
 
-- ۱۵۰ مرحلهٔ اصلی و مرحله‌های تکمیلیِ تولیدشده با همان منطق، تصویر مهره‌ها، چیدمان مرحله‌ها و تصویر مهره‌های قبلی
-- انتخاب مرحله، قفل مراحل آینده، تکرار مراحلِ کامل‌شده و ادامه از آخرین حرکت ذخیره‌شده
+- ۱۵۰ مرحلهٔ اصلی و مرحله‌های تکمیلی روی برد ۱۰ ستون × ۹ ردیف، با حفظ مهره‌ها و موانع هر مرحله
+- انتخاب مرحله، قفل مراحل آینده، تکرار مراحلِ کامل‌شده و ادامه از آخرین حرکت ذخیره‌شده؛ ذخیره‌های ۷×۷ به برد تازه منتقل می‌شوند
 - هدف‌های هر مرحله، امتیاز، ستاره، ابزار، جوایز و تنظیمات صدا و لرزش
 - جعبهٔ چوبی در ضربهٔ اول نیمه‌شکسته می‌شود و در ضربهٔ دوم خرد می‌شود.
 - موشک افقی و عمودی با رد آتش، بمب با انفجار و اخگر و دود، و پنل‌های جانبی با نصف عرض قبلی.
@@ -16,6 +16,8 @@ godot --headless --path . --import
 godot --headless --path . --script res://tests/test_puzzle_only.gd -- --saina-test
 godot --headless --path . --script res://tests/test_power_fx.gd -- --saina-test
 godot --headless --path . --script res://tests/test_wooden_crates.gd -- --saina-test
+godot --headless --path . --script res://tests/test_rectangular_board.gd
+godot --headless --path . --script res://tests/test_wide_level_migration.gd -- --saina-test
 godot --headless --path . --export-debug "Android Puzzle" Saina-Puzzle.apk
 ```
 

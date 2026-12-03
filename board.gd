@@ -1,7 +1,8 @@
 extends RefCounted
 
-const SIDE = 7
-const COUNT = 49
+const COLS = 10
+const ROWS = 9
+const COUNT = COLS * ROWS
 const TYPES = 5
 const Obstacles = preload("res://obstacles.gd")
 const TRAY = -3
@@ -63,11 +64,11 @@ func shuffle() -> void:
 				cells[index] = TRAY
 				continue
 			var allowed: Array[int] = [0, 1, 2, 3, 4]
-			if index % SIDE >= 2 and cells[index - 1] == cells[index - 2]:
+			if index % COLS >= 2 and cells[index - 1] == cells[index - 2]:
 				allowed.erase(cells[index - 1])
-			if index >= 2 * SIDE and cells[index - SIDE] == cells[index - 2 * SIDE]:
-				allowed.erase(cells[index - SIDE])
-			if index % SIDE > 0 and index >= SIDE and cells[index-1] == cells[index-SIDE] and cells[index-1] == cells[index-SIDE-1]:
+			if index >= 2 * COLS and cells[index - COLS] == cells[index - 2 * COLS]:
+				allowed.erase(cells[index - COLS])
+			if index % COLS > 0 and index >= COLS and cells[index-1] == cells[index-COLS] and cells[index-1] == cells[index-COLS-1]:
 				allowed.erase(cells[index-1])
 			cells[index] = allowed[rng.randi_range(0, allowed.size() - 1)]
 		if runs().is_empty() and not hint().is_empty():
@@ -77,14 +78,14 @@ func shuffle() -> void:
 	for a in COUNT:
 		if cells[a] < 0:
 			continue
-		for b in [a + 1, a + SIDE]:
+		for b in [a + 1, a + COLS]:
 			if adjacent(a, b) and cells[b] >= 0:
 				if specials[a] == 0:
 					specials[a] = 1
 				return
 
 static func adjacent(a: int, b: int) -> bool:
-	return a >= 0 and b >= 0 and a < COUNT and b < COUNT and abs(a % SIDE - b % SIDE) + abs((a / SIDE) - (b / SIDE)) == 1
+	return a >= 0 and b >= 0 and a < COUNT and b < COUNT and abs(a % COLS - b % COLS) + abs((a / COLS) - (b / COLS)) == 1
 
 func swap_cells(a: int, b: int) -> void:
 	var value: int = cells[a]
@@ -96,12 +97,12 @@ func swap_cells(a: int, b: int) -> void:
 
 func runs() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
-	for step: int in [1, SIDE]:
+	for step: int in [1, COLS]:
 		for i in COUNT:
-			var before: bool = (i % SIDE != 0) if step == 1 else (i >= SIDE)
+			var before: bool = (i % COLS != 0) if step == 1 else (i >= COLS)
 			if cells[i] < 0 or (before and cells[i] == cells[i - step]):
 				continue
-			var room: int = SIDE - (i % SIDE) if step == 1 else SIDE - (i / SIDE)
+			var room: int = COLS - (i % COLS) if step == 1 else ROWS - (i / COLS)
 			var length := 1
 			while length < room and cells[i + length * step] == cells[i]:
 				length += 1
@@ -110,19 +111,19 @@ func runs() -> Array[Dictionary]:
 				for j in length:
 					indices.append(i + j * step)
 				found.append({"step": step, "indices": indices})
-	for row in SIDE - 1:
-		for col in SIDE - 1:
-			var index: int = row * SIDE + col
+	for row in ROWS - 1:
+		for col in COLS - 1:
+			var index: int = row * COLS + col
 			var gem: int = cells[index]
-			if gem >= 0 and cells[index + 1] == gem and cells[index + SIDE] == gem and cells[index + SIDE + 1] == gem:
-				found.append({"step": 0, "indices": [index, index + 1, index + SIDE, index + SIDE + 1]})
+			if gem >= 0 and cells[index + 1] == gem and cells[index + COLS] == gem and cells[index + COLS + 1] == gem:
+				found.append({"step": 0, "indices": [index, index + 1, index + COLS, index + COLS + 1]})
 	return found
 
 func hint() -> Array[int]:
 	for a in COUNT:
 		if cells[a] < 0:
 			continue
-		for b: int in [a + 1 if a % SIDE < SIDE - 1 else -1, a + SIDE]:
+		for b: int in [a + 1 if a % COLS < COLS - 1 else -1, a + COLS]:
 			if b < 0 or b >= COUNT or cells[b] < 0:
 				continue
 			if specials[a] > 0 or specials[b] > 0:
@@ -144,7 +145,7 @@ func hint_for_goals(goals: Dictionary) -> Array[int]:
 	for a in COUNT:
 		if cells[a] < 0:
 			continue
-		for b: int in [a + 1 if a % SIDE < SIDE - 1 else -1, a + SIDE]:
+		for b: int in [a + 1 if a % COLS < COLS - 1 else -1, a + COLS]:
 			if b < 0 or b >= COUNT or cells[b] < 0:
 				continue
 			if specials[a] == 0 and specials[b] == 0 and cells[a] == cells[b]:
@@ -265,15 +266,15 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 					for j in COUNT:
 						if blocked.has(j):
 							continue
-						var dx: int = abs(j%SIDE-target%SIDE)
-						var dy: int = abs(j/SIDE-target/SIDE)
+						var dx: int = abs(j%COLS-target%COLS)
+						var dy: int = abs(j/COLS-target/COLS)
 						if (partner_kind == 1 and dy == 0) or (partner_kind == 2 and dx == 0) or (partner_kind == 3 and dx <= 1 and dy <= 1):
 							removed[j] = true
 			for i in COUNT:
 				if blocked.has(i):
 					continue
-				var dx: int = abs(i % SIDE - a % SIDE)
-				var dy: int = abs((i / SIDE) - (a / SIDE))
+				var dx: int = abs(i % COLS - a % COLS)
+				var dy: int = abs((i / COLS) - (a / COLS))
 				if (ka == 5 and kb == 5) or ((ka == 3 and kb == 3) and dx <= 2 and dy <= 2) or (ka <= 2 and kb <= 2 and (dx == 0 or dy == 0)) or (((ka == 3 and kb <= 2) or (kb == 3 and ka <= 2)) and (dx <= 1 or dy <= 1)):
 					removed[i] = true
 				elif (ka == 5 or kb == 5) and cells[i] >= 0 and cells[i] == (cells[b] if ka == 5 else cells[a]):
@@ -281,11 +282,11 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 					var partner := kb if ka == 5 else ka
 					if partner <= 2:
 						for j in COUNT:
-							if not blocked.has(j) and ((partner == 1 and j / SIDE == i / SIDE) or (partner == 2 and j % SIDE == i % SIDE)):
+							if not blocked.has(j) and ((partner == 1 and j / COLS == i / COLS) or (partner == 2 and j % COLS == i % COLS)):
 								removed[j] = true
 					elif partner == 3:
 						for j in COUNT:
-							if not blocked.has(j) and abs(j%SIDE-i%SIDE)<=1 and abs(j/SIDE-i/SIDE)<=1:
+							if not blocked.has(j) and abs(j%COLS-i%COLS)<=1 and abs(j/COLS-i/COLS)<=1:
 								removed[j] = true
 	var queue := removed.keys()
 	var kite_destinations := {}
@@ -317,8 +318,8 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 		for index in COUNT:
 			if (cells[index] < 0 and not bricks.has(index)) or removed.has(index):
 				continue
-			var dx: int = abs(index % SIDE - origin % SIDE)
-			var dy: int = abs((index / SIDE) - (origin / SIDE))
+			var dx: int = abs(index % COLS - origin % COLS)
+			var dy: int = abs((index / COLS) - (origin / COLS))
 			if (kind == 1 and dy == 0) or (kind == 2 and dx == 0) or (kind == 3 and dx <= 1 and dy <= 1):
 				removed[index] = true
 				queue.append(index)
@@ -327,7 +328,7 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 		converted[creation.index] = true
 		removed.erase(creation.index)
 	for index: int in removed.keys():
-		for offset: int in [-SIDE, SIDE, -1, 1]:
+		for offset: int in [-COLS, COLS, -1, 1]:
 			var neighbor := index + offset
 			if cells[index] >= 0 and adjacent(index, neighbor) and bricks.has(neighbor):
 				removed[neighbor] = true
@@ -378,10 +379,10 @@ func collapse(removed: Dictionary) -> Dictionary:
 		if obstacles.has(index) and obstacles[index].hp <= 0:
 			obstacles.erase(index)
 	trays.clear()
-	for col in SIDE:
+	for col in COLS:
 		var positions: Array[int] = []
-		for row in range(SIDE - 1, -1, -1):
-			var index: int = row * SIDE + col
+		for row in range(ROWS - 1, -1, -1):
+			var index: int = row * COLS + col
 			if blocked.has(index) or bricks.has(index):
 				settle_segment(positions,removed,falls)
 				positions.clear()
@@ -399,13 +400,13 @@ func settle_segment(positions: Array[int], removed: Dictionary, falls: Dictionar
 			continue
 		var target := positions[write]
 		if cells[origin] == TRAY:
-			if target / SIDE == SIDE-1:
+			if target / COLS == ROWS - 1:
 				continue
 			trays[target] = true
 		cells[target] = cells[origin]
 		specials[target] = specials[origin]
 		if target!=origin:
-			falls[target] = {"rows":(target-origin)/SIDE,"fresh":false}
+			falls[target] = {"rows":(target-origin)/COLS,"fresh":false}
 		write+=1
 	for i in range(write,positions.size()):
 		var target := positions[i]
@@ -447,7 +448,7 @@ func restore(data: Dictionary, level: Dictionary) -> bool:
 	var allowed_tray_columns := {}
 	for index in initial:
 		if initial[index].kind == "tray":
-			allowed_tray_columns[index % SIDE] = index
+			allowed_tray_columns[index % COLS] = index
 	for index in saved_obstacles:
 		if not initial.has(index) or initial[index].kind == "tray":
 			return false
@@ -455,7 +456,7 @@ func restore(data: Dictionary, level: Dictionary) -> bool:
 		if not entry is Dictionary or entry.get("kind") != initial[index].kind or not entry.get("hp") is int or entry.hp < 1 or entry.hp > initial[index].hp:
 			return false
 	for index in saved_trays:
-		if not index is int or index < 0 or index >= COUNT-SIDE or not allowed_tray_columns.has(index % SIDE) or index < allowed_tray_columns[index % SIDE]:
+		if not index is int or index < 0 or index >= (ROWS - 1) * COLS or not allowed_tray_columns.has(index % COLS) or index < allowed_tray_columns[index % COLS]:
 			return false
 	var holes: Array[int] = []
 	var walls: Array[int] = []
