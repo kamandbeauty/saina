@@ -1,6 +1,7 @@
 # شیرینی‌چین ساینا
 نسخهٔ مستقل جورچین سه‌تایی ساینا. بازی مستقیماً با منوی فارسی جورچین باز می‌شود و نقشه، کاراکتر، داستان و خریدِ وسایل عمارت بخشی از این نسخه نیستند.
 
+- سه پس‌زمینهٔ تصویری با الهام از تخت جمشید، پاسارگاد و نقش رستم؛ هر مرحله منظرهٔ بعدی را نشان می‌دهد. [منابع و طراحی منظره‌ها](docs/iranian-heritage-backgrounds.md)
 - ۱۵۰ مرحلهٔ اصلی و مرحله‌های تکمیلی روی برد ۱۰ ستون × ۹ ردیف، با حفظ مهره‌ها و موانع هر مرحله
 - انتخاب مرحله، قفل مراحل آینده، تکرار مراحلِ کامل‌شده و ادامه از آخرین حرکت ذخیره‌شده؛ ذخیره‌های ۷×۷ به برد تازه منتقل می‌شوند
 - پنل‌های گرافیکی در لبه‌های صفحه؛ شمارهٔ مرحله و حرکت‌های مانده در چپ و چکش و دستِ جابه‌جایی آزاد در ابتدای پنل راست
@@ -23,6 +24,7 @@ godot --headless --path . --script res://tests/test_wide_level_migration.gd -- -
 godot --headless --path . --script res://tests/test_premium_hud.gd -- --saina-test
 godot --headless --path . --script res://tests/test_bomb_fuse.gd -- --saina-test
 godot --headless --path . --script res://tests/test_idle_hint.gd -- --saina-test
+godot --headless --path . --script res://tests/test_heritage_backgrounds.gd -- --saina-test
 godot --headless --path . --export-debug "Android Puzzle" Saina-Puzzle.apk
 ```
 

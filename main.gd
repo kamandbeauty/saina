@@ -80,6 +80,11 @@ const BombFuseEffect = preload("res://bomb-fuse.gd")
 const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#9de875"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76"), Color("#a5ea56")]
 const POWER_INK := [Color.WHITE, Color("#77edff"), Color("#77edff"), Color("#ffae77"), Color("#ff9de9"), Color("#ddd0ff")]
 const POWER_TILES := [Color.WHITE, Color("#2f4d76"), Color("#2f4d76"), Color("#713555"), Color("#664079"), Color("#49376d")]
+const IRANIAN_LANDSCAPES: Array[String] = [
+	"res://assets/iran-heritage/persepolis.webp",
+	"res://assets/iran-heritage/pasargadae.webp",
+	"res://assets/iran-heritage/naqsh-e-rostam.webp",
+]
 const PUZZLE_ART := {
 	"palace-piece-0.webp": preload("res://assets/candy-v6/piece-00.webp"),
 	"palace-piece-1.webp": preload("res://assets/candy-v6/piece-01.webp"),
@@ -96,7 +101,6 @@ const PUZZLE_ART := {
 	"palace-piece-12.webp": preload("res://assets/candy-v6/piece-12.webp"),
 	"candy-lime-round.svg": preload("res://assets/candy-v6/piece-13.webp"),
 	"bomb.webp": preload("res://assets/power-v6/bomb.webp"),
-	"candy-palace.jpg": preload("res://assets/candy-palace.jpg"),
 	"color-bomb.svg": preload("res://assets/power-v6/color-bomb.webp"),
 	"rocket.svg": preload("res://assets/power-v6/rocket.webp"),
 	"kite.webp": preload("res://assets/power-v6/kite.webp"),
@@ -464,8 +468,10 @@ func new_view() -> void:
 	place(view, self, Rect2(0, 0, WIDTH, HEIGHT))
 	backdrop = null
 	if screen == "board":
-		backdrop = picture(view, Rect2(0, 0, WIDTH, HEIGHT), "candy-palace.jpg", true)
-		backdrop.modulate = Color("#98877b")
+		backdrop = picture(view, Rect2(0, 0, WIDTH, HEIGHT), "", true)
+		backdrop.name = "IranianHeritageBackdrop"
+		backdrop.texture = load(IRANIAN_LANDSCAPES[posmod(active_level, IRANIAN_LANDSCAPES.size())]) as Texture2D
+		backdrop.modulate = Color("#d6d3ce")
 	layout_screen()
 
 func update_wallet() -> void:
