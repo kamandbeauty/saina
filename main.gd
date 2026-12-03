@@ -22,6 +22,8 @@ const TILE_SIZE = STEP - 4.0
 const GRID_SIZE = STEP * 7.0
 const PalaceFx = preload("res://palace-fx.gd")
 const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#9de875"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76")]
+const POWER_INK := [Color.WHITE, Color("#77edff"), Color("#77edff"), Color("#ffae77"), Color("#ff9de9"), Color("#ddd0ff")]
+const POWER_TILES := [Color.WHITE, Color("#2f4d76"), Color("#2f4d76"), Color("#713555"), Color("#664079"), Color("#49376d")]
 const PUZZLE_ART := {
 	"palace-piece-0.webp": preload("res://assets/palace-piece-0.webp"),
 	"palace-piece-1.webp": preload("res://assets/palace-piece-1.webp"),
@@ -36,11 +38,11 @@ const PUZZLE_ART := {
 	"palace-piece-10.webp": preload("res://assets/palace-piece-10.webp"),
 	"palace-piece-11.webp": preload("res://assets/palace-piece-11.webp"),
 	"palace-piece-12.webp": preload("res://assets/palace-piece-12.webp"),
-	"bomb.webp": preload("res://assets/bomb.webp"),
+	"bomb.webp": preload("res://assets/puzzle-powers/bomb.svg"),
 	"candy-palace.jpg": preload("res://assets/candy-palace.jpg"),
-	"color-bomb.svg": preload("res://assets/color-bomb.svg"),
-	"fan.webp": preload("res://assets/fan.webp"),
-	"kite.webp": preload("res://assets/kite.webp"),
+	"color-bomb.svg": preload("res://assets/puzzle-powers/color-bomb.svg"),
+	"fan.webp": preload("res://assets/puzzle-powers/fan.svg"),
+	"kite.webp": preload("res://assets/puzzle-powers/kite.svg"),
 	"palace-ui-back.png": preload("res://assets/palace-ui-back.png"),
 	"palace-ui-chest.png": preload("res://assets/palace-ui-chest.png"),
 	"palace-ui-hammer.png": preload("res://assets/palace-ui-hammer.png"),
@@ -930,10 +932,21 @@ func render_board() -> void:
 		var obstacle: Dictionary = board.obstacles.get(i, {})
 		var obstacle_kind: String = obstacle.get("kind", "tray" if tray else "")
 		var selected_now := i == selected or hints.has(i)
+		var show_power := kind > 0 and not brick and not tray
 		var tint := Color("#fff2a1") if selected_now else (Color("#f5d6b0") if i % 2 == 0 else Color("#dfae92"))
-		var style_key := str(tint)
+		var border := Color("#edce7f") if selected_now else Color("#ecdfeb")
+		if show_power:
+			tint = POWER_TILES[kind].lightened(.20) if selected_now else POWER_TILES[kind]
+			border = GOLD if selected_now else POWER_INK[kind]
+		var style_key := str(tint) + str(border) + str(show_power)
 		if not tile_styles.has(style_key):
-			tile_styles[style_key] = [box(tint, Color("#edce7f") if selected_now else Color("#ecdfeb"), 8), box(tint.lightened(.12), GOLD, 8), box(tint, GOLD, 8)]
+			var base := box(tint, border, 9)
+			if show_power:
+				base.set_border_width_all(2)
+				base.shadow_color = Color(border, .25)
+				base.shadow_size = 3
+				base.shadow_offset = Vector2.ZERO
+			tile_styles[style_key] = [base, box(tint.lightened(.12), border, 9), box(tint, border, 9)]
 		var styles: Array = tile_styles[style_key]
 		if tiles[i].get_theme_stylebox("normal") != styles[0]:
 			tiles[i].add_theme_stylebox_override("normal", styles[0])
@@ -955,6 +968,9 @@ func render_board() -> void:
 		frosts[i].visible = board.frost[i] > 0
 		frosts[i].modulate.a = .9 if board.frost[i] > 1 else .61
 		direction_marks[i].text = "↔" if kind == 1 else ("↕" if kind == 2 else "")
+		direction_marks[i].add_theme_color_override("font_color", Color("#e8ffff"))
+		direction_marks[i].add_theme_color_override("font_outline_color", Color("#17213f"))
+		direction_marks[i].add_theme_constant_override("outline_size", 4)
 	back_button.disabled = busy
 	hint_button.disabled = busy or done
 	hammer_button.disabled = busy or done or hammer == 0
@@ -1075,7 +1091,7 @@ func exchange(a: int, b: int) -> void:
 		moves -= 1
 	await resolve(plan)
 	if first_move and not done:
-		message("آفرین! هدف‌ها سمت چپ‌اند. برای شکستن بلوک کاخ، کنارش مهره‌ها را جور کن.")
+		message("آفرین! هدف‌ها سمت راستن. برای شکستن بلوک کاخ، کنارش مهره‌ها را جور کن.")
 
 func animate_exchange(a: int,b: int,time: float) -> void:
 	var motion := create_tween().set_parallel(true)
@@ -1152,7 +1168,7 @@ func resolve(step: Dictionary) -> void:
 						destination = target
 						break
 				if board.specials[destination] == creation.kind:
-					palace_flash("wave", tile_center(destination), GOLD, 40, .32)
+					palace_flash("power_charge", tile_center(destination), POWER_INK[int(creation.kind)], 37, .39)
 					gems[destination].scale = Vector2(.76,.76)
 					spawn_fx.tween_property(gems[destination],"scale",Vector2.ONE,.27).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			if spawn_fx.is_running():
@@ -1315,53 +1331,83 @@ func palace_flash(kind: String, center: Vector2, tint: Color, radius: float, len
 
 func play_boosters(removed: Dictionary, kite_destinations: Dictionary) -> Dictionary:
 	var impacts := {}
+	var active_count := 0
+	var link_budget := 9
+	var hero := Vector2.ZERO
 	for index: int in removed:
 		var kind: int = board.specials[index]
 		if kind == 0:
 			continue
 		var center := tile_center(index)
+		if active_count == 0:
+			hero = center
+		active_count += 1
+		var major_fx := active_count <= 10
+		if major_fx:
+			palace_flash("power_charge", center, POWER_INK[kind], 40, .24)
 		if kind <= 2:
-			var source := picture(sugar_layer, Rect2(center - Vector2(27, 27), Vector2(54, 54)), "fan.webp")
-			source.pivot_offset = Vector2(27, 27)
-			var spin := source.create_tween().set_parallel(true)
-			spin.tween_property(source, "rotation", TAU, .34).set_trans(Tween.TRANS_CUBIC)
-			spin.tween_property(source, "modulate:a", .0, .34)
-			spin.chain().tween_callback(source.queue_free)
+			if major_fx:
+				var source := picture(sugar_layer, Rect2(center - Vector2(30, 30), Vector2(60, 60)), "fan.webp")
+				source.z_index = 5
+				source.pivot_offset = Vector2(30, 30)
+				var spin := source.create_tween().set_parallel(true)
+				spin.tween_property(source, "rotation", TAU * 1.7, .36).set_trans(Tween.TRANS_CUBIC)
+				spin.tween_property(source, "scale", Vector2(1.19, 1.19), .20)
+				spin.tween_property(source, "modulate:a", .0, .28).set_delay(.09)
+				spin.chain().tween_callback(source.queue_free)
 			var axis := Vector2.RIGHT if kind == 1 else Vector2.DOWN
 			var along: float = (index % Board.SIDE) * STEP if kind == 1 else (index / Board.SIDE) * STEP
-			palace_flash("beam", center, Color("#6deeff"), 0, .36, .05, axis * (GRID_SIZE - along - TILE_SIZE * .5))
-			palace_flash("beam", center, Color("#6deeff"), 0, .36, .05, -axis * (along + TILE_SIZE * .5))
+			if major_fx:
+				palace_flash("fan_sweep", center, POWER_INK[kind], 40, .46, .06, axis * (GRID_SIZE - along - TILE_SIZE * .5))
+				palace_flash("fan_sweep", center, POWER_INK[kind], 40, .46, .06, -axis * (along + TILE_SIZE * .5))
 			for target: int in removed:
 				var delta := tile_center(target) - center
-				if absf(delta.cross(axis)) < 1.0:
-					impacts[target] = maxf(impacts.get(target, 0.0), .05 + absf(delta.dot(axis)) * .00035)
+				if absf(delta.cross(axis)) < 1:
+					impacts[target] = maxf(impacts.get(target, 0.0), .075 + absf(delta.dot(axis)) * .00053)
 		elif kind == 3:
-			palace_flash("wave", center, Color("#ff862e"), 116.0, .42, .07)
-			palace_flash("burst", center, Color("#ffda4b"), 99.0, .42, .07)
+			if major_fx:
+				palace_flash("bomb_bloom", center, POWER_INK[kind], 112, .55, .094)
 			for target: int in removed:
 				var distance := tile_center(target).distance_to(center)
 				if distance < STEP * 1.5:
-					impacts[target] = maxf(impacts.get(target, 0.0), .07 + distance * .00065)
+					impacts[target] = maxf(impacts.get(target, 0.0), .095 + distance * .00085)
 		elif kind == 5:
-			palace_flash("wave", center, Color("#ebff93"), GRID_SIZE, .55, .02)
-			for target in removed:
-				impacts[target] = .08 + tile_center(target).distance_to(center)*.0004
+			if major_fx:
+				palace_flash("spectrum_ring", center, POWER_INK[kind], 140, .58, .08)
+			var destinations: Array[int] = []
+			for target: int in removed:
+				if target != index:
+					destinations.append(target)
+				impacts[target] = maxf(impacts.get(target, 0.0), .105 + tile_center(target).distance_to(center) * .00046)
+			var count := mini(link_budget, destinations.size())
+			if major_fx:
+				for n in count:
+					var picked := destinations[int(n * destinations.size() / count)]
+					var target_kind: int = board.cells[picked]
+					var color: Color = PIECE_FLASH[candy_style(target_kind, active_level)] if target_kind >= 0 else POWER_INK[kind]
+					palace_flash("color_link", center, color, 33, .32, .073 + n * .013, tile_center(picked) - center)
+				link_budget -= count
 		elif kite_destinations.has(index):
 			var target: int = kite_destinations[index]
 			var destination := tile_center(target)
-			impacts[target] = maxf(impacts.get(target, 0.0), .43)
-			var kite := picture(sugar_layer, Rect2(center - Vector2(21, 21), Vector2(42, 42)), "kite.webp")
+			var duration := .43
+			impacts[target] = maxf(impacts.get(target, 0.0), duration)
+			if not major_fx:
+				continue
+			var kite := picture(sugar_layer, Rect2(center - Vector2(24, 24), Vector2(48, 48)), "kite.webp")
 			kite.z_index = 5
-			kite.pivot_offset = Vector2(21, 21)
-			kite.rotation = (destination - center).angle() * .22
+			kite.pivot_offset = Vector2(24, 24)
 			var flight := kite.create_tween()
-			var middle := (center + destination) * .5 + Vector2(0, -67)
-			flight.tween_property(kite, "position", middle - Vector2(21, 21), .20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			flight.tween_property(kite, "position", destination - Vector2(21, 21), .23).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-			palace_flash("burst", center, Color("#fc75e3"), 37.0, .25)
-			palace_flash("burst", middle, Color("#c49dff"), 38.0, .23, .18)
-			palace_flash("wave", destination, Color("#ff91ef"), 62.0, .34, .43)
+			var vector := destination - center
+			flight.tween_method(func(t: float):
+				kite.position = center + vector * t + Vector2.UP * (sin(PI*t)*67.0) - Vector2(24,24)
+				kite.rotation = clampf((vector + Vector2.UP * (cos(PI*t)*PI*67.0)).angle(), -PI, PI) * .28,
+				0.0, 1.0, duration)
+			palace_flash("kite_trail", center, POWER_INK[kind], 32, duration, 0, vector)
+			palace_flash("kite_impact", destination, POWER_INK[kind], 70, .31, duration)
 			flight.tween_callback(kite.queue_free)
+	if active_count > 1:
+		palace_flash("combo", hero, GOLD, 108, .52, .12)
 	return impacts
 
 func sparkles(parent: Control, center: Vector2, amount: int, radius: float) -> void:

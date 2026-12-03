@@ -1,4 +1,14 @@
 extends Node2D
+## Short, local 2D candy effects. All primitives are antialiased CanvasItem
+## geometry with bounded particle/segment counts; no blend shaders or HDR.
+
+const CREAM := Color("#fff5d2")
+const PINK := Color("#ff72ad")
+const GOLD := Color("#ffc46a")
+const PALETTE := [
+	Color("#ff70a9"), Color("#ffb85f"), Color("#ffdf77"), Color("#71e8a7"),
+	Color("#79d3ff"), Color("#a49bff"), Color("#ed8cff"),
+]
 
 var kind := "burst"
 var tint := Color("#ffd15c")
@@ -10,49 +20,233 @@ var span := Vector2.ZERO
 var rays: Array[Vector2] = []
 
 func _ready() -> void:
-	for i in 8:
-		rays.append(Vector2.from_angle(TAU * i / 8.0 + randf_range(-.18, .18)) * randf_range(.62, 1.0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([kind, roundi(position.x), roundi(position.y), tint, radius])
+	for i in 16:
+		var theta := TAU * float(i) / 16.0 + rng.randf_range(-.12, .12)
+		rays.append(Vector2.from_angle(theta) * rng.randf_range(.62, 1.0))
+	# Keep queued duplicates, off-board inputs or missing lifetime bounded.
+	lifetime = clampf(lifetime, .04, .65)
+	radius = clampf(radius, 3.0, 330.0)
 
 func _process(delta: float) -> void:
 	age += delta
 	if age >= delay + lifetime:
 		queue_free()
-	else:
+	elif age >= delay:
 		queue_redraw()
 
 func _draw() -> void:
 	if age < delay:
 		return
-	var t := clampf((age - delay) / lifetime, 0.0, 1.0)
+	var t := clampf((age - delay) / maxf(.001, lifetime), 0.0, 1.0)
 	var open := 1.0 - pow(1.0 - t, 3.0)
-	var fade := pow(1.0 - t, 1.45)
+	var fade := pow(1.0 - t, .92)
 	match kind:
-		"beam":
-			draw_line(Vector2.ZERO, span * open, Color(tint, .18 * fade), 38.0 * fade, true)
-			draw_line(Vector2.ZERO, span * open, Color(tint, .74 * fade), 17.0 * fade, true)
-			draw_line(Vector2.ZERO, span * open, Color("#fff9d1", .94 * fade), 5.0 * fade, true)
-			for i in 5:
-				var p := span * (float(i + 1) / 5.0) * open
-				draw_line(p - span.normalized() * 18.0, p, Color("#fff6b8", fade), 2.0, true)
-		"combo":
-			var outer := radius * open
-			draw_arc(Vector2.ZERO, outer, 0, TAU, 48, Color(tint, .75 * fade), 3.0, true)
-			for ray in rays:
-				var pos := ray.normalized() * outer
-				var diamond := PackedVector2Array([pos + Vector2.UP * 5, pos + Vector2.RIGHT * 3, pos + Vector2.DOWN * 5, pos + Vector2.LEFT * 3])
-				draw_colored_polygon(diamond, Color("#fff1bb", fade))
-		"wave":
-			draw_circle(Vector2.ZERO, 12.0 + radius * open, Color(tint, .17 * fade), true, -1.0, true)
-			draw_arc(Vector2.ZERO, 8.0 + radius * open, 0, TAU, 48, Color(tint, .9 * fade), 7.0 * fade + 1.0, true)
-			draw_arc(Vector2.ZERO, 5.0 + radius * open * .78, 0, TAU, 40, Color("#fffcdd", .83 * fade), 3.0, true)
+		"fan_sweep", "beam":
+			_fan(t, fade)
+		"bomb_bloom", "wave":
+			_bomb(t, open, fade)
+		"kite_trail":
+			_kite(t, fade)
+		"spectrum_ring":
+			_spectrum(t, open, fade)
+		"color_link":
+			_link(t, fade)
+		"kite_impact":
+			_impact(t, open, fade)
+		"power_charge":
+			_charge(t, open, fade)
+		"combo", "combo_star":
+			_combo(t, open, fade)
 		_:
-			draw_circle(Vector2.ZERO, 12.0 + radius * open * .39, Color(tint, .20 * fade), true, -1.0, true)
-			draw_circle(Vector2.ZERO, 10.0 * fade + 1.0, Color("#fffce1", fade), true, -1.0, true)
-			for i in rays.size():
-				var p := rays[i] * radius * open + Vector2(0, 12.0 * t * t)
-				var axis := rays[i].normalized()
-				var tip := axis * (3.0 + 5.0 * fade)
-				draw_line(p - tip, p + tip, Color(tint if i % 2 == 0 else Color("#fff9c9"), fade), 2.6, true)
-				if i % 2 == 0:
-					draw_line(p - tip.orthogonal() * .55, p + tip.orthogonal() * .55, Color("#fffce5", fade), 1.8, true)
+			_burst(t, open, fade)
 
+func _fan(t: float, fade: float) -> void:
+	if span.length_squared() < 1:
+		_charge(t, t, fade)
+		return
+	var normal := span.normalized().orthogonal()
+	var head := smoothstep(0.0, .63, t)
+	var tail := smoothstep(.08, .96, t) * .79
+	for j in 3:
+		var lane := float(j - 1)
+		var points := PackedVector2Array()
+		for i in 15:
+			var u := lerpf(tail, head, float(i) / 14.0)
+			var curl := sin(u * TAU * 1.16 - t * TAU * 1.45 + lane * .64)
+			var rim := sin(PI * float(i) / 14.0)
+			points.append(span * u + normal * (lane * 7.0 + curl * (4.0 + 5.0 * rim)))
+		var line_color := tint.lerp(Color("#9ff5ff"), .28 + .24 * float(j % 2))
+		if j == 1:
+			draw_polyline(points, Color(Color("#061734"), .44 * fade), 13.0, true)
+		draw_polyline(points, Color(line_color, .31 * fade), 10.0, true)
+		draw_polyline(points, Color(line_color, .77 * fade), 3.6 if j == 1 else 2.4, true)
+		if j == 1:
+			draw_polyline(points, Color(CREAM, .86 * fade), 1.25, true)
+	for i in 8:
+		var u := lerpf(tail, head, (float(i) + .32) / 8.0)
+		var p := span * u + normal * sin(u * TAU * 2.7 + float(i) * 2.17 + t * 5.5) * 13.0
+		_glint(p, 2.2 + float(i % 3), Color(CREAM if i % 3 == 0 else tint, (.66 if i % 2 == 0 else .44) * fade), .22)
+	if t < .55:
+		_star(span * head, 5.3 + 2.7 * fade, 4, .75, .35, Color(Color("#f7ffff"), .83 * fade))
+
+func _bomb(t: float, open: float, fade: float) -> void:
+	var rim := maxf(radius, 16.0)
+	var pink := tint.lerp(PINK, .53)
+	draw_circle(Vector2.ZERO, 4.0 + rim * open * .8, Color(pink, .115 * fade), true, -1.0, true)
+	draw_circle(Vector2.ZERO, 2.0 + rim * .29 * open, Color(GOLD, .19 * fade), true, -1.0, true)
+	for i in 3:
+		var q := clampf((t - float(i) * .11) / .86, 0.0, 1.0)
+		if q <= .001:
+			continue
+		var distance := 6.0 + rim * (1.0 - pow(1.0 - q, 2.6)) * (1.0 - .18 * float(i))
+		var opacity := pow(1.0 - q, 1.6)
+		var ring := [pink, GOLD, CREAM][i] as Color
+		draw_arc(Vector2.ZERO, distance, float(i) * .82 + t, float(i) * .82 + t + TAU - (.19 + float(i) * .15),
+			36, Color(ring, .84 * opacity), 1.8 + 4.0 * opacity, true)
+		if i == 0:
+			draw_arc(Vector2.ZERO, distance + 3.2, 0, TAU, 38, Color(GOLD, .37 * opacity), 1.35, true)
+			draw_arc(Vector2.ZERO, distance - 1.5, 0, TAU, 38, Color(PINK, .42 * opacity), 1.1, true)
+	if t < .44:
+		var hit := (1.0 - smoothstep(.03, .44, t))
+		_star(Vector2.ZERO, 10.0 + open * minf(38.0, rim * .51), 8, .18 + t, .31, Color(CREAM, .90 * hit))
+		draw_circle(Vector2.ZERO, 4.2 + 5.0 * hit, Color(Color("#fffaf2"), .92 * hit), true, -1.0, true)
+	for i in rays.size():
+		var ray := rays[i]
+		var p := ray * rim * (pow(t, .47) + .17) + Vector2(0, 26.0 * t * t)
+		var color: Color = PALETTE[(i + 1) % PALETTE.size()]
+		_chip(p, (2.1 + float(i % 4) * .9) * (1.0 - t * .42), ray.angle() + t * (2.0 + float(i % 3)), Color(color.lerp(tint, .22), .91 * fade))
+
+func _kite_path(progress: float) -> Vector2:
+	# Written in board coordinates. Must share the flyer tween's 67px arc.
+	return span * progress + Vector2.UP * (sin(PI * progress) * 67.0)
+
+func _kite(t: float, fade: float) -> void:
+	var start := maxf(0.0, t - .42)
+	var plume := tint.lerp(Color("#78e9ff"), .52)
+	var first := PackedVector2Array()
+	var second := PackedVector2Array()
+	var core := PackedVector2Array()
+	for i in 17:
+		var ratio := float(i) / 16.0
+		var u := lerpf(start, t, ratio)
+		var p := _kite_path(u)
+		var heading := (_kite_path(minf(1.0, u + .012)) - _kite_path(maxf(0.0, u - .012))).normalized()
+		var wave := sin(u * TAU * 3.0) * (1.0 - ratio) * 10.0
+		first.append(p + heading.orthogonal() * wave)
+		second.append(p - heading.orthogonal() * wave * .78)
+		core.append(p)
+	var alive := lerpf(.48, .85, fade)
+	draw_polyline(core, Color(Color("#0c1764"), .35 * alive), 14.0, true)
+	draw_polyline(core, Color(plume, .25 * alive), 12.0, true)
+	draw_polyline(first, Color(plume, .85 * alive), 3.6, true)
+	draw_polyline(second, Color(PINK, .68 * alive), 2.0, true)
+	draw_polyline(core, Color(CREAM, .65 * alive), 1.2, true)
+	for i in 6:
+		var u := lerpf(start, t, (float(i) + .28) / 6.0)
+		var at := _kite_path(u) + Vector2(sin(u * 30 + i) * 3.7, cos(u * 34 + i) * 5.7)
+		_glint(at, 2.0 + float(i % 3), Color(CREAM if i % 2 == 0 else PINK, .63 * alive), float(i) * .69)
+	_glint(_kite_path(t), 5.2, Color(CREAM, .92 * alive), .9 + t)
+
+func _spectrum(t: float, open: float, fade: float) -> void:
+	var outer := 6.0 + radius * open
+	var inner := 6.0 + radius * open * .65
+	var arc_len := TAU / float(PALETTE.size())
+	draw_circle(Vector2.ZERO, inner * .79, Color(Color("#d592ff"), .11 * fade), true, -1.0, true)
+	draw_arc(Vector2.ZERO, outer, 0, TAU, 48, Color(tint, .21 * fade), 8.0 * fade + 2.0, true)
+	for i in PALETTE.size():
+		var hue: Color = PALETTE[i]
+		var turn := float(i) * arc_len - t * 2.0
+		draw_arc(Vector2.ZERO, outer, turn + .025, turn + arc_len - .026, 9,
+			Color(hue, .92 * fade), 4.0 * fade + 1.0, true)
+		draw_arc(Vector2.ZERO, inner, turn + .075, turn + arc_len * .80, 8,
+			Color(hue.lightened(.23), .50 * fade), 1.4, true)
+		_glint(Vector2.from_angle(turn + arc_len * .48) * (outer + 4.0), 2.7 + 4.0 * fade, Color(hue, fade), t + float(i))
+	for i in 7:
+		var ray := rays[i * 2]
+		_chip(ray * outer * 1.14, 2.1 + 1.5 * fade, ray.angle() + t, Color(PALETTE[i], .74 * fade))
+
+func _link(t: float, fade: float) -> void:
+	if span.length_squared() < 1.0:
+		_impact(t, t, fade)
+		return
+	var direction := span.normalized()
+	var normal := direction.orthogonal()
+	var head := smoothstep(0.0, .53, t)
+	var tail := smoothstep(.10, 1.0, t) * .83
+	var edge := tint.lerp(Color("#c585fc"), .43)
+	var points := PackedVector2Array()
+	var echo := PackedVector2Array()
+	for i in 12:
+		var v := lerpf(tail, head, float(i) / 11.0)
+		var pinch := sin(PI * v)
+		var middle := span * v
+		var drift := (sin(v * TAU * 3.0 - t * 8.0) * 6.0 + sin(v * TAU * 6.0 + t * 8.0) * 1.4) * pinch
+		points.append(middle + normal * drift)
+		echo.append(middle - normal * (drift * .60 + pinch * 2.2))
+	draw_polyline(points, Color(Color("#371660"), .44 * fade), 8.0, true)
+	draw_polyline(points, Color(edge, .31 * fade), 6.0, true)
+	draw_polyline(echo, Color(PINK, .44 * fade), 1.65, true)
+	draw_polyline(points, Color(edge.lightened(.35), .88 * fade), 2.55, true)
+	draw_polyline(points, Color(CREAM, .72 * fade), 1.0, true)
+	_glint(span * head, 3.3 + 2.4 * fade, Color(CREAM, .88 * fade), direction.angle())
+
+func _impact(t: float, open: float, fade: float) -> void:
+	var extent := minf(radius, 79.0) * open
+	draw_circle(Vector2.ZERO, 4.0 + extent * .64, Color(tint, .20 * fade), true, -1.0, true)
+	draw_arc(Vector2.ZERO, 3.0 + extent, 0.0, TAU, 28, Color(tint.lightened(.30), .88 * fade), 3.0 * fade + .8, true)
+	_star(Vector2.ZERO, 6.0 + extent * .44, 5, t * 3.0, .33, Color(CREAM, .78 * fade))
+	for i in 7:
+		var ray := rays[i * 2]
+		var p := ray * extent * 1.16 + Vector2(0, 8.0 * t * t)
+		_glint(p, 2.6 + 2.0 * fade, Color(tint if i % 2 else CREAM, .81 * fade), ray.angle())
+
+func _charge(t: float, open: float, fade: float) -> void:
+	var r := 5.0 + minf(radius, 58.0) * (.28 + .72 * open)
+	draw_circle(Vector2.ZERO, r * .60, Color(tint, .17 * fade), true, -1.0, true)
+	for i in 3:
+		var a := t * 3.7 + TAU * float(i) / 3.0
+		draw_arc(Vector2.ZERO, r, a, a + 1.13, 12, Color(tint, .81 * fade), 2.25, true)
+		_glint(Vector2.from_angle(a + .03) * r, 2.5 + 2.0 * fade, Color(CREAM, .93 * fade), a)
+	_star(Vector2.ZERO, 8.0 * fade + r * .16, 5, t * 2.0, .34, Color(CREAM, .79 * fade))
+
+func _combo(t: float, open: float, fade: float) -> void:
+	var r := 5.0 + radius * open
+	draw_circle(Vector2.ZERO, r * .70, Color(tint, .12 * fade), true, -1.0, true)
+	draw_arc(Vector2.ZERO, r, t, TAU + t, 42, Color(GOLD, .88 * fade), 4.0 * fade + 1.0, true)
+	draw_arc(Vector2.ZERO, r * .70, -.4 - t, TAU - .63 - t, 38, Color(PINK, .63 * fade), 2.0, true)
+	var body := minf(55.0, radius * .59) * (.28 + .72 * open)
+	_star(Vector2.ZERO, body * 1.29, 8, t * 1.4, .24, Color(PINK, .65 * fade))
+	_star(Vector2.ZERO, body, 6, -t, .39, Color(GOLD, .94 * fade))
+	_star(Vector2.ZERO, body * .73, 6, -t, .40, Color(CREAM, .91 * fade))
+	for i in 8:
+		var ray := rays[i * 2]
+		_chip(ray * r, 3.0 + 2.2 * fade, ray.angle(), Color(GOLD if i % 2 == 0 else PINK, .79 * fade))
+
+func _burst(t: float, open: float, fade: float) -> void:
+	draw_circle(Vector2.ZERO, 3.0 + radius * open * .48, Color(tint, .16 * fade), true, -1.0, true)
+	_glint(Vector2.ZERO, 6.0 * fade + 1.4, Color(CREAM, fade), t * 3.6)
+	for i in 8:
+		var ray := rays[i * 2]
+		var p := ray * radius * open + Vector2(0, 12.0 * t * t)
+		_glint(p, 2.1 + 4.2 * fade, Color(tint if i % 2 == 0 else CREAM, fade), ray.angle())
+
+func _glint(center: Vector2, width: float, color: Color, rotation: float) -> void:
+	var axis := Vector2.from_angle(rotation)
+	var cross := axis.orthogonal()
+	draw_line(center - axis * width, center + axis * width, color, 1.35, true)
+	draw_line(center - cross * width * .54, center + cross * width * .54, color, 1.05, true)
+
+func _chip(center: Vector2, width: float, rotation: float, color: Color) -> void:
+	var along := Vector2.from_angle(rotation) * width
+	var across := along.orthogonal() * .52
+	draw_colored_polygon(PackedVector2Array([center - along, center - across, center + along, center + across]), color)
+	draw_line(center - along * .55, center + across * .36, Color(CREAM, color.a * .60), .90, true)
+
+func _star(center: Vector2, extent: float, points: int, rotation: float, depth: float, color: Color) -> void:
+	var shape := PackedVector2Array()
+	for i in points * 2:
+		var r := extent if i % 2 == 0 else extent * depth
+		shape.append(center + Vector2.from_angle(rotation + TAU * float(i) / float(points * 2)) * r)
+	draw_colored_polygon(shape, color)

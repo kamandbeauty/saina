@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+<defs>
+ <radialGradient id="disk" cx=".35" cy=".29" r=".72"><stop stop-color="#aaebff"/><stop offset=".45" stop-color="#3996cd"/><stop offset="1" stop-color="#152a5c"/></radialGradient>
+ <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff5a9"/><stop offset=".48" stop-color="#ffc067"/><stop offset="1" stop-color="#a55b38"/></linearGradient>
+ <linearGradient id="blade" x2="1" y2="1"><stop stop-color="#f8ffff"/><stop offset=".33" stop-color="#a2f9fa"/><stop offset="1" stop-color="#3672c4"/></linearGradient>
+</defs>
+<ellipse cx="80" cy="143" rx="62" ry="11" fill="#331b40" opacity=".35"/>
+<circle cx="80" cy="78" r="63" fill="#405276" stroke="#632d62" stroke-width="5"/>
+<circle cx="80" cy="76" r="59" fill="url(#disk)" stroke="url(#gold)" stroke-width="6"/>
+<circle cx="80" cy="76" r="51" fill="none" stroke="#e9ffff" stroke-width="2" opacity=".62"/>
+<g fill="url(#blade)" stroke="#d4ffff" stroke-width="1.7" stroke-linejoin="round">
+ <path d="M75 77C54 61 48 32 67 28c21-5 38 11 31 24-4 8-20 8-23 25z"/>
+ <path d="M75 77C54 61 48 32 67 28c21-5 38 11 31 24-4 8-20 8-23 25z" transform="rotate(120 80 76)"/>
+ <path d="M75 77C54 61 48 32 67 28c21-5 38 11 31 24-4 8-20 8-23 25z" transform="rotate(240 80 76)"/>
+</g>
+<circle cx="80" cy="77" r="14" fill="#654a67" stroke="#fddc8d" stroke-width="3"/>
+<circle cx="80" cy="75" r="8" fill="url(#gold)"/>
+<path d="M32 59q5-17 23-25m65 72q-7 11-22 16" fill="none" stroke="#fff9dc" stroke-linecap="round" stroke-width="3" opacity=".78"/>
+<path d="m125 23 3 8 8 3-8 3-3 8-3-8-8-3 8-3zm-93 86 2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#fcffdf"/>
+</svg>

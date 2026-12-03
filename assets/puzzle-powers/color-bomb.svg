@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+<defs>
+<radialGradient id="sphere" cx=".33" cy=".27" r=".74"><stop stop-color="#eab6ff"/><stop offset=".31" stop-color="#9d67d1"/><stop offset=".72" stop-color="#59347e"/><stop offset="1" stop-color="#2a1950"/></radialGradient>
+<linearGradient id="ring" x2="1" y2="1"><stop stop-color="#ffc4f5"/><stop offset=".26" stop-color="#f891b0"/><stop offset=".47" stop-color="#ffc06d"/><stop offset=".68" stop-color="#fff9b4"/><stop offset=".84" stop-color="#70e7c4"/><stop offset="1" stop-color="#83b5ff"/></linearGradient>
+</defs>
+<ellipse cx="82" cy="142" rx="54" ry="10" fill="#3c223b" opacity=".39"/>
+<circle cx="80" cy="78" r="56" fill="url(#sphere)" stroke="#38244f" stroke-width="5"/>
+<path d="M41 54q15-24 39-21" fill="none" stroke="#fff7eb" opacity=".72" stroke-linecap="round" stroke-width="5"/>
+<path d="M27 81q48-39 99-26m-96 47q57 16 101-26m-85 45q43-1 63-33" fill="none" stroke="url(#ring)" stroke-width="6" stroke-linecap="round"/>
+<ellipse cx="80" cy="81" rx="72" ry="18" transform="rotate(-25 80 81)" fill="none" stroke="url(#ring)" stroke-width="4"/>
+<path d="m79 49 7 17 18 2-14 12 5 18-16-9-16 9 5-18-14-12 18-2z" fill="#fcf1d0" stroke="#baa7f5" stroke-width="2"/>
+<g fill="#fff6cb"><path d="m119 20 4 8 8 4-8 4-4 8-4-8-8-4 8-4z"/><path d="m33 112 4 8 8 4-8 4-4 8-4-8-8-4 8-4z"/><circle cx="103" cy="110" r="3"/></g>
+</svg>

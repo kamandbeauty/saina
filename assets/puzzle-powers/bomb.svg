@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+<defs>
+ <radialGradient id="body" cx=".35" cy=".28" r=".75"><stop stop-color="#ffbf9b"/><stop offset=".29" stop-color="#fb7862"/><stop offset=".66" stop-color="#b83d5d"/><stop offset="1" stop-color="#551c4d"/></radialGradient>
+ <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff6ae"/><stop offset=".48" stop-color="#f5b362"/><stop offset="1" stop-color="#863c49"/></linearGradient>
+</defs>
+<ellipse cx="75" cy="145" rx="57" ry="10" fill="#3c223b" opacity=".4"/>
+<path d="M88 46q5-23 25-26" fill="none" stroke="#7d3963" stroke-width="9" stroke-linecap="round"/>
+<path d="M88 45q5-20 25-24" fill="none" stroke="#ffe0a2" stroke-width="4" stroke-linecap="round"/>
+<path d="m115 6 4 11 12 1-8 8 2 11-10-6-10 5 2-11-8-8 12-1z" fill="#ffbf64" stroke="#fff3b5" stroke-width="2"/>
+<path d="M55 50 62 32l37 8 1 17" fill="url(#gold)" stroke="#633556" stroke-width="4"/>
+<circle cx="76" cy="93" r="51" fill="url(#body)" stroke="#5c284e" stroke-width="5"/>
+<path d="M28 103q44 33 97-13q5 14-1 25-56 44-93 8z" fill="url(#gold)" opacity=".91"/>
+<path d="M34 77q8-17 26-21" fill="none" stroke="#fff1cd" stroke-linecap="round" stroke-width="5" opacity=".75"/>
+<path d="m72 68 6 14 15 1-11 10 3 14-13-7-13 7 3-14-11-10 15-1z" fill="#fff1a7" stroke="#854459" stroke-width="2"/>
+<circle cx="117" cy="64" r="3" fill="#ffe1a4"/><circle cx="44" cy="101" r="2" fill="#ffc676"/>
+</svg>

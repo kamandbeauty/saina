@@ -4,6 +4,7 @@
 - ۱۵۰ مرحلهٔ اصلی و مرحله‌های تکمیلیِ تولیدشده با همان منطق، تصویر مهره‌ها، موانع و قدرتی‌های قبلی
 - انتخاب مرحله، قفل مراحل آینده، تکرار مراحلِ کامل‌شده و ادامه از آخرین حرکت ذخیره‌شده
 - هدف‌های هر مرحله، امتیاز، ستاره، ابزار، جوایز و تنظیمات صدا و لرزش
+- آیکن‌های تازهٔ قدرتی‌ها با موج پنکه، انفجار شکر، ردّ پرواز کایت و اتصال رنگین به مهره‌های هدف. اثر قدرتی‌ها و تصویر مهره‌های عادی تغییر نکرده‌اند.
 - شناسهٔ نصب اندروید مستقل: `ir.emaratsaina.puzzle`. فایل ذخیره: `user://saina-puzzle.cfg`
 
 ## اجرا و خروجی گرفتن
@@ -12,6 +13,7 @@
 ```sh
 godot --headless --path . --import
 godot --headless --path . --script res://tests/test_puzzle_only.gd -- --saina-test
+godot --headless --path . --script res://tests/test_power_fx.gd -- --saina-test
 godot --headless --path . --export-debug "Android Puzzle" Saina-Puzzle.apk
 ```
 
