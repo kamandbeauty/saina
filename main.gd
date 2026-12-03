@@ -4,6 +4,7 @@ const Board = preload("res://board.gd")
 const WideGrid = preload("res://wide-grid.gd")
 const IntroCampaign = preload("res://intro-campaign.gd")
 const ProvinceTour = preload("res://province-tour.gd")
+const EndlessStages = preload("res://endless-stages.gd")
 const PowerBank = preload("res://puzzle-reward-bank.gd")
 const ComboPresentation = preload("res://puzzle-combo-presentation.gd")
 const Obstacles = preload("res://obstacles.gd")
@@ -118,6 +119,8 @@ const PUZZLE_ART := {
 	"obstacle-key.svg": preload("res://assets/obstacle-key.svg"),
 	"obstacle-jam.svg": preload("res://assets/obstacle-jam.svg"),
 	"obstacle-honey.svg": preload("res://assets/obstacle-honey.svg"),
+	"obstacle-black-sand.svg": preload("res://assets/obstacle-black-sand.svg"),
+	"frozen-slot.svg": preload("res://assets/board-v13/frozen-slot.svg"),
 	"obstacle-rug.svg": preload("res://assets/obstacle-rug.svg"),
 	"obstacle-chocolate.svg": preload("res://assets/obstacle-chocolate.svg"),
 	"obstacle-tray.svg": preload("res://assets/obstacle-tray.svg"),
@@ -146,7 +149,8 @@ var hand_button: Button
 var back_button: Button
 var tiles: Array[Button] = []
 var gems: Array[TextureRect] = []
-var frosts: Array[Panel] = []
+var frosts: Array[TextureRect] = []
+var sand_layers: Array[TextureRect] = []
 var obstacle_marks: Array[TextureRect] = []
 var honey_layers: Array[TextureRect] = []
 var obstacle_hp: Array[Label] = []
@@ -192,6 +196,9 @@ func _ready() -> void:
 	content = JSON.parse_string(FileAccess.get_file_as_string("res://puzzle-levels.json"))
 	var intro: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://puzzle-intro-v9.json"))
 	content.levels = IntroCampaign.assemble(content.levels, intro.levels)
+	content.levels[EndlessStages.SAND_LESSON] = EndlessStages.sand_lesson()
+	for i in range(20, content.levels.size()):
+		content.levels[i] = EndlessStages.with_variation(content.levels[i], i)
 	var launch_args := OS.get_cmdline_user_args()
 	test_mode = "--saina-test" in launch_args
 	rapid = test_mode
@@ -277,7 +284,7 @@ func restore_checkpoint(index: int, level: Dictionary) -> bool:
 	for key in ["moves", "score", "hammer"]:
 		if not checkpoint.get(key) is int or checkpoint[key] < 0:
 			return false
-	if checkpoint.moves < 0 or checkpoint.moves > maxi(int(level.moves), 5) or checkpoint.hammer > 1:
+	if checkpoint.moves < 0 or checkpoint.moves > maxi(maxi(int(level.moves), int(level.get("previous_moves", 0))), 5) or checkpoint.hammer > 1:
 		return false
 	var saved_goals = checkpoint.get("goals")
 	if not saved_goals is Dictionary or saved_goals.size() != level.goals.size():
@@ -498,16 +505,11 @@ func reward(index: int) -> int:
 	return 300
 
 func level_data(index: int) -> Dictionary:
+	index = maxi(0, index)
 	if index < content.levels.size():
 		return content.levels[index]
-	# Reuse validated board layouts with deterministic variation; no unbounded array growth.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = index * 7919 + 2026
-	var template_index := rng.randi_range(30, content.levels.size() - 1)
-	var level: Dictionary = content.levels[template_index].duplicate(true)
+	var level := EndlessStages.generated(content.levels, index)
 	level.title = "جورچین " + fa(index + 1)
-	# Vary move allowance conservatively without altering obstacle geometry.
-	level.moves = int(level.moves) + rng.randi_range(0, 3)
 	return level
 
 func candy_style(index: int, level_index: int) -> int:
@@ -536,36 +538,17 @@ func puzzle_play() -> void:
 	else:
 		stage_brief(current)
 
-func puzzle_levels(page: int = -1) -> void:
+func puzzle_levels(_page: int = -1) -> void:
 	var frontier := int(progress.level)
-	var per_page := 15
-	var max_page := int(maxi(content.levels.size() - 1, frontier) / per_page)
-	if page < 0:
-		page = int(frontier / per_page)
-	page = clampi(page, 0, max_page)
-	var card := show_dialog("انتخاب مرحله", "", "", Callable(), Callable(), 418, 641)
+	var resume := checkpoint_matches_layout(frontier)
+	var card := show_dialog("مسیر بی‌پایان", "", "ادامهٔ مرحله" if resume else "بازیِ مرحلهٔ فعلی",
+		puzzle_play, Callable(), 329, 446)
 	var route := ProvinceTour.for_stage(frontier)
-	var stage_line := "مرحلهٔ فعلی: " + fa(frontier + 1) + "   ·   " + str(route.province) + " / " + str(route.place)
-	label(card, Rect2(26, 59, 589, 27), stage_line, 14)
-	for slot in per_page:
-		var index := page * per_page + slot
-		if index > maxi(content.levels.size() - 1, frontier):
-			break
-		var achieved := clampi(int(progress.stars.get(index, 0)), 0, 3)
-		var tile_text := fa(index + 1) + ("  ◇" if index > frontier else ("  ▶" if index == frontier else "  " + "★".repeat(achieved)))
-		var sel := button(card, Rect2(32 + (4 - slot % 5) * 116, 95 + int(slot / 5) * 72, 110, 63), tile_text,
-			func(): stage_brief(index), index == frontier)
-		sel.disabled = index > frontier
-		var visit := ProvinceTour.for_stage(index)
-		sel.accessibility_name = "مرحلهٔ " + fa(index + 1) + "، " + str(visit.province) + ("، قفل" if sel.disabled else "")
-		sel.tooltip_text = str(visit.province) + " · " + str(visit.place)
-		var tag := panel(sel, Rect2(8, 44, 94, 15), Color(visit.ink), Color.TRANSPARENT, 6)
-		label(tag, Rect2(0, 0, 94, 14), str(visit.province), 10, CREAM)
-	var previous := button(card, Rect2(32, 352, 125, 43), "صفحهٔ قبل", func(): puzzle_levels(page - 1))
-	var following := button(card, Rect2(483, 352, 125, 43), "صفحهٔ بعد", func(): puzzle_levels(page + 1))
-	previous.disabled = page == 0
-	following.disabled = page >= max_page
-	label(card, Rect2(211, 352, 218, 43), fa(page + 1) + " از " + fa(max_page + 1), 15)
+	var current := hud_inset(card, Rect2(31, 67, 384, 111), Color("#203940"), HUD_BRONZE, 16)
+	label(current, Rect2(7, 9, 370, 45), "مرحلهٔ فعلی: " + fa(frontier + 1), 26, HUD_PAPER)
+	label(current, Rect2(7, 58, 370, 33), str(route.province) + "  ·  " + str(route.place) + "  ·  " + difficulty_name(frontier), 15, HUD_LIGHT)
+	label(card, Rect2(28, 192, 390, 27), "مرحلهٔ بعد با بردن همین مرحله باز می‌شه.", 15, INK)
+	label(card, Rect2(28, 222, 390, 25), "مراحل انتها ندارن؛ همیشه از همین‌جا جلو می‌ری.", 13, INK)
 
 func puzzle_help() -> void:
 	help()
@@ -760,7 +743,7 @@ func close_dialog(run_callback: bool = true) -> void:
 		callback.call()
 
 func stage_brief(index: int) -> void:
-	if loading or index < 0 or index > int(progress.level):
+	if loading or index < 0 or index != int(progress.level):
 		return
 	var level: Dictionary = level_data(index)
 	var resume_game: bool = checkpoint_matches_layout(index)
@@ -774,7 +757,9 @@ func stage_brief(index: int) -> void:
 	for key: String in level.goals:
 		objectives.append({"art": candy_texture(int(key), index), "count": int(level.goals[key]), "title": NAMES[candy_style(int(key), index)]})
 	if not level.get("ice",[]).is_empty():
-		objectives.append({"art": "", "count": level.ice.size(), "title": "یخ"})
+		objectives.append({"art": "frozen-slot.svg", "count": level.ice.size(), "title": "یخ‌زدگی"})
+	if not level.get("sand", []).is_empty():
+		objectives.append({"art":"obstacle-black-sand.svg", "count":Board.COUNT - level.get("holes", []).size() - level.sand.size(), "title":"خانهٔ باقی‌مانده برای پخش شن سیاه"})
 	var challenge: Dictionary = level.get("obstacle", {})
 	var obstacle_kind: String = challenge.get("kind", "")
 	var authored := Obstacles.initial(level)
@@ -840,10 +825,10 @@ func help() -> void:
 	show_dialog("چطور بازی کنم؟", "سه مهرهٔ هم‌شکل را جور کن. چهار مهره در یک خط موشک، پنج مهره بمب رنگی، تقاطع بمب، و چهار مهره در یک مربع کایت می‌دهد. سکه‌ها رو می‌تونی برای حرکت اضافه یا بستهٔ ابزار خرج کنی.", "فهمیدم", close_dialog, Callable(), 265)
 
 func difficulty_name(index: int) -> String:
-	return {"normal":"معمولی", "hard":"سخت", "expert":"فوق‌سخت"}.get(level_data(index).get("difficulty", "normal"), "معمولی")
+	return {"easy":"آسان", "normal":"معمولی", "hard":"سخت", "expert":"فوق‌سخت"}.get(level_data(index).get("difficulty", "normal"), "معمولی")
 
 func enter_stage(index: int, starter: Variant = [], resume: bool = true) -> void:
-	if loading or index < 0 or (not test_mode and index > int(progress.level)):
+	if loading or index < 0 or index != int(progress.level):
 		return
 	sync_rewards()
 	if not test_mode and int(progress.events.lives) <= 0 and not (resume and checkpoint_matches_layout(index)):
@@ -869,6 +854,8 @@ func enter_stage(index: int, starter: Variant = [], resume: bool = true) -> void
 	start_level(index, starter, resume)
 
 func start_level(index: int, starter: Variant = [], resume: bool = true) -> void:
+	if index < 0 or (not test_mode and index != int(progress.level)):
+		return
 	var level: Dictionary = level_data(index)
 	screen = "board"
 	active_level = index
@@ -934,6 +921,7 @@ func start_level(index: int, starter: Variant = [], resume: bool = true) -> void
 	tiles.clear()
 	gems.clear()
 	frosts.clear()
+	sand_layers.clear()
 	obstacle_marks.clear()
 	obstacle_hp.clear()
 	honey_layers.clear()
@@ -944,13 +932,16 @@ func start_level(index: int, starter: Variant = [], resume: bool = true) -> void
 		var tile := button(view, Rect2(x, y, TILE_SIZE, TILE_SIZE), "", func(): choose(i))
 		tile.visible = not board.blocked.has(i)
 		tiles.append(tile)
+		var sand := picture(tile, Rect2(0, 0, TILE_SIZE, TILE_SIZE), "obstacle-black-sand.svg")
+		sand.hide()
+		sand_layers.append(sand)
 		var honey := picture(tile, Rect2(0, 0, TILE_SIZE, TILE_SIZE), "obstacle-honey.svg")
 		honey.hide()
 		honey_layers.append(honey)
 		var gem := picture(tile, Rect2(GEM_PAD, GEM_PAD, GEM_SIZE, GEM_SIZE), "")
 		gem.pivot_offset = Vector2.ONE * GEM_SIZE * .5
 		gems.append(gem)
-		var frost := panel(tile, Rect2(1, 1, TILE_SIZE - 2, TILE_SIZE - 2), Color("#9fe4ff3c"), Color("#b1ecff"), 8)
+		var frost := picture(tile, Rect2(0, 0, TILE_SIZE, TILE_SIZE), "frozen-slot.svg")
 		frosts.append(frost)
 		obstacle_marks.append(picture(tile, Rect2(2, 2, 17, 17), ""))
 		obstacle_hp.append(label(tile, Rect2(TILE_SIZE - 16, 0, 15, 16), "", 10, GOLD))
@@ -1223,7 +1214,8 @@ func render_board() -> void:
 	var challenge_kind: String = level.get("obstacle", {}).get("kind", "")
 	var remaining: int = board.obstacle_count(challenge_kind) if not challenge_kind.is_empty() else 0
 	var crates: int = board.obstacle_count("crate")
-	var signature: Array = [goals.duplicate(), board.ice_left(), crates, remaining]
+	var sand_remaining: int = maxi(0, board.sand_goal() - board.sand_count())
+	var signature: Array = [goals.duplicate(), board.ice_left(), crates, remaining, sand_remaining]
 	if signature != target_signature:
 		target_signature = signature
 		for node in target_strip.get_children():
@@ -1232,7 +1224,9 @@ func render_board() -> void:
 		for key: String in goals:
 			add_target(candy_texture(int(key)), int(goals[key]))
 		if not level_data(active_level).get("ice", []).is_empty():
-			add_target("", board.ice_left())
+			add_target("frozen-slot.svg", board.ice_left())
+		if board.sand_goal() > 0:
+			add_target("obstacle-black-sand.svg", sand_remaining)
 		var had_crates := false
 		for entry in Obstacles.initial(level).values():
 			had_crates = had_crates or entry.kind == "crate"
@@ -1275,6 +1269,8 @@ func render_board() -> void:
 		tiles[i].tooltip_text = Obstacles.NAMES[obstacle_kind] if not obstacle_kind.is_empty() else ("بلوک کاخ" if brick else (POWER_NAMES[kind] if kind else NAMES[candy_style(board.cells[i], active_level)]))
 		var file := Obstacles.art(obstacle_kind, int(obstacle.get("hp", 2))) if tray or (brick and not obstacle_kind.is_empty()) else ("palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else ("rocket.svg" if kind <= 2 else ("bomb.webp" if kind == 3 else ("kite.webp" if kind == 4 else "color-bomb.svg")))))
 		gems[i].texture = texture_asset(file)
+		sand_layers[i].visible = board.sand.has(i)
+		sand_layers[i].modulate.a = 1.0
 		honey_layers[i].visible = obstacle_kind == "honey"
 		var mark_visible := not obstacle_kind.is_empty() and obstacle_kind != "honey" and not brick and not tray
 		obstacle_marks[i].visible = mark_visible
@@ -1286,7 +1282,9 @@ func render_board() -> void:
 		gems[i].rotation = PI * .5 if show_power and kind == 2 else 0.0
 		gems[i].modulate = Color.WHITE
 		frosts[i].visible = board.frost[i] > 0
-		frosts[i].modulate.a = .9 if board.frost[i] > 1 else .61
+		frosts[i].modulate.a = 1.0 if board.frost[i] > 1 else .82
+		if frosts[i].visible:
+			tiles[i].tooltip_text = "اول یخ رو بشکن؛ این مهره فعلاً جابه‌جا نمی‌شه."
 	back_button.disabled = busy
 	hint_button.disabled = busy or done
 	hammer_button.disabled = busy or done or hammer == 0
@@ -1391,6 +1389,10 @@ func choose(index: int) -> void:
 	if busy or done or index < 0 or index >= Board.COUNT or (board.cells[index] < 0 and not ((hammer_active or tool_mode in ["row","column"]) and board.bricks.has(index))):
 		return
 	_reset_hint_idle()
+	if not hammer_active and not tool_mode in ["row", "column"] and not board.swappable(index):
+		if board.frost[index] > 0:
+			message("اول یخ این خونه رو بشکن.")
+		return
 	if hammer_active and board.obstacles.get(index, {}).get("kind", "") == "lock":
 		message(Obstacles.HELP.lock)
 		return
@@ -1423,6 +1425,9 @@ func choose(index: int) -> void:
 func exchange(a: int, b: int) -> void:
 	var free_swap: bool = tool_mode == "swap" and tools_left.swap > 0
 	if busy or done or a < 0 or b < 0 or a >= Board.COUNT or b >= Board.COUNT or a == b or (not free_swap and not Board.adjacent(a, b)) or board.cells[a] < 0 or board.cells[b] < 0:
+		return
+	if not board.swappable(a) or not board.swappable(b):
+		message("اول یخ این خونه رو بشکن.")
 		return
 	_reset_hint_idle()
 	busy = true
@@ -1527,7 +1532,12 @@ func resolve(step: Dictionary, spend_turn: bool = false, from_swap: bool = false
 			elif hit_kind == "honey":
 				honey_hits.append(index)
 		cleared_honey = cleared_honey or not honey_hits.is_empty()
+		var iced_count := {}
+		for cell: int in removed:
+			if board.frost[cell] > 0:
+				iced_count[cell] = true
 		board.apply_round(step, goals)
+		var sand_spread: Array[int] = board.last_sand_spread.duplicate()
 		round += 1
 		score += removed.size() * 10 * round
 		render_board()
@@ -1545,6 +1555,11 @@ func resolve(step: Dictionary, spend_turn: bool = false, from_swap: bool = false
 				var source_index: int = goal_tokens[fruit]
 				toss_to_goal(int(fruit), source_index, impact_delay.get(source_index, 0.0))
 			var burst := create_tween().set_parallel(true)
+			for cell: int in iced_count:
+				palace_flash("match_snap", tile_center(cell), Color("#a5eaff"), 25, .26, impact_delay.get(cell, 0.0))
+			for cell: int in sand_spread:
+				sand_layers[cell].modulate.a = 0.0
+				burst.tween_property(sand_layers[cell], "modulate:a", 1.0, .15).set_delay(impact_delay.get(cell, 0.0) + .025)
 			for index: int in crate_hits:
 				var broken: bool = crate_hits[index]
 				var jewel: TextureRect = gems[index]
@@ -1837,9 +1852,9 @@ func palace_flash(kind: String, center: Vector2, tint: Color, radius: float, len
 	effect.z_index = 4
 	sugar_layer.add_child(effect)
 
-func ignite_removed_cells(hits: Dictionary) -> void:
+func ignite_removed_cells(hits: Dictionary, fire_origin: Vector2 = Vector2.INF) -> void:
 	if not hits.is_empty():
-		CellFire.new().play(sugar_layer, Vector2(GRID_X, GRID_Y), Board.COLS, Board.ROWS, STEP, TILE_SIZE, hits)
+		CellFire.new().play(sugar_layer, Vector2(GRID_X, GRID_Y), Board.COLS, Board.ROWS, STEP, TILE_SIZE, hits, fire_origin)
 
 func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hits: Dictionary = {}, full_blast: bool = false) -> Dictionary:
 	var impacts := {}
@@ -1856,8 +1871,9 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 				set_tile_fuse(index, false)
 		# A wave of ignition times, not an airborne flame. The only active
 		# cells are from the removal plan, so damaged crates and holes stay clear.
-		ignite_removed_cells(fire_hits)
+		ignite_removed_cells(fire_hits, middle)
 		return impacts
+	var blast_origin := Vector2.INF
 	var active_count := 0
 	var link_budget := 9
 	var hero := Vector2.ZERO
@@ -1898,6 +1914,8 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 					impacts[target] = maxf(impacts.get(target, 0.0), .095 + absf(delta.dot(axis)) * .00058)
 		elif kind == 3:
 			set_tile_fuse(index, false)
+			if not blast_origin.is_finite():
+				blast_origin = center
 			for target: int in affected:
 				var distance := tile_center(target).distance_to(center)
 				if distance < STEP * 1.5:
@@ -1944,7 +1962,7 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 		palace_flash("combo", hero, GOLD, 108, .52, .12)
 	for cell: int in fire_hits:
 		fire_hits[cell] = impacts[cell]
-	ignite_removed_cells(fire_hits)
+	ignite_removed_cells(fire_hits, blast_origin)
 	return impacts
 
 func sparkles(parent: Control, center: Vector2, amount: int, radius: float) -> void:

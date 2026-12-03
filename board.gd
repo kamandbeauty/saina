@@ -10,6 +10,9 @@ const MAX_HONEY_GROWTH := 4
 var obstacles: Dictionary = {}
 var _honey_seeds: Array[int] = []
 var trays: Dictionary = {}
+var sand: Dictionary = {}
+var last_sand_spread: Array[int] = []
+var _sand_seeds: Array[int] = []
 
 var cells: Array[int] = []
 var specials: Array[int] = []
@@ -39,13 +42,18 @@ func create(level: Dictionary) -> void:
 	for index in level.get("bricks", []):
 		if not blocked.has(int(index)):
 			bricks[int(index)] = true
+	_sand_seeds = _sand_origins(level, blocked)
+	sand.clear()
+	last_sand_spread.clear()
+	for index: int in _sand_seeds:
+		sand[index] = true
 	specials.resize(COUNT)
 	specials.fill(0)
 	frost.resize(COUNT)
 	frost.fill(0)
 	for i in range(level.get("ice", []).size()):
 		var index: int = level.ice[i]
-		if not blocked.has(index) and not bricks.has(index):
+		if index >= 0 and index < COUNT and not blocked.has(index) and not bricks.has(index) and not trays.has(index):
 			frost[index] = 2 if i < int(level.get("hard", 0)) else 1
 	shuffle()
 	_plant_starter_powers(level.get("starter_powers", {}))
@@ -88,18 +96,26 @@ func shuffle() -> void:
 			if index % COLS > 0 and index >= COLS and cells[index-1] == cells[index-COLS] and cells[index-1] == cells[index-COLS-1]:
 				allowed.erase(cells[index-1])
 			cells[index] = allowed[rng.randi_range(0, allowed.size() - 1)]
-		if runs().is_empty() and not hint().is_empty():
-			return
-	# All current layouts contain adjacent playable cells. Guarantee a legal
-	# move even in the improbable event that 200 clean boards have no match.
-	for a in COUNT:
-		if cells[a] < 0:
-			continue
-		for b in [a + 1, a + COLS]:
-			if adjacent(a, b) and cells[b] >= 0:
-				if specials[a] == 0:
-					specials[a] = 1
+		if runs().is_empty():
+			if not hint().is_empty() or _first_swappable_pair().is_empty():
 				return
+	# If no ordinary match is possible, make a usable power rather than
+	# suggesting a frozen candy or changing the authored ice overlay.
+	var rescue := _first_swappable_pair()
+	if rescue.size() == 2 and specials[rescue[0]] == 0:
+		specials[rescue[0]] = 1
+
+func swappable(index: int) -> bool:
+	return index >= 0 and index < cells.size() and index < frost.size() and cells[index] >= 0 and frost[index] == 0
+
+func _first_swappable_pair() -> Array[int]:
+	for a in COUNT:
+		if not swappable(a):
+			continue
+		for b: int in [a + 1, a + COLS]:
+			if adjacent(a, b) and swappable(b):
+				return [a, b]
+	return []
 
 static func adjacent(a: int, b: int) -> bool:
 	return a >= 0 and b >= 0 and a < COUNT and b < COUNT and abs(a % COLS - b % COLS) + abs((a / COLS) - (b / COLS)) == 1
@@ -138,10 +154,10 @@ func runs() -> Array[Dictionary]:
 
 func hint() -> Array[int]:
 	for a in COUNT:
-		if cells[a] < 0:
+		if not swappable(a):
 			continue
 		for b: int in [a + 1 if a % COLS < COLS - 1 else -1, a + COLS]:
-			if b < 0 or b >= COUNT or cells[b] < 0:
+			if not swappable(b):
 				continue
 			if specials[a] > 0 or specials[b] > 0:
 				return [a, b]
@@ -160,10 +176,10 @@ func hint_for_goals(goals: Dictionary) -> Array[int]:
 	var best: Array[int] = []
 	var best_rank := -1
 	for a in COUNT:
-		if cells[a] < 0:
+		if not swappable(a):
 			continue
 		for b: int in [a + 1 if a % COLS < COLS - 1 else -1, a + COLS]:
-			if b < 0 or b >= COUNT or cells[b] < 0:
+			if not swappable(b):
 				continue
 			if specials[a] == 0 and specials[b] == 0 and cells[a] == cells[b]:
 				continue
@@ -207,6 +223,10 @@ func _hint_rank(preview: Dictionary, goals: Dictionary) -> int:
 	for creation: Dictionary in preview.creations:
 		var kind := int(creation.kind)
 		rank += 11 if kind == 5 else (8 if kind == 3 or kind == 4 else 6)
+		if frost[creation.index] > 0:
+			rank += 20
+	if not _sand_seeds.is_empty():
+		rank += 22 * _sand_extensions(preview.removed).size()
 	return rank
 
 func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> Dictionary:
@@ -500,12 +520,66 @@ func _honey_reachable(seeds: Array[int], holes: Dictionary) -> Dictionary:
 				queue.append(other)
 	return reachable
 
+func sand_count() -> int:
+	return sand.size()
+
+func sand_goal() -> int:
+	return 0 if _sand_seeds.is_empty() else COUNT - blocked.size()
+
+func _sand_origins(level: Dictionary, holes: Dictionary) -> Array[int]:
+	var seeds: Array[int] = []
+	var authored: Variant = level.get("sand", [])
+	if not authored is Array:
+		return seeds
+	for value: Variant in authored:
+		if not (value is int or value is float) or not (value >= 0 and value < COUNT) or value != int(value):
+			continue
+		var cell := int(value)
+		if not holes.has(cell) and not seeds.has(cell):
+			seeds.append(cell)
+	seeds.sort()
+	return seeds
+
+func _sand_coverage(origins: Array[int], permitted: Dictionary) -> Array[int]:
+	var visited: Dictionary = {}
+	var queue := origins.duplicate()
+	for index: int in origins:
+		visited[index] = true
+	var cursor := 0
+	while cursor < queue.size():
+		var origin: int = queue[cursor]
+		cursor += 1
+		for index: int in [origin - COLS, origin + COLS, origin - 1, origin + 1]:
+			if adjacent(origin, index) and permitted.has(index) and not visited.has(index):
+				visited[index] = true
+				queue.append(index)
+	return queue
+
+func _sand_extensions(removed: Dictionary) -> Array[int]:
+	if sand.is_empty() or sand.size() >= sand_goal() or removed.is_empty():
+		return []
+	var permitted: Dictionary = {}
+	for index: int in removed:
+		if index >= 0 and index < COUNT and not blocked.has(index) and not sand.has(index):
+			permitted[index] = true
+	if permitted.is_empty():
+		return []
+	var sources: Array[int] = []
+	sources.assign(sand.keys())
+	sources.sort()
+	# Only removed slots can carry the frontier through this wave. Untouched
+	# cells and holes break the connection, even if a nearby cell was cleared.
+	return _sand_coverage(sources, permitted).slice(sources.size())
+
 func snapshot() -> Dictionary:
 	var data := {"cells":cells.duplicate(), "specials":specials.duplicate(), "frost":frost.duplicate(), "blocked":blocked.duplicate(), "bricks":bricks.duplicate(), "obstacles":obstacles.duplicate(true), "trays":trays.duplicate(), "rng":rng.state}
 	if not _honey_seeds.is_empty():
 		# The static layout distinguishes two honey levels with identical holes,
 		# including when every original honey tile has already been cleared.
 		data["honey_seeds"] = _honey_seeds.duplicate()
+	if not _sand_seeds.is_empty():
+		data["sand_seeds"] = _sand_seeds.duplicate()
+		data["sand"] = sand.duplicate()
 	return data
 
 func restore(data: Dictionary, level: Dictionary) -> bool:
@@ -513,6 +587,22 @@ func restore(data: Dictionary, level: Dictionary) -> bool:
 		if not data.get(key) is Array or data[key].size() != COUNT:
 			return false
 	if not data.get("blocked") is Dictionary or not data.get("bricks") is Dictionary or not data.get("rng") is int:
+		return false
+	var sand_seeds := _sand_origins(level, data.blocked)
+	var saved_sand_seeds: Variant = data.get("sand_seeds", [])
+	var saved_sand: Variant = data.get("sand", {})
+	if not saved_sand_seeds is Array or saved_sand_seeds != sand_seeds or not saved_sand is Dictionary:
+		return false
+	if not sand_seeds.is_empty() and not data.has("sand"):
+		return false
+	for index: Variant in saved_sand:
+		if (not index is int or index < 0 or index >= COUNT or data.blocked.has(index)
+				or not saved_sand[index] is bool or not saved_sand[index]):
+			return false
+	for index: int in sand_seeds:
+		if not saved_sand.has(index):
+			return false
+	if _sand_coverage(sand_seeds, saved_sand).size() != saved_sand.size():
 		return false
 	var initial := Obstacles.initial(level)
 	var honey_seeds := _honey_seeds_for(initial)
@@ -594,6 +684,9 @@ func restore(data: Dictionary, level: Dictionary) -> bool:
 	obstacles = saved_obstacles.duplicate(true)
 	trays = saved_trays.duplicate()
 	_honey_seeds = honey_seeds
+	_sand_seeds = sand_seeds
+	sand = saved_sand.duplicate()
+	last_sand_spread.clear()
 	rng.state = data.rng
 	return runs().is_empty() and not hint().is_empty()
 
@@ -610,6 +703,9 @@ func obstacle_count(kind: String) -> int:
 	return count
 
 func apply_round(step: Dictionary, goals: Dictionary) -> void:
+	last_sand_spread = _sand_extensions(step.removed)
+	for index: int in last_sand_spread:
+		sand[index] = true
 	for index in step.hits:
 		if not obstacles.has(index):
 			continue
@@ -618,6 +714,9 @@ func apply_round(step: Dictionary, goals: Dictionary) -> void:
 			obstacles.erase(index)
 	for creation in step.creations:
 		specials[creation.index] = creation.kind
+		# A match that turns its center into a power still strikes that ice.
+		if frost[creation.index] > 0:
+			frost[creation.index] -= 1
 	for index: int in step.removed:
 		var key := str(cells[index])
 		if int(goals.get(key, 0)) > 0:
@@ -627,6 +726,8 @@ func apply_round(step: Dictionary, goals: Dictionary) -> void:
 
 func won(goals: Dictionary) -> bool:
 	if not bricks.is_empty() or ice_left() > 0 or not obstacles.is_empty() or not trays.is_empty():
+		return false
+	if sand_count() < sand_goal():
 		return false
 	for left in goals.values():
 		if int(left) > 0:

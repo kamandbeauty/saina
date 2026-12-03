@@ -81,22 +81,14 @@ func _run() -> void:
 		quit(1)
 		return
 	picker.pressed.emit()
-	var future := button_inside(game.overlay, "۳  ◇")
-	var first := button_inside(game.overlay, "۱  ★")
-	require(future != null and future.disabled, "Unreached stages remain locked")
-	if not require(first != null and not first.disabled, "Previously completed stage is replayable"):
-		quit(1)
-		return
+	require(button_inside(game.overlay, "ادامهٔ مرحله") != null, "Endless route only offers the current saved stage")
+	require(button_inside(game.overlay, "۱  ★") == null and button_inside(game.overlay, "۳  ◇") == null, "There are no past or future stage buttons")
 	frontier = game.checkpoint.duplicate(true)
-	first.pressed.emit()
-	start = button_inside(game.overlay, "شروع مرحله")
-	if not require(start != null, "Replay has a valid entry point"):
-		quit(1)
-		return
-	start.pressed.emit()
-	require(game.active_level == 0 and game.checkpoint == frontier, "Replay leaves the live checkpoint intact")
-	game.complete_stage()
-	require(game.checkpoint == frontier and int(game.progress.level) == 1, "Replay wins preserve the next puzzle and its checkpoint")
+	var route: Control = game.overlay
+	game.stage_brief(0)
+	await game.enter_stage(0, [], false)
+	await game.enter_stage(2, [], false)
+	require(game.screen == "home" and game.overlay == route and game.checkpoint == frontier, "Direct clicks on past or future stages cannot start gameplay")
 	if not failed:
-		print("PUZZLE ONLY PASS: boot, menu, real move, resume, results, locks, replay, isolated progress")
+		print("PUZZLE ONLY PASS: boot, menu, move, resume, next stage, forward-only access, isolated progress")
 	quit(1 if failed else 0)

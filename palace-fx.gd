@@ -317,20 +317,37 @@ func _draw_rocket(t: float) -> void:
 
 
 func _draw_wood(t: float, fade: float, shatter: bool) -> void:
-	var parts := rays.size() if shatter else mini(rays.size(), 4)
-	var throw_distance := (maxf(radius, 29.0) * 1.14) if shatter else (maxf(radius, 22.0) * .52)
-	var dust := (1.0 - t) * (.27 if shatter else .14)
-	draw_circle(Vector2.ZERO, 7.0 + throw_distance * .43 * t, Color("#d6a86f", dust), true, -1.0, true)
-	for i in parts:
-		var dir := rays[i]
-		var tip := dir.normalized().rotated((5.0 + float(i) * .37) * t) * (5.0 if shatter else 3.0)
-		var side := tip.orthogonal() * .43
-		var p := dir * throw_distance * t * (1.34 - .34 * t) + Vector2.DOWN * throw_distance * .46 * t * t
-		draw_colored_polygon(PackedVector2Array([p - tip - side, p + tip - side * .65,
-			p + tip * .73 + side, p - tip * .57 + side * .77]), Color("#986341" if i % 2 == 0 else "#d09860", fade))
-		draw_line(p - tip - side, p + tip - side * .65, Color("#ffe4ac", .84 * fade), 1.35, true)
-	if not shatter:
-		var a := Vector2(-1, -1) * (4.0 + radius * .12)
-		var b := Vector2(1, 1) * (5.0 + radius * .12)
-		draw_polyline(PackedVector2Array([a, Vector2(-1.0, 2.5), Vector2(3.0, -.5), b]),
-			Color("#693929", fade * .89), 2.4, true)
+	var range_px := (maxf(radius, 29.0) * 1.04) if shatter else (maxf(radius, 24.0) * .66)
+	var opened := 1.0 - pow(1.0 - t, 2.45)
+	var dust := (1.0 - t) * (.21 if shatter else .12)
+	draw_circle(Vector2.ZERO, 7.0 + range_px * .40 * t, Color("#d6a86f", dust), true, -1.0, true)
+	var plank_count := 8 if shatter else 4
+	for i in plank_count:
+		var ray := rays[(i * (2 if shatter else 4) + 1) % rays.size()]
+		var launch := range_px * (.53 + .15 * float(i % 4))
+		var home := Vector2(-4.5 + float(i % 3) * 4.5, (float(i % 4) - 1.5) * 3.9)
+		var p := home + ray * launch * opened + Vector2.DOWN * range_px * .42 * t * t
+		var tilt := (float(i % 3) - 1.0) * .22 + (2.65 + float(i % 3) * .51) * t * (1.0 if i % 2 == 0 else -1.0)
+		var axis := Vector2.from_angle(tilt)
+		var half := (8.3 + float(i % 4) * 1.65) if shatter else (6.2 + float(i % 3) * 1.7)
+		var side := axis.orthogonal() * (2.7 + float(i % 3) * .42)
+		var end := axis * half
+		# Uneven board tips, a darker thickness face, then a readable grain line.
+		var outline := PackedVector2Array([p-end-side, p+end*.68-side, p+end-side*.60, p+end*.69-side*.09,
+			p+end*.91+side*.22, p+end*.56+side, p-end*.74+side,p-end+side*.43])
+		var thickness := PackedVector2Array([p-end*.73+side, p+end*.56+side, p+end*.91+side*.22,
+			p+end*.68+side*1.35, p-end*.67+side*1.43])
+		draw_colored_polygon(thickness, Color("#57382d", fade))
+		draw_colored_polygon(outline, Color("#9c6a4e" if i % 2 == 0 else "#bd895b", fade))
+		draw_line(p-end*.91-side*.90,p+end*.63-side*.90,Color("#ebc991",.92*fade),1.25,true)
+		draw_line(p-end*.81+side*.14,p+end*.58+side*.29,Color("#5b392f",.67*fade),.85,true)
+		if shatter and i % 3 == 0:
+			draw_line(p-end*.54-side*.75,p-end*.60+side*.87,Color("#6d6356",fade),2.1,true)
+	var splinters := 10 if shatter else 3
+	for i in splinters:
+		var ray := rays[(i * 3) % rays.size()]
+		var p := ray * range_px * (1.08 + float(i % 3) * .11) * opened + Vector2.DOWN * range_px * .48 * t * t
+		var shard := ray.normalized().rotated((3.0 + float(i) * .8) * t) * (2.0 + float(i % 3) * .7)
+		var width := shard.orthogonal() * .28
+		draw_colored_polygon(PackedVector2Array([p - shard, p + width, p + shard * 1.28, p - width * .54]),
+			Color("#e3b585" if i % 2 == 0 else "#8a5942", fade))

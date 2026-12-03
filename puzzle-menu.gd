@@ -103,7 +103,7 @@ static func build(game: Control) -> void:
 	var state: String = "از آخرین حرکت ادامه بده" if resume else "هدف تازه، مهره‌های آشنا"
 	_label(game, card, Rect2(26, 276, 363, 24), state, 13, SOFT, false)
 
-	var levels := _action(game, card, Rect2(26, 317, 363, 50), "انتخاب مرحله", Callable(game, "puzzle_levels"))
+	var levels := _action(game, card, Rect2(26, 317, 363, 50), "مسیر بی‌پایان", Callable(game, "puzzle_levels"))
 	levels.name = "PuzzleLevels"
 	var help := _action(game, card, Rect2(26, 376, 174, 33), "راهنمای بازی", Callable(game, "puzzle_help"))
 	help.name = "PuzzleHelp"

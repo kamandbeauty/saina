@@ -2,12 +2,15 @@ extends SceneTree
 # Deterministic greedy player uses the production board rules, without UI.
 const Board = preload("res://board.gd")
 const IntroCampaign = preload("res://intro-campaign.gd")
+const EndlessStages = preload("res://endless-stages.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
 
 func value(board: Board, step: Dictionary, goals: Dictionary) -> float:
 	var result: float = float(step.removed.size()) * .15 + step.creations.size()*4.0 + step.hits.size()*18.0
+	if board.sand_goal() > 0:
+		result += board._sand_extensions(step.removed).size() * 32.0
 	for i: int in step.hits:
 		if board.obstacles.get(i, {}).get("kind", "") == "honey":
 			result += 17.0
@@ -27,10 +30,10 @@ func best_move(board: Board, goals: Dictionary) -> Array:
 	var best := -1.0
 	var choice: Array = []
 	for a in Board.COUNT:
-		if board.cells[a] < 0:
+		if not board.swappable(a):
 			continue
 		for b: int in [a+1 if a%Board.COLS < Board.COLS-1 else -1, a+Board.COLS]:
-			if b < 0 or b >= Board.COUNT or board.cells[b] < 0:
+			if not board.swappable(b):
 				continue
 			if board.cells[a] == board.cells[b] and board.specials[a] == 0 and board.specials[b] == 0:
 				continue
@@ -108,6 +111,9 @@ func run() -> void:
 	var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://puzzle-levels.json"))
 	var intro: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://puzzle-intro-v9.json"))
 	var levels := IntroCampaign.assemble(authored.levels, intro.levels)
+	levels[EndlessStages.SAND_LESSON] = EndlessStages.sand_lesson()
+	for i in range(20, levels.size()):
+		levels[i] = EndlessStages.with_variation(levels[i], i)
 	var unsolved: Array = []
 	var total := 0
 	var count := 0
@@ -118,18 +124,19 @@ func run() -> void:
 	var attempts := 8
 	for arg in args:
 		if arg.begins_with("--from="):
-			start = clampi(int(arg.get_slice("=", 1)), 1, levels.size())
+			start = maxi(1, int(arg.get_slice("=", 1)))
 		elif arg.begins_with("--to="):
-			end = clampi(int(arg.get_slice("=", 1)), 1, levels.size())
+			end = maxi(1, int(arg.get_slice("=", 1)))
 		elif arg.begins_with("--attempts="):
 			attempts = clampi(int(arg.get_slice("=", 1)), 1, 50)
 	for index in range(start - 1, end):
-		if obstacles_only and not levels[index].has("obstacle"):
+		var stage: Dictionary = levels[index] if index < levels.size() else EndlessStages.generated(levels, index)
+		if obstacles_only and not stage.has("obstacle"):
 			continue
 		count += 1
 		var wins := 0
 		for attempt in attempts:
-			if play(levels[index], (index+1)*1000+attempt):
+			if play(stage, (index+1)*1000+attempt):
 				wins += 1
 		total += wins
 		print("Level %02d: %d/%d wins" % [index+1,wins,attempts])
