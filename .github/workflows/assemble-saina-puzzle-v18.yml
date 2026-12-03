@@ -1,0 +1,40 @@
+name: Assemble the Saina Puzzle v18 APK
+on:
+  push:
+    branches: [feat/saina-puzzle-only]
+    paths: ['builds/apk-v18-parts/SHA256SUMS']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: saina-v18-apk-assembly
+  cancel-in-progress: false
+jobs:
+  assemble:
+    if: github.repository == 'kamandbeauty/saina' && github.ref == 'refs/heads/feat/saina-puzzle-only'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/saina-puzzle-only
+      - name: Verify the original signed build and commit its exact bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          parts=builds/apk-v18-parts
+          apk=builds/Saina-Puzzle-v18-Glass-arm64.apk
+          if [ -f "$apk" ]; then
+            printf '%s  %s\n' 2fd97a8cac5f574c53507f41d13170f1bddc441175082e8392ead6d098766b63 "$apk" | sha256sum -c -
+            exit 0
+          fi
+          test -f "$parts/SHA256SUMS"
+          cat "$parts"/part-* > "$apk"
+          printf '%s  %s\n' 2fd97a8cac5f574c53507f41d13170f1bddc441175082e8392ead6d098766b63 "$apk" | sha256sum -c -
+          unzip -tq "$apk"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f -- "$apk"
+          git rm -r -- "$parts"
+          git -c advice.detachedHead=false commit -m "Store the verified v18 Puzzle APK as a single branch file"
+          git push origin HEAD:refs/heads/feat/saina-puzzle-only
