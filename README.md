@@ -8,6 +8,9 @@
 - انتخاب مرحله، قفل مراحل آینده، تکرار مراحلِ کامل‌شده و ادامه از آخرین حرکت ذخیره‌شده؛ ذخیره‌های ۷×۷ به برد تازه منتقل می‌شوند
 - پنل‌های گرافیکی در لبه‌های صفحه؛ شمارهٔ مرحله و حرکت‌های مانده در چپ و چکش و دستِ جابه‌جایی آزاد در ابتدای پنل راست
 - راهنمای متحرکِ جابه‌جایی دو مهره پس از پنج ثانیه بی‌حرکتی؛ فیتیلهٔ بمب روی برد روشن و متحرک است
+- نخستین کمبوی دو قدرتی یا زنجیرهٔ سه‌تایی در هر مرحلهٔ جدید و هر دو برد متوالی یک قدرتی به انبار اضافه می‌کنند.
+- قبل از شروع، از هر مدل موجود حداکثر یکی انتخاب کنید؛ روی خانه‌های تصادفی مجاز فرود می‌آیند. ادامهٔ مرحله دوباره از انبار کم نمی‌کند.
+- دو قدرتی قبل از انفجار کمی بالا می‌آیند، بزرگ می‌شوند و یک دور می‌چرخند؛ حرکت و حذف مهره‌ها هم انیمیشن جداگانه دارند.
 - مهره‌های تازه با ظاهر سه‌بعدی و قدرتی‌های بازطراحی‌شده؛ قوانین و دسته‌بندی رنگ مهره‌ها ثابت مانده‌اند
 - جعبهٔ چوبی در ضربهٔ اول نیمه‌شکسته می‌شود و در ضربهٔ دوم خرد می‌شود.
 - موشک افقی و عمودی با رد آتش، بمب با انفجار و اخگر و دود، و پنل‌های جانبی با نصف عرض قبلی.
@@ -29,6 +32,8 @@ godot --headless --path . --script res://tests/test_idle_hint.gd -- --saina-test
 godot --headless --path . --script res://tests/test_heritage_backgrounds.gd -- --saina-test
 godot --headless --path . --script res://tests/test_honey_board.gd
 godot --headless --path . --script res://tests/test_intro_campaign.gd -- --saina-test
+godot --headless --path . --script res://tests/test_puzzle_reward_bank.gd
+godot --headless --path . --script res://tests/test_combo_progression.gd -- --saina-test
 godot --headless --path . --script res://level-test.gd -- --intro-only --attempts=8
 godot --headless --path . --export-debug "Android Puzzle" Saina-Puzzle.apk
 ```

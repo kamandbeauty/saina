@@ -3,6 +3,8 @@ extends Control
 const Board = preload("res://board.gd")
 const WideGrid = preload("res://wide-grid.gd")
 const IntroCampaign = preload("res://intro-campaign.gd")
+const PowerBank = preload("res://puzzle-reward-bank.gd")
+const ComboPresentation = preload("res://puzzle-combo-presentation.gd")
 const Obstacles = preload("res://obstacles.gd")
 const FONT = preload("res://assets/Vazirmatn.ttf")
 const SAVE_PATH = "user://saina-puzzle.cfg"
@@ -14,7 +16,8 @@ const Rewards = preload("res://saina-rewards.gd")
 const GameAudio = preload("res://saina-audio.gd")
 const NAMES = ["شکلات خط‌دار", "شکلات قلبی", "کاپ‌کیک گیلاسی", "آب‌نبات صورتی", "آب‌نبات رنگین‌کمانی", "دونات پسته‌ای", "پیتزا", "برگر", "بلوک کاخ", "آب‌نبات بنفش", "آب‌نبات نعنایی", "ماکارون", "کیک توت‌فرنگی", "آب‌نبات سبز گرد"]
 const CANDY_SETS = [[0, 1, 2, 13, 4], [0, 2, 3, 5, 6], [1, 5, 6, 7, 9], [0, 2, 4, 13, 11], [3, 6, 9, 10, 12]]
-const POWER_NAMES = ["", "موشکٔ افقی", "موشکٔ عمودی", "بمب", "کایت", "بمب رنگی"]
+const POWER_NAMES = ["", "موشک افقی", "موشک عمودی", "بمب", "کایت", "بمب رنگی"]
+const POWER_FILES := ["", "rocket.svg", "rocket.svg", "bomb.webp", "kite.webp", "color-bomb.svg"]
 const RAIL_WIDTH := 80.5
 const LEFT_RAIL_X := 116.0
 const RIGHT_RAIL_X := 703.5
@@ -127,7 +130,8 @@ var checkpoint: Dictionary = {}
 var target_signature: Array = []
 var tile_styles: Dictionary = {}
 var content: Dictionary
-var progress := {"level":0, "coins":0, "scores":{}, "stars":{}, "events":{}, "options":{}}
+var progress := {"level":0, "coins":0, "scores":{}, "stars":{}, "events":{}, "options":{}, "power_bank":PowerBank.normalize(null), "combo_awarded_through":-1}
+var stage_combo_reward := 0
 var board = Board.new()
 var view: Control
 var backdrop: TextureRect
@@ -217,6 +221,10 @@ func load_progress() -> void:
 		return
 	progress.level = maxi(0, int(file.get_value("game", "level", 0)))
 	progress.coins = maxi(0, int(file.get_value("game", "coins", 0)))
+	progress.power_bank = PowerBank.normalize(file.get_value("game", "power_bank", null))
+	var awarded: Variant = file.get_value("game", "combo_awarded_through", -1)
+	if awarded is int:
+		progress.combo_awarded_through = clampi(awarded, -1, int(progress.level))
 	for key: String in ["scores", "stars", "events", "options"]:
 		var stored: Variant = file.get_value("game", key, {})
 		if stored is Dictionary:
@@ -260,7 +268,7 @@ func save_checkpoint() -> void:
 	if active_level != int(progress.level):
 		save_progress() # Replay never replaces the live frontier checkpoint.
 		return
-	checkpoint = {"level":active_level, "layout_revision":int(level_data(active_level).get("layout_revision", 0)), "moves":moves, "score":score, "hammer":hammer, "tools":tools_left.duplicate(), "extra_used":extra_used, "extra_purchases":extra_purchases, "extra_price":extra_price, "life_charged":life_charged, "goals":goals.duplicate(), "board":board.snapshot()}
+	checkpoint = {"level":active_level, "layout_revision":int(level_data(active_level).get("layout_revision", 0)), "moves":moves, "score":score, "hammer":hammer, "tools":tools_left.duplicate(), "extra_used":extra_used, "extra_purchases":extra_purchases, "extra_price":extra_price, "life_charged":life_charged, "combo_reward":stage_combo_reward, "goals":goals.duplicate(), "board":board.snapshot()}
 	save_progress()
 
 func checkpoint_matches_layout(index: int) -> bool:
@@ -299,6 +307,8 @@ func restore_checkpoint(index: int, level: Dictionary) -> bool:
 	for purchase in extra_purchases:
 		extra_price = mini(1000000000, roundi(float(extra_price) * (4.0 / 3.0 if purchase < 2 else 1.05)))
 	life_charged = checkpoint.get("life_charged", false) == true
+	var earned: Variant = checkpoint.get("combo_reward", 0)
+	stage_combo_reward = clampi(earned, 0, 5) if earned is int else 0
 	var saved_tools = checkpoint.get("tools", {})
 	if saved_tools is Dictionary:
 		for key in tools_left:
@@ -780,13 +790,14 @@ func close_dialog(run_callback: bool = true) -> void:
 	if run_callback and callback.is_valid():
 		callback.call()
 
-func stage_brief(index: int, starter: int = 0) -> void:
+func stage_brief(index: int) -> void:
 	if loading or index < 0 or index > int(progress.level):
 		return
 	var level: Dictionary = level_data(index)
 	var resume_game: bool = checkpoint_matches_layout(index)
+	var picks: Array[int] = []
 	var card := show_dialog("مرحلهٔ "+fa(index+1)+"  ·  "+str(level.title), "", "ادامهٔ مرحله" if resume_game else "شروع مرحله",
-		func(): enter_stage(index, starter), Callable(), 333)
+		func(): enter_stage(index, picks), Callable(), 333)
 	var chapter := IntroCampaign.chapter_title(level)
 	var brief_subtitle := "هدف‌ها  ·  " + difficulty_name(index)
 	if not chapter.is_empty():
@@ -825,16 +836,36 @@ func stage_brief(index: int, starter: int = 0) -> void:
 		else:
 			picture(token, Rect2(11, 3, 34, 34), objective.art)
 		label(token, Rect2(3, 35, 50, 20), fa(objective.count), 16, Color("#64303b"))
-	var available: bool = int(progress.level) >= 3 and not resume_game
-	label(card, Rect2(18, 152, 336, 26), "قدرتی آغاز مرحله" if available else ("مرحله از همان حرکت ذخیره‌شده ادامه پیدا می‌کند" if resume_game else "قدرتی آغاز مرحله پس از مرحلهٔ ۳ باز می‌شود"), 14)
-	var power_files := ["rocket.svg","bomb.webp","kite.webp"]
-	var kinds := [1,3,4]
-	for i in 3:
-		var kind: int = kinds[i]
-		var x := 76+i*75
-		var option := button(card, Rect2(x, 184, 69, 61), "", func(): stage_brief(index,0 if starter==kind else kind),starter==kind)
-		option.disabled = not available
-		picture(card, Rect2(x+10,190,49,47),power_files[i]).modulate.a = 1 if available else .53
+	if resume_game:
+		label(card, Rect2(18, 152, 336, 50), "مرحله از همون حرکت ذخیره‌شده ادامه پیدا می‌کنه.", 14, GOLD)
+		return
+	var title := label(card, Rect2(16, 149, 340, 26), "قدرتی‌های شروع  ·  از هر مدل یکی", 13, GOLD)
+	title.name = "StarterChooserTitle"
+	var nicknames := ["افقی", "عمودی", "بمب", "کایت", "رنگی"]
+	for kind in range(1, 6):
+		var x := 20 + (5 - kind) * 67
+		var count: int = int(progress.power_bank.stock.get(str(kind), 0))
+		var option := button(card, Rect2(x, 179, 63, 64), "", Callable())
+		option.name = "StarterPower" + str(kind)
+		option.toggle_mode = true
+		option.disabled = count <= 0
+		option.accessibility_name = POWER_NAMES[kind] + "، موجودی " + fa(count)
+		option.tooltip_text = POWER_NAMES[kind] + "  ·  موجودی " + fa(count)
+		var art := picture(option, Rect2(12, 3, 39, 39), POWER_FILES[kind])
+		art.pivot_offset = art.size * .5
+		art.rotation = PI * .5 if kind == 2 else 0.0
+		art.modulate.a = .40 if count <= 0 else 1.0
+		var badge := panel(option, Rect2(43, 3, 16, 16), Color("#5b376a"), Color("#aa7f55"), 7)
+		var counter := label(badge, Rect2(0, 0, 16, 15), fa(count), 10, CREAM)
+		counter.name = "Stock"
+		label(option, Rect2(2, 42, 59, 20), nicknames[kind - 1], 12, INK)
+		option.toggled.connect(func(on: bool):
+			if on:
+				picks.append(kind)
+			else:
+				picks.erase(kind)
+			title.text = "قدرتی‌های شروع  ·  " + (fa(picks.size()) + " انتخاب شد" if not picks.is_empty() else "از هر مدل یکی"))
+
 
 func help() -> void:
 	if busy:
@@ -844,7 +875,7 @@ func help() -> void:
 func difficulty_name(index: int) -> String:
 	return {"normal":"معمولی", "hard":"سخت", "expert":"فوق‌سخت"}.get(level_data(index).get("difficulty", "normal"), "معمولی")
 
-func enter_stage(index: int, starter: int = 0, resume: bool = true) -> void:
+func enter_stage(index: int, starter: Variant = [], resume: bool = true) -> void:
 	if loading or index < 0 or (not test_mode and index > int(progress.level)):
 		return
 	sync_rewards()
@@ -870,7 +901,7 @@ func enter_stage(index: int, starter: int = 0, resume: bool = true) -> void:
 	loading = false
 	start_level(index, starter, resume)
 
-func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
+func start_level(index: int, starter: Variant = [], resume: bool = true) -> void:
 	var level: Dictionary = level_data(index)
 	screen = "board"
 	active_level = index
@@ -887,27 +918,13 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	life_charged = false
 	tool_mode = ""
 	_reset_hint_idle()
-	if resume and restore_checkpoint(index, level):
-		pass
-	else:
+	stage_combo_reward = 0
+	var deliveries := {}
+	if not (resume and restore_checkpoint(index, level)):
 		# A failed restore may have touched the board; regenerate cleanly.
 		board.create(level)
-		if starter:
-			var centre := floori(float(Board.ROWS - 1) * .5) * Board.COLS + floori(float(Board.COLS - 1) * .5)
-			var order := [0, 1, -1, Board.COLS, -Board.COLS, 1 - Board.COLS, -1 + Board.COLS,
-				2, -2, Board.COLS + 1, -Board.COLS - 1]
-			var planted := false
-			for offset: int in order:
-				var cell := centre + offset
-				if board.cells[cell] >= 0 and board.specials[cell] == 0:
-					board.specials[cell] = starter
-					planted = true
-					break
-			if not planted:
-				for cell in Board.COUNT:
-					if board.cells[cell] >= 0 and board.specials[cell] == 0:
-						board.specials[cell] = starter
-						break
+		var requested: Array = starter if starter is Array else ([starter] if starter is int and starter > 0 else [])
+		deliveries = plant_starter_powers(requested)
 		if index == int(progress.level):
 			checkpoint.clear()
 	hammer_active = false
@@ -1011,6 +1028,84 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 		message(str(level.intro))
 	elif index == 0 and int(progress.level) == 0:
 		message("اگه گیر کردی، پنج ثانیه صبر کن تا دو مهره تکون بخورن.")
+	if not rapid and not deliveries.is_empty():
+		animate_starter_delivery(deliveries)
+
+func plant_starter_powers(requested: Array) -> Dictionary:
+	if requested.is_empty():
+		return {}
+	var cells: Array[int] = []
+	var reserve: Array[int] = []
+	for index in Board.COUNT:
+		if board.cells[index] < 0 or board.specials[index] != 0:
+			continue
+		if not board.obstacles.has(index) and board.frost[index] == 0:
+			cells.append(index)
+		else:
+			reserve.append(index)
+	# Testable across seeded boards, but separate from the gameplay RNG.
+	var chooser := RandomNumberGenerator.new()
+	chooser.seed = board.rng.state ^ 0x0B774512
+	_shuffle_starter_cells(cells, chooser)
+	_shuffle_starter_cells(reserve, chooser)
+	cells.append_array(reserve)
+	if cells.is_empty():
+		return {}
+	var claimed: Array[int] = PowerBank.redeem(progress.power_bank, requested)
+	var deliveries := {}
+	for i in mini(claimed.size(), cells.size()):
+		var index: int = cells[i]
+		var kind: int = claimed[i]
+		board.specials[index] = kind
+		deliveries[index] = kind
+	# All installed layouts have room; defend against narrower future boards.
+	for i in range(cells.size(), claimed.size()):
+		var key := str(claimed[i])
+		progress.power_bank.stock[key] += 1
+	return deliveries
+
+func _shuffle_starter_cells(cells: Array[int], chooser: RandomNumberGenerator) -> void:
+	for i in range(cells.size() - 1, 0, -1):
+		var j := chooser.randi_range(0, i)
+		var temp := cells[i]
+		cells[i] = cells[j]
+		cells[j] = temp
+
+func animate_starter_delivery(deliveries: Dictionary) -> void:
+	busy = true
+	render_board()
+	var landing := create_tween().set_parallel(true)
+	var order := 0
+	for index: int in deliveries:
+		var kind: int = deliveries[index]
+		gems[index].hide()
+		var home := tile_center(index)
+		var half := Vector2.ONE * GEM_SIZE * .5
+		var flier := picture(sugar_layer, Rect2(home - half - Vector2(0, 108), half * 2.0), POWER_FILES[kind])
+		flier.name = "StarterDelivery" + str(index)
+		flier.pivot_offset = half
+		flier.scale = Vector2.ONE * .60
+		flier.modulate.a = 0.0
+		flier.rotation = (PI * .5 if kind == 2 else 0.0) - .36
+		flier.z_index = 7
+		var delay := order * .055
+		var duration := .34
+		var final_rotation := PI * .5 if kind == 2 else 0.0
+		landing.tween_property(flier, "position", home - half, duration).set_delay(delay).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		landing.tween_property(flier, "modulate:a", 1.0, .13).set_delay(delay)
+		landing.tween_property(flier, "rotation", final_rotation, duration).set_delay(delay).set_trans(Tween.TRANS_CUBIC)
+		landing.tween_property(flier, "scale", Vector2.ONE * 1.13, duration).set_delay(delay)
+		landing.tween_property(flier, "scale", Vector2.ONE, .12).from(Vector2.ONE * 1.13).set_delay(delay + duration).set_trans(Tween.TRANS_BACK)
+		palace_flash("power_charge", home, POWER_INK[kind], 30, .32, delay + duration)
+		landing.tween_callback(func():
+			if is_instance_valid(flier):
+				flier.queue_free()
+			gems[index].show()).set_delay(delay + duration + .12)
+		order += 1
+	await landing.finished
+	busy = false
+	render_board()
+	_reset_hint_idle()
 
 func sync_rewards() -> void:
 	Rewards.synchronize(progress.events, int(Time.get_unix_time_from_system()), Time.get_date_string_from_system())
@@ -1360,8 +1455,21 @@ func exchange(a: int, b: int) -> void:
 	busy = true
 	selected = -1
 	render_board()
+	var double_power: bool = board.specials[a] > 0 and board.specials[b] > 0
 	if not rapid:
-		await animate_exchange(a,b,.14)
+		if double_power:
+			var first: TextureRect = gems[a]
+			var second: TextureRect = gems[b]
+			# The visual pair plays over the old positions. No cells/score/moves change until landing.
+			first.hide()
+			second.hide()
+			play_audio("chain")
+			await ComboPresentation.new().play(sugar_layer, first.texture, second.texture,
+				tile_center(a), tile_center(b), first.rotation, second.rotation, GEM_SIZE)
+			first.show()
+			second.show()
+		else:
+			await animate_exchange(a, b, .14)
 	board.swap_cells(a, b)
 	var forced: Array = []
 	for index: int in [a, b]:
@@ -1390,22 +1498,40 @@ func exchange(a: int, b: int) -> void:
 	var first_move := active_level == 0 and int(progress.level) == 0 and moves == int(content.levels[0].moves)
 	if not free_swap:
 		moves -= 1
-	await resolve(plan, not free_swap)
+	await resolve(plan, not free_swap, true, double_power)
 	if first_move and not done:
 		message("آفرین! هدف‌ها سمت چپن.")
 
-func animate_exchange(a: int,b: int,time: float) -> void:
+func animate_exchange(a: int, b: int, time: float) -> void:
+	if rapid:
+		return
 	var motion := create_tween().set_parallel(true)
-	var offset: Vector2 = tiles[b].position-tiles[a].position
-	for index in [a,b]:
-		gems[index].z_index = 1
-		motion.tween_property(gems[index],"position",Vector2.ONE * GEM_PAD + (offset if index==a else -offset),time).set_trans(Tween.TRANS_SINE)
-		motion.tween_property(gems[index],"scale",Vector2(1.045,1.045),time*.7).set_trans(Tween.TRANS_SINE)
+	var offset: Vector2 = tiles[b].position - tiles[a].position
+	var originals: Array[float] = [gems[a].rotation, gems[b].rotation]
+	var indexes: Array[int] = [a, b]
+	for slot in indexes.size():
+		var jewel: TextureRect = gems[indexes[slot]]
+		var travel := offset if slot == 0 else -offset
+		var sway := travel.normalized().orthogonal() * minf(12.0, travel.length() * .24)
+		var heading := originals[slot]
+		var twirl := .11 if slot == 0 else -.11
+		jewel.z_index = 2 if slot == 0 else 1
+		motion.tween_method(func(t: float):
+			var eased := smoothstep(0.0, 1.0, t)
+			var lift := sin(PI * t)
+			var thrust := sin(TAU * t)
+			jewel.position = Vector2.ONE * GEM_PAD + travel * eased + sway * lift
+			jewel.rotation = heading + twirl * thrust
+			jewel.scale = Vector2(1.0 + .11 * lift, 1.0 - .055 * lift) if absf(travel.x) >= absf(travel.y) else Vector2(1.0 - .055 * lift, 1.0 + .11 * lift),
+			0.0, 1.0, clampf(time, .10, .19))
 	await motion.finished
-	for index in [a,b]:
-		gems[index].z_index = 0
+	for slot in indexes.size():
+		var jewel: TextureRect = gems[indexes[slot]]
+		jewel.z_index = 0
+		jewel.scale = Vector2.ONE
+		jewel.rotation = originals[slot]
 
-func resolve(step: Dictionary, spend_turn: bool = false) -> void:
+func resolve(step: Dictionary, spend_turn: bool = false, from_swap: bool = false, double_power: bool = false) -> void:
 	var round := 0
 	var crafted := 0
 	var cleared_honey := false
@@ -1454,16 +1580,30 @@ func resolve(step: Dictionary, spend_turn: bool = false) -> void:
 					burst.tween_callback(func(): jewel.texture = texture_asset("obstacle-crate-cracked.svg")).set_delay(wait_time + .05)
 					burst.tween_property(jewel, "scale", Vector2(1.11, 1.11), .06).set_delay(wait_time)
 					burst.tween_property(jewel, "scale", Vector2.ONE, .12).from(Vector2(1.11, 1.11)).set_delay(wait_time + .06)
+			var chip_budget := 15 if round == 1 else 10
 			for index: int in removed:
 				var jewel: TextureRect = gems[index]
 				var wait_time: float = impact_delay.get(index, 0.0)
-				var expand := burst.tween_property(jewel,"scale",Vector2(1.14,1.14),.06)
-				expand.set_delay(wait_time).set_trans(Tween.TRANS_SINE)
-				burst.tween_property(jewel,"scale",Vector2(.23,.23),.13).from(Vector2(1.14,1.14)).set_delay(wait_time+.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-				burst.tween_property(jewel,"modulate:a",.0,.13).set_delay(wait_time+.05)
-				if not crate_hits.has(index):
-					var style := 8 if board.bricks.has(index) else candy_style(board.cells[index], active_level)
-					palace_flash("burst", tile_center(index), PIECE_FLASH[style], 46.0 if kite_hits.has(index) else 33.0, .30, wait_time)
+				if crate_hits.has(index):
+					# Keep the separate intact → crack → wood-shard treatment.
+					burst.tween_property(jewel, "scale", Vector2(1.14, 1.14), .06).set_delay(wait_time).set_trans(Tween.TRANS_SINE)
+					burst.tween_property(jewel, "scale", Vector2(.23, .23), .13).from(Vector2(1.14, 1.14)).set_delay(wait_time + .06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+					burst.tween_property(jewel, "modulate:a", .0, .13).set_delay(wait_time + .05)
+					continue
+				var armed: bool = board.specials[index] > 0
+				var candy_pose := Vector2(1.16, 1.16) if armed else Vector2(1.15, 1.22)
+				var snap_time := .045 if round < 3 else .033
+				var dissolve_time := .095 if armed else .087
+				burst.tween_property(jewel, "scale", candy_pose, snap_time).set_delay(wait_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+				burst.tween_property(jewel, "scale", Vector2(.19, .16), dissolve_time).from(candy_pose).set_delay(wait_time + snap_time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+				burst.tween_property(jewel, "modulate:a", .0, dissolve_time).set_delay(wait_time + snap_time)
+				if chip_budget > 0:
+					chip_budget -= 1
+					var style := candy_style(board.cells[index], active_level)
+					var hit_tint: Color = POWER_INK[board.specials[index]] if armed else PIECE_FLASH[style]
+					var reach := 32.0 if kite_hits.has(index) or armed else 24.0
+					palace_flash("match_snap", tile_center(index), hit_tint, reach, .24, wait_time + snap_time * .75)
+
 			if not removed.is_empty() or not crate_hits.is_empty():
 				await burst.finished
 			else:
@@ -1476,31 +1616,44 @@ func resolve(step: Dictionary, spend_turn: bool = false) -> void:
 			for index: int in falls:
 				var distance: int = falls[index].rows
 				var fresh: bool = falls[index].fresh
-				var time := .115 + distance * (.035 if round == 1 else .029)
-				var delay := float(index%Board.COLS)*.008
-				gems[index].position.y = GEM_PAD - distance * STEP - (9 if fresh else 0)
+				var flight_time := clampf(.09 + sqrt(float(distance)) * (.072 if round == 1 else .054), .117, .29)
+				var lane_delay := float(index % Board.COLS) * .004
+				var jewel: TextureRect = gems[index]
+				var lift := float(distance) * STEP + (12.0 if fresh else 0.0)
+				jewel.position.y = GEM_PAD - lift
+				jewel.scale = Vector2(.94, 1.09)
 				if fresh:
-					gems[index].modulate.a = .0
-					fall.tween_property(gems[index],"modulate:a",1.0,.10).set_delay(delay)
-				fall.tween_property(gems[index],"position:y",GEM_PAD,time).set_delay(delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-				fall.tween_property(gems[index],"scale",Vector2(1.08,.93),.044).set_delay(delay+time)
-				fall.tween_property(gems[index],"scale",Vector2.ONE,.075).from(Vector2(1.08,.93)).set_delay(delay+time+.044)
+					jewel.modulate.a = .0
+					fall.tween_property(jewel, "modulate:a", 1.0, .077).set_delay(lane_delay + .015)
+				fall.tween_property(jewel, "position:y", GEM_PAD, flight_time).set_delay(lane_delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				# A short contact squash, then one small recoil, with no row drift.
+				var hit_time := lane_delay + flight_time
+				var squash := Vector2(1.15, .81) if distance >= 3 else Vector2(1.10, .86)
+				var bounce_height := clampf(float(distance) * 1.18, 2.0, 5.2)
+				fall.tween_property(jewel, "scale", squash, .026).set_delay(hit_time).set_trans(Tween.TRANS_SINE)
+				fall.tween_property(jewel, "scale", Vector2.ONE, .088).from(squash).set_delay(hit_time + .026).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+				fall.tween_property(jewel, "position:y", GEM_PAD - bounce_height, .047).from(GEM_PAD).set_delay(hit_time + .017).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+				fall.tween_property(jewel, "position:y", GEM_PAD, .046).from(GEM_PAD - bounce_height).set_delay(hit_time + .064).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 			await fall.finished
 		if not rapid and not step.creations.is_empty():
-			var spawn_fx := create_tween().set_parallel(true)
-			spawn_fx.tween_interval(.27)
+			var spawn_fx: Tween
 			for creation in step.creations:
 				var destination: int = creation.index
 				for target: int in falls:
-					if not falls[target].fresh and target - int(falls[target].rows)*Board.COLS == creation.index:
+					if not falls[target].fresh and target - int(falls[target].rows) * Board.COLS == creation.index:
 						destination = target
 						break
 				if board.specials[destination] == creation.kind:
-					palace_flash("power_charge", tile_center(destination), POWER_INK[int(creation.kind)], 37, .39)
-					gems[destination].scale = Vector2(.76,.76)
-					spawn_fx.tween_property(gems[destination],"scale",Vector2.ONE,.27).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			if spawn_fx.is_running():
+					if spawn_fx == null:
+						spawn_fx = create_tween().set_parallel(true)
+					palace_flash("power_charge", tile_center(destination), POWER_INK[int(creation.kind)], 35, .29)
+					var jewel: TextureRect = gems[destination]
+					jewel.scale = Vector2(.74, .74)
+					spawn_fx.tween_property(jewel, "scale", Vector2(1.12, 1.12), .063).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+					spawn_fx.tween_property(jewel, "scale", Vector2.ONE, .087).from(Vector2(1.12, 1.12)).set_delay(.063).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			if spawn_fx != null:
 				await spawn_fx.finished
+
 		step = board.plan([], [], goals)
 	if board.has_effect(step):
 		board.shuffle()
@@ -1513,6 +1666,8 @@ func resolve(step: Dictionary, spend_turn: bool = false) -> void:
 			play_audio("honey")
 			palace_flash("power_charge", tile_center(grown), Color("#ffc85a"), 23, .36)
 	busy = false
+	if from_swap and round > 0 and (double_power or round >= 3):
+		maybe_award_combo_power()
 	var won: bool = board.won(goals)
 	if won:
 		complete_stage()
@@ -1535,6 +1690,23 @@ func resolve(step: Dictionary, spend_turn: bool = false) -> void:
 		message("«" + POWER_NAMES[crafted] + "» ساختی. آن را جابه‌جا کن تا فعال شود." if crafted else
 			("ترکیب زنجیره‌ای × " + fa(round) if round > 1 else "هدف‌ها سمت چپن."))
 
+func maybe_award_combo_power() -> int:
+	# A frontier stage can pay out once, even after losing or reopening it.
+	if active_level != int(progress.level) or active_level <= int(progress.combo_awarded_through):
+		return 0
+	progress.combo_awarded_through = active_level
+	stage_combo_reward = PowerBank.grant(progress.power_bank)
+	if stage_combo_reward > 0 and not rapid:
+		var notice_chip := hud_inset(sugar_layer, Rect2(270, 7, 360, 32), Color("#482558"), Color("#ddac64"), 8)
+		notice_chip.z_index = 12
+		picture(notice_chip, Rect2(8, 2, 28, 28), POWER_FILES[stage_combo_reward])
+		label(notice_chip, Rect2(31, 0, 326, 32), "جایزهٔ کمبو: " + POWER_NAMES[stage_combo_reward], 14, CREAM)
+		var fade := notice_chip.create_tween()
+		fade.tween_interval(1.40)
+		fade.tween_property(notice_chip, "modulate:a", 0.0, .24)
+		fade.tween_callback(notice_chip.queue_free)
+	return stage_combo_reward
+
 func confirm_leave_stage() -> void:
 	if busy or done:
 		return
@@ -1546,6 +1718,7 @@ func leave_failed(retry: bool) -> void:
 		Rewards.lose_life(progress.events, int(Time.get_unix_time_from_system()))
 		life_charged = true
 	if active_level == int(progress.level):
+		PowerBank.reset_streak(progress.power_bank)
 		checkpoint.clear()
 	save_progress()
 	if retry:
@@ -1635,7 +1808,9 @@ func complete_stage() -> void:
 	progress.events.wins = int(progress.events.wins) + 1
 	play_audio("win")
 	var first := active_level == int(progress.level)
+	var streak_reward := 0
 	if first:
+		streak_reward = PowerBank.finish_frontier(progress.power_bank)
 		progress.level += 1
 		progress.coins += reward(active_level) + maxi(0, moves)*MOVE_REWARD
 	var stars := 1 + int(moves >= 3) + int(moves >= 7)
@@ -1657,8 +1832,20 @@ func complete_stage() -> void:
 	arrive(star)
 	label(card, Rect2(20, 148, 332, 36), "امتیاز " + fa(score) + "  ·  حرکت مانده " + fa(moves), 16)
 	var details := fa(reward(active_level) + maxi(0, moves)*MOVE_REWARD) + " سکه گرفتی." if first else "بهترین امتیازت ذخیره شد."
-	label(card, Rect2(24, 189, 324, 33), details, 15, GOLD)
-	button(card, Rect2(22, 234, 328, 43), "بازگشت به منوی اصلی", go_home)
+	label(card, Rect2(24, 181, 324, 29), details, 15, GOLD)
+	var prizes: Array[int] = []
+	if first and stage_combo_reward > 0:
+		prizes.append(stage_combo_reward)
+	if streak_reward > 0:
+		prizes.append(streak_reward)
+	if not prizes.is_empty():
+		var prize := hud_inset(card, Rect2(22, 211, 328, 32), Color("#ebd1a5"), Color("#b68a50"), 8)
+		for i in prizes.size():
+			var icon := picture(prize, Rect2(6 + i * 31, 1, 29, 29), POWER_FILES[prizes[i]])
+			icon.pivot_offset = icon.size * .5
+			icon.rotation = PI * .5 if prizes[i] == 2 else 0.0
+		label(prize, Rect2(70, 0, 254, 32), "جایزه برای شروع مرحلهٔ بعد", 13, INK)
+	button(card, Rect2(22, 251 if not prizes.is_empty() else 234, 328, 43), "بازگشت به منوی اصلی", go_home)
 
 func tile_center(index: int) -> Vector2:
 	return tiles[index].position + Vector2.ONE * (TILE_SIZE * .5)

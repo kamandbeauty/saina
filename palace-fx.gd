@@ -43,6 +43,8 @@ func _draw() -> void:
 	var open := 1.0 - pow(1.0 - t, 3.0)
 	var fade := pow(1.0 - t, .92)
 	match kind:
+		"match_snap":
+			_match_snap(t, open, fade)
 		"fan_sweep", "beam":
 			_fan(t, fade)
 		"rocket_trail":
@@ -237,6 +239,29 @@ func _burst(t: float, open: float, fade: float) -> void:
 		var ray := rays[i * 2]
 		var p := ray * radius * open + Vector2(0, 12.0 * t * t)
 		_glint(p, 2.1 + 4.2 * fade, Color(tint if i % 2 == 0 else CREAM, fade), ray.angle())
+
+# Small confection shards use the matched candy's color, rather than a large
+# screen flash. Geometry is bounded even when several ordinary runs overlap.
+func _match_snap(t: float, open: float, fade: float) -> void:
+	var r := 3.0 + radius * open
+	var sweet := tint.lerp(Color("#fff3c6"), .24)
+	if t < .58:
+		draw_circle(Vector2.ZERO, 4.0 + r * .38, Color(sweet, .22 * fade), true, -1.0, true)
+		draw_arc(Vector2.ZERO, r * .66, -.28, TAU - .47, 21, Color(sweet, .66 * fade), 1.7, true)
+	if t < .43:
+		_star(Vector2.ZERO, 4.0 + r * .23, 4, .58, .36, Color(CREAM, .89 * fade))
+	for i in 6:
+		var ray := rays[i * 2]
+		var p := ray * r + Vector2(0, 9.0 * t * t)
+		var color := tint if i % 2 == 0 else sweet
+		if i % 3 == 0:
+			_chip(p, 1.6 + 2.4 * fade, ray.angle() + 2.8 * t, Color(color, .95 * fade))
+		else:
+			draw_circle(p, 1.1 + 1.6 * fade, Color(color, .83 * fade), true, -1.0, true)
+	for i in 3:
+		var ray := rays[3 + i * 4]
+		var p := ray * (r * .7 + 4.0) + Vector2(0, 9.0 * t * t)
+		_glint(p, 1.2 + 1.9 * fade, Color(CREAM, .77 * fade), ray.angle() + .56)
 
 func _glint(center: Vector2, width: float, color: Color, rotation: float) -> void:
 	var axis := Vector2.from_angle(rotation)
