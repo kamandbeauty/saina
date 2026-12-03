@@ -73,6 +73,7 @@ static func build(game: Control) -> void:
 	_panel(game, stage, Rect2(83, 342, 239, 44), Color("#4b2852"), Color("#ad71a1"), 22)
 	_label(game, stage, Rect2(95, 345, 215, 37), "سه مهره، یک ترکیب", 17, Color("#ffe3b6"), false)
 	_label(game, stage, Rect2(34, 392, 337, 22), "جورچین سه‌تایی", 12, SOFT, false)
+	game.add_audio_toggles(stage, Vector2(18, 17), 46)
 
 	var card := _panel(game, parent, Rect2(454, 35, 415, 430), Color("#200f30"), Color("#a674a3"), 27, true)
 	_panel(game, card, Rect2(11, 11, 393, 408), Color("#130e211f"), Color("#cb8cba41"), 21)

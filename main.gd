@@ -16,6 +16,8 @@ const GOLD = Color("#ebc97f")
 const INK = Color("#3d2935")
 const Rewards = preload("res://saina-rewards.gd")
 const GameAudio = preload("res://saina-audio.gd")
+const AudioToggle = preload("res://puzzle-audio-toggle.gd")
+const MusicTrack = preload("res://lofi rain.mp3")
 const PuzzleFoley = preload("res://puzzle-foley.gd")
 const SfxPlan = preload("res://puzzle-sfx-plan.gd")
 const NAMES = ["شکلات خط‌دار", "شکلات قلبی", "کاپ‌کیک گیلاسی", "آب‌نبات صورتی", "آب‌نبات رنگین‌کمانی", "دونات پسته‌ای", "پیتزا", "برگر", "بلوک کاخ", "آب‌نبات بنفش", "آب‌نبات نعنایی", "ماکارون", "کیک توت‌فرنگی", "آب‌نبات سبز گرد"]
@@ -133,6 +135,7 @@ const PUZZLE_ART := {
 	"obstacle-tray.svg": preload("res://assets/obstacle-tray.svg"),
 }
 var audio: GameAudio
+var audio_toggles: Array[AudioToggle] = []
 var foley: PuzzleFoley
 var checkpoint: Dictionary = {}
 var target_signature: Array = []
@@ -222,13 +225,21 @@ func _ready() -> void:
 	resized.connect(layout_screen)
 	sync_rewards()
 	if not test_mode:
-		audio = GameAudio.new()
-		add_child(audio)
-		audio.settings(progress.options)
+		install_puzzle_audio()
 		foley = PuzzleFoley.new()
 		add_child(foley)
 	go_home()
 	apply_window_mode()
+
+func install_puzzle_audio() -> void:
+	if is_instance_valid(audio):
+		return
+	audio = GameAudio.new()
+	var background := MusicTrack.duplicate() as AudioStreamMP3
+	background.loop = true
+	audio.custom_soundtrack = background
+	add_child(audio)
+	audio.settings(progress.options)
 
 func load_progress() -> void:
 	var file := SaveStore.read(SAVE_PATH)
@@ -485,6 +496,9 @@ func _set_hud_x(left_x: float, right_x: float) -> void:
 		var left := view.get_node_or_null(node_name) as Control
 		if left != null:
 			left.position.x = left_x + (RAIL_WIDTH - left.size.x) * .5
+	var audio_rail := view.get_node_or_null("PuzzleBoardAudioToggles") as Control
+	if audio_rail != null:
+		audio_rail.position.x = left_x
 	for node_name: String in ["PuzzleToolRail", "PuzzleHelpFooter"]:
 		var right := view.get_node_or_null(node_name) as Control
 		if right != null:
@@ -1031,6 +1045,8 @@ func start_level(index: int, starter: Variant = [], resume: bool = true) -> void
 	var help_button := hud_tool_card(view, Rect2(RIGHT_RAIL_X, 436, 56, 56), "راهنما", help,
 		"palace-ui-help.png", "راهنمای بازی", false)
 	help_button.name = "PuzzleHelpFooter"
+	var quick_audio := add_audio_toggles(view, Vector2(LEFT_RAIL_X, 4), 46)
+	quick_audio.name = "PuzzleBoardAudioToggles"
 	layout_screen()
 	render_board()
 	message("جعبه‌ها با دو ضربه خرد می‌شن." if board.bricks.size() else "برای جورکردن، یک مهره را به کنار بکش.")
@@ -1196,24 +1212,55 @@ func play_round_foley(event: Dictionary) -> void:
 	if is_instance_valid(foley) and bool(progress.options.get("sound", true)):
 		foley.cue(event.kind, event.gain, event.pitch)
 
+func audio_enabled(kind: String) -> bool:
+	return bool(progress.options.get(kind, kind != "music"))
+
+func add_audio_toggles(parent: Control, at: Vector2, edge: float) -> Control:
+	var strip := Control.new()
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(strip, parent, Rect2(at, Vector2(edge * 2.0 + 7, edge)))
+	for i in 2:
+		var kind: String = ["music", "sound"][i]
+		var item := AudioToggle.new()
+		item.name = "PuzzleMusicToggle" if kind == "music" else "PuzzleSfxToggle"
+		place(item, strip, Rect2(float(i) * (edge + 7), 0, edge, edge))
+		item.setup(kind, audio_enabled(kind), toggle_audio_option.bind(kind))
+		item.set_meta("puzzle_audio_kind", kind)
+		audio_toggles.append(item)
+	_prune_audio_toggles()
+	return strip
+
+func _prune_audio_toggles() -> void:
+	for i in range(audio_toggles.size() - 1, -1, -1):
+		if not is_instance_valid(audio_toggles[i]):
+			audio_toggles.remove_at(i)
+
+func toggle_audio_option(kind: String) -> void:
+	if kind not in ["music", "sound"]:
+		return
+	progress.options[kind] = not audio_enabled(kind)
+	if is_instance_valid(audio):
+		audio.settings(progress.options)
+	if kind == "sound" and not audio_enabled("sound") and is_instance_valid(foley):
+		foley.stop_all()
+	_prune_audio_toggles()
+	for item in audio_toggles:
+		var item_kind := str(item.get_meta("puzzle_audio_kind"))
+		item.set_audio_enabled(audio_enabled(item_kind))
+	save_progress()
+
 func audio_menu() -> void:
-	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 343)
-	for i in 3:
-		var key: String = ["music", "sound", "haptic"][i]
-		var caption: String = ["موسیقی", "افکت صوتی", "لرزش گوشی"][i]
-		var enabled: bool = progress.options.get(key, true)
-		button(card, Rect2(28, 64+i*59, 316, 48), caption+"  ·  "+("روشن" if enabled else "خاموش"), func():
-			progress.options[key] = not enabled
-			if is_instance_valid(audio):
-				audio.settings(progress.options)
-			if key == "sound" and not progress.options.sound and is_instance_valid(foley):
-				foley.stop_all()
-			save_progress()
-			audio_menu(), enabled)
-	button(card, Rect2(28, 64+3*59, 316, 46), "نمایش  ·  "+("تمام‌صفحه" if is_fullscreen() else "پنجره‌ای"), func():
+	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 305)
+	add_audio_toggles(card, Vector2(123, 65), 60)
+	var enabled := bool(progress.options.get("haptic", true))
+	button(card, Rect2(28, 143, 316, 44), "لرزش گوشی  ·  "+("روشن" if enabled else "خاموش"), func():
+		progress.options.haptic = not enabled
+		save_progress()
+		audio_menu(), enabled)
+	button(card, Rect2(28, 197, 316, 46), "نمایش  ·  "+("تمام‌صفحه" if is_fullscreen() else "پنجره‌ای"), func():
 		toggle_fullscreen()
 		audio_menu())
-	label(card, Rect2(28, 64+3*59+50, 316, 24), "کلید F11 هم میان تمام‌صفحه و پنجره جابه‌جا می‌کند.", 11, GOLD)
+	label(card, Rect2(28, 253, 316, 24), "کلید F11 هم میان تمام‌صفحه و پنجره جابه‌جا می‌کند.", 11, GOLD)
 
 func show_tools() -> void:
 	if busy or done:

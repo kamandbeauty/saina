@@ -8,6 +8,7 @@ const EFFECTS = {"match":[440.0,.10], "fall":[208.0,.07], "chain":[660.0,.17], "
 var music := AudioStreamPlayer.new()
 var effects := AudioStreamPlayer.new()
 var bank := {}
+var custom_soundtrack: AudioStream = null
 
 func _ready() -> void:
 	add_child(music)
@@ -17,13 +18,16 @@ func _ready() -> void:
 	effects.max_polyphony = 4
 
 func settings(options: Dictionary) -> void:
-	if options.get("music", true):
+	# Standalone puzzle supplies its own track, with opt-in playback.
+	if options.get("music", custom_soundtrack == null):
 		if music.stream == null:
-			music.stream = compose()
+			music.stream = custom_soundtrack if custom_soundtrack != null else compose()
 		if not music.playing:
 			music.play()
 	else:
 		music.stop()
+	if not options.get("sound", true):
+		effects.stop()
 
 func cue(kind: String, options: Dictionary, haptic_only: bool = false) -> void:
 	if not haptic_only and options.get("sound", true) and EFFECTS.has(kind):
