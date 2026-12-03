@@ -6,17 +6,17 @@ signal started(kind: String, stream_path: String)
 const VOICES := 7
 const BUS := &"PuzzleFoley"
 const CUES := {
-	"candy-break":[preload("res://assets/sfx-v21/candy-break-1.ogg"),preload("res://assets/sfx-v21/candy-break-2.ogg"),preload("res://assets/sfx-v21/candy-break-3.ogg")],
-	"wood-crack":[preload("res://assets/sfx-v21/wood-crack-1.ogg"),preload("res://assets/sfx-v21/wood-crack-2.ogg")],
-	"wood-shatter":[preload("res://assets/sfx-v21/wood-shatter-1.ogg"),preload("res://assets/sfx-v21/wood-shatter-2.ogg")],
-	"ice-crack":[preload("res://assets/sfx-v21/ice-crack-1.ogg"),preload("res://assets/sfx-v21/ice-crack-2.ogg")],
-	"ice-shatter":[preload("res://assets/sfx-v21/ice-shatter-1.ogg"),preload("res://assets/sfx-v21/ice-shatter-2.ogg")],
-	"rocket":[preload("res://assets/sfx-v21/rocket-1.ogg"),preload("res://assets/sfx-v21/rocket-2.ogg")],
-	"bomb":[preload("res://assets/sfx-v21/bomb-1.ogg"),preload("res://assets/sfx-v21/bomb-2.ogg")],
-	"mega-bomb":[preload("res://assets/sfx-v21/mega-bomb-1.ogg"),preload("res://assets/sfx-v21/mega-bomb-2.ogg")],
+	"candy-break":[preload("res://assets/sfx-v22/candy-break-1.ogg"),preload("res://assets/sfx-v22/candy-break-2.ogg"),preload("res://assets/sfx-v22/candy-break-3.ogg")],
+	"wood-crack":[preload("res://assets/sfx-v22/wood-crack-1.ogg"),preload("res://assets/sfx-v22/wood-crack-2.ogg")],
+	"wood-shatter":[preload("res://assets/sfx-v22/wood-shatter-1.ogg"),preload("res://assets/sfx-v22/wood-shatter-2.ogg")],
+	"ice-crack":[preload("res://assets/sfx-v22/ice-crack-1.ogg"),preload("res://assets/sfx-v22/ice-crack-2.ogg")],
+	"ice-shatter":[preload("res://assets/sfx-v22/ice-shatter-1.ogg"),preload("res://assets/sfx-v22/ice-shatter-2.ogg")],
+	"rocket":[preload("res://assets/sfx-v22/rocket-1.ogg"),preload("res://assets/sfx-v22/rocket-2.ogg")],
+	"bomb":[preload("res://assets/sfx-v22/bomb-1.ogg"),preload("res://assets/sfx-v22/bomb-2.ogg")],
+	"mega-bomb":[preload("res://assets/sfx-v22/mega-bomb-1.ogg"),preload("res://assets/sfx-v22/mega-bomb-2.ogg")],
 }
-const MIX_DB := {"candy-break":-13.0, "wood-crack":-10.0, "wood-shatter":-8.5,
-	"ice-crack":-13.0, "ice-shatter":-11.0, "rocket":-10.0, "bomb":-6.0, "mega-bomb":-5.0}
+const MIX_DB := {"candy-break":-6.0, "wood-crack":-5.0, "wood-shatter":-4.0,
+	"ice-crack":-7.5, "ice-shatter":-5.5, "rocket":-5.0, "bomb":-3.8, "mega-bomb":-3.0}
 const PRIORITY := {"candy-break":0, "wood-crack":1, "wood-shatter":2,
 	"ice-crack":1, "ice-shatter":2, "rocket":3, "bomb":4, "mega-bomb":5}
 var players: Array[AudioStreamPlayer] = []

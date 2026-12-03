@@ -1735,7 +1735,9 @@ func resolve(step: Dictionary, spend_turn: bool = false, from_swap: bool = false
 				gems[source].show()
 		render_board()
 		if not rapid and not falls.is_empty():
-			play_audio("fall")
+			# Do not cover the recorded transients with the old falling tone.
+			if not is_instance_valid(foley):
+				play_audio("fall")
 			var fall := create_tween().set_parallel(true)
 			for index: int in falls:
 				var distance: int = falls[index].rows

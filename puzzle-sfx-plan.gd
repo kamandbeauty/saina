@@ -51,9 +51,9 @@ static func events(step: Dictionary, powers: Dictionary, wood: Dictionary, ice: 
 		event.pitch = 1.0 + minf(.16, maxf(0, cascade - 1) * .037) if kind == "candy-break" else 1.0
 		event.gain = minf(1.7, maxf(0.0, float(event.count - 1) * .46))
 		if kind == "candy-break" and groups.size() > 1:
-			event.gain -= 4.0
+			event.gain -= 2.8
 		if groups.has("mega-bomb") and kind != "mega-bomb":
-			event.gain -= 5.0
+			event.gain -= 5.5
 		result.append(event)
 	result.sort_custom(func(a, b): return a.kind < b.kind if a.time == b.time else a.time < b.time)
 	return result

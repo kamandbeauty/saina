@@ -3,9 +3,9 @@
 
 ## فایل‌ها و گزارش‌ها
 
-- [تاریخچهٔ تغییرات نسخه‌های ۱ تا ۲۱](docs/puzzle-changelog.fa.md)
+- [تاریخچهٔ تغییرات نسخه‌های ۱ تا ۲۲](docs/puzzle-changelog.fa.md)
 - [فایل نصب و روش بررسی آن](builds/PUZZLE-ANDROID.fa.md)
-- [صداگذاری و نمونهٔ نسخهٔ ۲۱](docs/puzzle-sfx-v21.fa.md)
+- [صداگذاری و نمونهٔ نسخهٔ ۲۲](docs/puzzle-sfx-v22.fa.md)
 - [طرح فعلی قدرتی‌ها](docs/puzzle-power-v20.fa.md) و [جدول ترکیب قدرتی‌ها](docs/puzzle-combos.md)
 - [بازارچه و پاداش‌ها](docs/puzzle-market.md) و [منابع منظره‌های ایران](docs/iranian-heritage-backgrounds.md)
 
