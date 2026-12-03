@@ -1,10 +1,10 @@
 config_version=5
 
 [application]
-config/name="عمارت ساینا"
+config/name="شیرینی‌چین ساینا"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-config/icon="res://assets/icon.svg"
+config/icon="res://assets/puzzle-icon.svg"
 
 [display]
 window/size/viewport_width=900
@@ -27,7 +27,7 @@ pointing/emulate_mouse_from_touch=true
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-environment/defaults/default_clear_color=Color(0.06, 0.14, 0.13, 1)
+environment/defaults/default_clear_color=Color(0.078, 0.051, 0.137, 1)
 textures/default_filters/use_nearest_mipmap_filter=false
 textures/canvas_textures/default_texture_filter=2
 anti_aliasing/quality/msaa_2d=2

@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://main.gd" id="1"]
 
-[node name="EmaratSaina" type="Control"]
+[node name="SainaPuzzle" type="Control"]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
