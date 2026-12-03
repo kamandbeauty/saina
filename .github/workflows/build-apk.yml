@@ -136,6 +136,17 @@ jobs:
         if: github.ref_name != 'feat/saina-puzzle-only'
         run: python3 tools/validate_glb.py
 
+      - name: Check packaged puzzle startup
+        if: github.ref_name == 'feat/saina-puzzle-only'
+        run: |
+          set -euo pipefail
+          /opt/godot/godot --headless --path . --export-pack "$EXPORT_PRESET" "$RUNNER_TEMP/puzzle.pck"
+          cd "$RUNNER_TEMP"
+          /opt/godot/godot --headless --main-pack puzzle.pck --quit-after 150 2>&1 | tee /tmp/puzzle-boot.log
+          if grep -E 'ERROR:' /tmp/puzzle-boot.log; then
+            exit 1
+          fi
+
       - name: Export debug APK
         run: |
           set -o pipefail
@@ -169,7 +180,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref_name == 'feat/saina-puzzle-only' && 'Saina-Puzzle-v24-ARM64' || 'emarat-saina-debug-apk' }}
+          name: ${{ github.ref_name == 'feat/saina-puzzle-only' && 'Saina-Puzzle-v25-ARM64' || 'emarat-saina-debug-apk' }}
           path: |
             builds/emarat-saina-debug.apk
             builds/emarat-saina-debug.apk.sha256
@@ -203,7 +214,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ github.ref_name == 'feat/saina-puzzle-only' && 'Saina-Puzzle-v24-ARM64' || 'emarat-saina-debug-apk' }}
+          name: ${{ github.ref_name == 'feat/saina-puzzle-only' && 'Saina-Puzzle-v25-ARM64' || 'emarat-saina-debug-apk' }}
           path: builds
       - name: Publish the signed preview APK
         shell: bash
