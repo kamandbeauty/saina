@@ -1,0 +1,12 @@
+# Sprite generation brief
+
+The two transparent production sheets were made with the built-in image generation tool. Standard pieces are mapped by their original gameplay IDs in `assets/candy-v6`; the game palettes and rules are unchanged. Connected sprites are cut from the atlases, their alpha kept, and optimized to 192px WebP, so they remain crisp at the roughly 40px board target.
+
+## Candy sheet
+
+Use case: stylized-concept. Asset type: one game-production atlas of standard match-3 sweets, to be split into sprites. Canvas square, transparent alpha. Exactly a uniform 4-column × 4-row grid; NO drawn grid, NO typography, NO frames, NO pedestals, NO badges. Every object individually centered at precisely the center of its 25%-wide and 25%-high grid cell; in each cell keep maximum bounds within middle 76% of that cell, substantial uniform empty padding. Do not mix objects or cross cell boundaries. Each sprite should read instantly at 40px, high-end 3D casual game with clean rounded sculpted volumes, soft bevels, crisp intense highlights at upper-left, deep saturated midtones, rich ambient occlusion, delicately painted materials, no detached sparkle or ground shadow. Consistent camera slightly above the front, same visual scale and light for each. Cell ordering, left to right: row 1: thick square milk chocolate tablet with just three cream diagonal drizzle stripes; dark molded chocolate heart with a big unmistakably RED cherry-gel heart inset at its center (not pink); domed ivory-frosting cupcake with ONE bright cherry in pink ribbed wrapper; glossy unmistakably PINK round swirled hard candy. Row 2: rainbow spiral lollipop with short ivory stick pointing downward; donut topped with distinct pistachio teal-olive frosting and delicate crushed pistachios; one triangle of cheesy pepperoni pizza; burger with sesame bun and lettuce. Row 3: large purple wrapped candy with wrapper tails; round red-and-white peppermint swirl; pale aqua mint macaron with clear filling seam; pink strawberry layer cake slice with one strawberry. Row 4: a clean bright GREEN fully circular hard candy with transparent-edge emerald-lime layers and a subtle lime spiral inset; remaining three cells are entirely empty transparent. Front views readable, vivid differentiated hues. Do not show white or gray squares, background, checker marks, special effects or cast shadows. This is a true alpha-packed sheet.
+
+## Power-up sheet
+
+undefined
+

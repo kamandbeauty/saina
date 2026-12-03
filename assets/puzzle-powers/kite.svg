@@ -1,17 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
-<defs>
-<linearGradient id="shell" x2="1" y2="1"><stop stop-color="#ffd9f6"/><stop offset=".33" stop-color="#ed7fdd"/><stop offset=".63" stop-color="#b152bc"/><stop offset="1" stop-color="#633287"/></linearGradient>
-<linearGradient id="mint" x2="0" y2="1"><stop stop-color="#ecfff5"/><stop offset="1" stop-color="#58c9c4"/></linearGradient>
-<linearGradient id="metal" x2="0" y2="1"><stop stop-color="#fff9b8"/><stop offset=".5" stop-color="#ffc887"/><stop offset="1" stop-color="#8f4b65"/></linearGradient>
-</defs>
-<path d="M79 101q25 12 4 25-19 10-6 26" fill="none" stroke="#7e447c" stroke-width="7" stroke-linecap="round"/>
-<path d="M79 101q25 12 4 25-19 10-6 26" fill="none" stroke="#ffd19e" stroke-width="3" stroke-linecap="round"/>
-<path d="M78 11 137 60 81 110 23 61z" fill="url(#shell)" stroke="#65386e" stroke-width="7" stroke-linejoin="round"/>
-<path d="M78 12 136 60 82 109 23 61z" fill="none" stroke="url(#metal)" stroke-width="4" stroke-linejoin="round"/>
-<path d="M80 17 81 59 133 60z" fill="url(#mint)"/>
-<path d="M26 61 80 61 82 105z" fill="url(#mint)"/>
-<path d="M80 14 81 108M24 61h111" stroke="#ffe6ad" stroke-width="2"/>
-<path d="m84 55 6-3 3 6-6 4 3 7-6 3-3-7-7 2-2-6 6-3-1-6 6-2z" fill="#ffffcf"/>
-<path d="m91 120 13 0-5 10-11-6-8 8-5-9 13-3zm-16 19 12 5-9 7-6-7-10 3-1-10z" fill="#ee9cde" stroke="#844b8a" stroke-width="1"/>
-<path d="m132 22 3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#ffffdc"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 96 96" role="img" aria-label="Blue mint silk kite">
+<defs><linearGradient id="blue" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#a5fff0"/><stop offset="0.24" stop-color="#4bdcde"/><stop offset="0.63" stop-color="#16abc7"/><stop offset="1" stop-color="#2563aa"/></linearGradient><linearGradient id="jade" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#b7fff2"/><stop offset="0.26" stop-color="#75ecd8"/><stop offset="0.7" stop-color="#2abcb3"/><stop offset="1" stop-color="#2475ac"/></linearGradient><linearGradient id="indigo" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#3ddbe3"/><stop offset="0.39" stop-color="#29aad8"/><stop offset="1" stop-color="#3455a5"/></linearGradient><linearGradient id="ribbon" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ffc067"/><stop offset="0.39" stop-color="#ff8b67"/><stop offset="1" stop-color="#c34b72"/></linearGradient><linearGradient id="light" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#f3ffdb" stop-opacity="0.92"/><stop offset="1" stop-color="#e5ffee" stop-opacity="0.1"/></linearGradient></defs>
+<path d="M49 58c-1 10-19 10-23 17-4 6 6 10 14 9 7-1 11-2 13 4" fill="none" stroke="#40507d" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M49 58c-1 10-19 10-23 17-4 6 6 10 14 9 7-1 11-2 13 4" fill="none" stroke="#fff0b5" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M27 72q-5-10-10-5-2 5 6 8-1 7 3 6 5-2 2-8Z" fill="url(#ribbon)" stroke="#8e4261" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M43 84q1-7 7-6 4 2-1 6 6 4 2 7-4 2-8-7Z" fill="url(#ribbon)" stroke="#8e4261" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M50 8c3-3 6-3 9 0l26 24q4 4 .3 8L53 72q-4 4-8-.2L12 39q-4-4 .2-8Z" fill="url(#blue)" stroke="#263b77" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M54 8 49 36 13 34Z" fill="url(#jade)"/><path d="M54 8 49 36 84 34Z" fill="#38b3ce"/>
+<path d="M12 36l37 0-1 35Z" fill="url(#blue)"/>
+<path d="M49 36h36L50 71Z" fill="url(#indigo)"/>
+<path d="M18 34 53 12 50 32Z" fill="url(#light)"/>
+<path d="M19 37 47 64l.5-25Z" fill="#e1fff1" opacity=".25"/>
+<path d="M19 34q21 4 57 .8M54 13l-6 53" fill="none" stroke="#d2fff1" opacity=".64" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M16 32 51 9q3-2 5 0l18 13" fill="none" stroke="#edffed" stroke-width="2.5" opacity=".81" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M47 28l3.4 5.8 6.6 1.7-5.4 4.2.3 7-5-4.3-6.5 1.8 2.8-6-4-5.3 6.6 1.1Z" fill="#1e6e9a" opacity=".6" transform="translate(0 1)"/>
+<path d="M47 28l3.4 5.8 6.6 1.7-5.4 4.2.3 7-5-4.3-6.5 1.8 2.8-6-4-5.3 6.6 1.1Z" fill="#ffde7f"/>
+
 </svg>

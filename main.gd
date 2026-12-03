@@ -24,7 +24,7 @@ const TILE_SIZE := STEP - 2.5
 const GRID_WIDTH := STEP * (Board.COLS - 1) + TILE_SIZE
 const GRID_HEIGHT := STEP * (Board.ROWS - 1) + TILE_SIZE
 const GRID_X := (WIDTH - GRID_WIDTH) * .5
-const GRID_Y := 74.0
+const GRID_Y := (HEIGHT - GRID_HEIGHT) * .5
 const GEM_PAD := 2.0
 const GEM_SIZE := TILE_SIZE - 2.0 * GEM_PAD
 const TILE_ART_SCALE := TILE_SIZE / 53.0
@@ -80,25 +80,25 @@ const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color
 const POWER_INK := [Color.WHITE, Color("#77edff"), Color("#77edff"), Color("#ffae77"), Color("#ff9de9"), Color("#ddd0ff")]
 const POWER_TILES := [Color.WHITE, Color("#2f4d76"), Color("#2f4d76"), Color("#713555"), Color("#664079"), Color("#49376d")]
 const PUZZLE_ART := {
-	"palace-piece-0.webp": preload("res://assets/palace-piece-0.webp"),
-	"palace-piece-1.webp": preload("res://assets/palace-piece-1.webp"),
-	"palace-piece-2.webp": preload("res://assets/palace-piece-2.webp"),
-	"palace-piece-3.webp": preload("res://assets/palace-piece-3.webp"),
-	"palace-piece-4.webp": preload("res://assets/palace-piece-4.webp"),
-	"palace-piece-5.webp": preload("res://assets/palace-piece-5.webp"),
-	"palace-piece-6.webp": preload("res://assets/palace-piece-6.webp"),
-	"palace-piece-7.webp": preload("res://assets/palace-piece-7.webp"),
+	"palace-piece-0.webp": preload("res://assets/candy-v6/piece-00.webp"),
+	"palace-piece-1.webp": preload("res://assets/candy-v6/piece-01.webp"),
+	"palace-piece-2.webp": preload("res://assets/candy-v6/piece-02.webp"),
+	"palace-piece-3.webp": preload("res://assets/candy-v6/piece-03.webp"),
+	"palace-piece-4.webp": preload("res://assets/candy-v6/piece-04.webp"),
+	"palace-piece-5.webp": preload("res://assets/candy-v6/piece-05.webp"),
+	"palace-piece-6.webp": preload("res://assets/candy-v6/piece-06.webp"),
+	"palace-piece-7.webp": preload("res://assets/candy-v6/piece-07.webp"),
 	"palace-piece-8.webp": preload("res://assets/palace-piece-8.webp"),
-	"palace-piece-9.webp": preload("res://assets/palace-piece-9.webp"),
-	"palace-piece-10.webp": preload("res://assets/palace-piece-10.webp"),
-	"palace-piece-11.webp": preload("res://assets/palace-piece-11.webp"),
-	"palace-piece-12.webp": preload("res://assets/palace-piece-12.webp"),
-	"candy-lime-round.svg": preload("res://assets/candy-lime-round.svg"),
-	"bomb.webp": preload("res://assets/puzzle-powers/bomb.svg"),
+	"palace-piece-9.webp": preload("res://assets/candy-v6/piece-09.webp"),
+	"palace-piece-10.webp": preload("res://assets/candy-v6/piece-10.webp"),
+	"palace-piece-11.webp": preload("res://assets/candy-v6/piece-11.webp"),
+	"palace-piece-12.webp": preload("res://assets/candy-v6/piece-12.webp"),
+	"candy-lime-round.svg": preload("res://assets/candy-v6/piece-13.webp"),
+	"bomb.webp": preload("res://assets/power-v6/bomb.webp"),
 	"candy-palace.jpg": preload("res://assets/candy-palace.jpg"),
-	"color-bomb.svg": preload("res://assets/puzzle-powers/color-bomb.svg"),
-	"rocket.svg": preload("res://assets/puzzle-powers/rocket.svg"),
-	"kite.webp": preload("res://assets/puzzle-powers/kite.svg"),
+	"color-bomb.svg": preload("res://assets/power-v6/color-bomb.webp"),
+	"rocket.svg": preload("res://assets/power-v6/rocket.webp"),
+	"kite.webp": preload("res://assets/power-v6/kite.webp"),
 	"palace-ui-back.png": preload("res://assets/palace-ui-back.png"),
 	"palace-ui-chest.png": preload("res://assets/palace-ui-chest.png"),
 	"palace-ui-hammer.png": preload("res://assets/palace-ui-hammer.png"),
@@ -124,8 +124,6 @@ var board = Board.new()
 var view: Control
 var backdrop: TextureRect
 var overlay_shade: ColorRect
-var pistachio_material: ShaderMaterial
-var cherry_heart_material: ShaderMaterial
 var overlay: Control
 var sugar_layer: Control
 var wallet: Label
@@ -188,10 +186,6 @@ func _ready() -> void:
 	base_theme.default_font = FONT
 	base_theme.default_font_size = 16
 	theme = base_theme
-	pistachio_material = ShaderMaterial.new()
-	pistachio_material.shader = preload("res://assets/pistachio.gdshader")
-	cherry_heart_material = ShaderMaterial.new()
-	cherry_heart_material.shader = preload("res://assets/puzzle-powers/cherry-heart.gdshader")
 	resized.connect(layout_screen)
 	sync_rewards()
 	if not test_mode:
@@ -399,7 +393,6 @@ func picture(parent: Control, rect: Rect2, file: String, crop: bool = false) -> 
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if not file.is_empty():
 		node.texture = texture_asset(file)
-		style_piece(node, file)
 	place(node, parent, rect)
 	return node
 
@@ -422,9 +415,6 @@ func layout_screen() -> void:
 	if is_instance_valid(overlay_shade):
 		overlay_shade.position = -offset
 		overlay_shade.size = size
-
-func style_piece(node: TextureRect, file: String) -> void:
-	node.material = pistachio_material if file == "palace-piece-5.webp" else (cherry_heart_material if file == "palace-piece-1.webp" else null)
 
 func new_view() -> void:
 	close_dialog(false)
@@ -812,23 +802,27 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	target_signature.clear()
 	save_checkpoint()
 
-	var stage_header := ornamented_rail(view, Rect2(318, 14, 264, 54))
-	label(stage_header, Rect2(10, 4, 244, 28), "مرحلهٔ " + fa(index + 1), 19)
+	# Level, moves and goals share the left rail so the board stays clear.
+	var objectives := ornamented_rail(view, Rect2(LEFT_RAIL_X, 80, RAIL_WIDTH, 340))
+	objectives.name = "PuzzleObjectiveRail"
+	var stage_header := panel(objectives, Rect2(8, 11, 64.5, 43), Color("#442563"), Palette.BRASS, 10)
+	stage_header.name = "PuzzleStageBadge"
+	label(stage_header, Rect2(0, 3, 64.5, 22), "مرحلهٔ " + fa(index + 1), 13)
 	var best_stars := clampi(int(progress.stars.get(index, 1 if progress.scores.has(index) else 0)), 0, 3)
-	label(stage_header, Rect2(10, 29, 244, 20), "★".repeat(best_stars) + "☆".repeat(3 - best_stars), 16, GOLD)
-
-	var objectives := ornamented_rail(view, Rect2(RIGHT_RAIL_X, 92, RAIL_WIDTH, 326))
-	var countdown := panel(objectives, Rect2(8, 14, 64.5, 65), Color("#442563"), Palette.BRASS, 10)
-	moves_label = label(countdown, Rect2(0, 0, 64.5, 41), "", 31, GOLD)
-	label(countdown, Rect2(0, 41, 64.5, 19), "حرکت مانده", 11)
-	label(objectives, Rect2(8, 83, 64.5, 24), "هدف‌ها", 14)
+	label(stage_header, Rect2(0, 24, 64.5, 15), "★".repeat(best_stars) + "☆".repeat(3 - best_stars), 11, GOLD)
+	var countdown := panel(objectives, Rect2(8, 59, 64.5, 59), Color("#442563"), Palette.BRASS, 10)
+	countdown.name = "PuzzleMovesBadge"
+	moves_label = label(countdown, Rect2(0, 0, 64.5, 38), "", 29, GOLD)
+	label(countdown, Rect2(0, 36, 64.5, 18), "حرکت مانده", 11)
+	label(objectives, Rect2(8, 121, 64.5, 20), "هدف‌ها", 14)
 	target_strip = GridContainer.new()
+	target_strip.name = "PuzzleTargetStrip"
 	target_strip.columns = 1
 	target_strip.add_theme_constant_override("v_separation", 2)
 	target_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(target_strip, objectives, Rect2(11, 109, 58, 174))
-	label(objectives, Rect2(6, 282, 68.5, 15), "امتیاز", 11)
-	score_label = label(objectives, Rect2(6, 298, 68.5, 19), "", 14, GOLD)
+	place(target_strip, objectives, Rect2(11, 145, 58, 145))
+	label(objectives, Rect2(6, 295, 68.5, 16), "امتیاز", 11)
+	score_label = label(objectives, Rect2(6, 312, 68.5, 20), "", 14, GOLD)
 
 	var bed := BoardBed.new()
 	bed.name = "PuzzleBoardBed"
@@ -859,14 +853,15 @@ func start_level(index: int, starter: int = 0, resume: bool = true) -> void:
 	sugar_layer = Control.new()
 	sugar_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(sugar_layer, view, Rect2(0, 0, WIDTH, HEIGHT))
-	var tools := ornamented_rail(view, Rect2(LEFT_RAIL_X, 92, RAIL_WIDTH, 326))
+	var tools := ornamented_rail(view, Rect2(RIGHT_RAIL_X, 80, RAIL_WIDTH, 340))
+	tools.name = "PuzzleToolRail"
 	label(tools, Rect2(8, 12, 64.5, 28), "ابزارها", 14)
 	hammer_button = compact_rail_button(tools, Rect2(8, 47, 64.5, 44), "چکش ۱", toggle_hammer, "palace-ui-hammer.png")
 	hint_button = compact_rail_button(tools, Rect2(8, 99, 64.5, 44), "سرنخ", show_hint, "palace-ui-hand.png")
 	tool_button = compact_rail_button(tools, Rect2(8, 151, 64.5, 44), "بیشتر", show_tools, "palace-ui-chest.png")
 	tool_button.tooltip_text = "ابزارهای کمکی و راهنما"
-	var tip := panel(tools, Rect2(8, 204, 64.5, 111), Color("#352047"), Color("#9765ac"), 9)
-	notice = wrap_label(tip, Rect2(4, 3, 56.5, 105), "", 11)
+	var tip := panel(tools, Rect2(8, 204, 64.5, 125), Color("#352047"), Color("#9765ac"), 9)
+	notice = wrap_label(tip, Rect2(4, 3, 56.5, 119), "", 11)
 	back_button = compact_rail_button(view, Rect2(LEFT_RAIL_X, 435, RAIL_WIDTH, 48), "منو", confirm_leave_stage, "palace-ui-back.png")
 	compact_rail_button(view, Rect2(RIGHT_RAIL_X, 435, RAIL_WIDTH, 48), "راهنما", help, "palace-ui-help.png")
 	render_board()
@@ -1056,7 +1051,6 @@ func render_board() -> void:
 		tiles[i].tooltip_text = Obstacles.NAMES[obstacle_kind] if not obstacle_kind.is_empty() else ("بلوک کاخ" if brick else (POWER_NAMES[kind] if kind else NAMES[candy_style(board.cells[i], active_level)]))
 		var file := Obstacles.art(obstacle_kind, int(obstacle.get("hp", 2))) if tray or (brick and not obstacle_kind.is_empty()) else ("palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else ("rocket.svg" if kind <= 2 else ("bomb.webp" if kind == 3 else ("kite.webp" if kind == 4 else "color-bomb.svg")))))
 		gems[i].texture = texture_asset(file)
-		style_piece(gems[i], file)
 		var mark_visible := not obstacle_kind.is_empty() and not brick and not tray
 		obstacle_marks[i].visible = mark_visible
 		if mark_visible:
@@ -1188,7 +1182,7 @@ func exchange(a: int, b: int) -> void:
 		moves -= 1
 	await resolve(plan)
 	if first_move and not done:
-		message("آفرین! هدف‌ها سمت راستن.")
+		message("آفرین! هدف‌ها سمت چپن.")
 
 func animate_exchange(a: int,b: int,time: float) -> void:
 	var motion := create_tween().set_parallel(true)
@@ -1309,7 +1303,7 @@ func resolve(step: Dictionary) -> void:
 		save_checkpoint()
 		render_board()
 		message("«" + POWER_NAMES[crafted] + "» ساختی. آن را جابه‌جا کن تا فعال شود." if crafted else
-			("ترکیب زنجیره‌ای × " + fa(round) if round > 1 else "هدف‌ها سمت راستن."))
+			("ترکیب زنجیره‌ای × " + fa(round) if round > 1 else "هدف‌ها سمت چپن."))
 
 func confirm_leave_stage() -> void:
 	if busy or done:
@@ -1383,9 +1377,13 @@ func toss_to_goal(kind: int,index: int, delay: float = 0.0) -> void:
 	var origin := tile_center(index) - Vector2(14, 14)
 	var keys := goals.keys()
 	var goal_slot := keys.find(str(kind))
-	if goal_slot<0:
+	if goal_slot < 0 or not is_instance_valid(target_strip) or goal_slot >= target_strip.get_child_count():
 		return
-	var finish := Vector2(RIGHT_RAIL_X + 19.0, 198.0 + goal_slot * 24.0)
+	var target := target_strip.get_child(goal_slot) as Control
+	if target == null:
+		return
+	var marker_global := target.get_global_transform() * Vector2(14, 11)
+	var finish := sugar_layer.get_global_transform().affine_inverse() * marker_global - Vector2(14, 14)
 	var token := picture(sugar_layer,Rect2(origin,Vector2(28,28)),candy_texture(kind))
 	var flight := token.create_tween()
 	token.hide()
