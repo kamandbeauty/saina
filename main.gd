@@ -19,7 +19,7 @@ const GameAudio = preload("res://saina-audio.gd")
 const NAMES = ["شکلات خط‌دار", "شکلات قلبی", "کاپ‌کیک گیلاسی", "آب‌نبات صورتی", "آب‌نبات رنگین‌کمانی", "دونات پسته‌ای", "پیتزا", "برگر", "بلوک کاخ", "آب‌نبات بنفش", "آب‌نبات نعنایی", "ماکارون", "کیک توت‌فرنگی", "آب‌نبات سبز گرد"]
 const CANDY_SETS = [[0, 1, 2, 13, 4], [0, 2, 3, 5, 6], [1, 5, 6, 7, 9], [0, 2, 4, 13, 11], [3, 6, 9, 10, 12]]
 const POWER_NAMES = ["", "موشک افقی", "موشک عمودی", "بمب", "کایت", "بمب رنگی"]
-const POWER_FILES := ["", "rocket.svg", "rocket.svg", "bomb.webp", "kite.webp", "color-bomb.svg"]
+const POWER_FILES := ["", "rocket.svg", "rocket-vertical.webp", "bomb.webp", "kite.webp", "color-bomb.svg"]
 const RAIL_WIDTH := 80.5
 const LEFT_RAIL_X := 116.0
 const RIGHT_RAIL_X := 703.5
@@ -106,10 +106,11 @@ const PUZZLE_ART := {
 	"palace-piece-11.webp": preload("res://assets/candy-v6/piece-11.webp"),
 	"palace-piece-12.webp": preload("res://assets/candy-v6/piece-12.webp"),
 	"candy-lime-round.svg": preload("res://assets/candy-v6/piece-13.webp"),
-	"bomb.webp": preload("res://assets/power-v18/bomb.webp"),
-	"color-bomb.svg": preload("res://assets/power-v18/color-bomb.webp"),
-	"rocket.svg": preload("res://assets/power-v18/rocket.webp"),
-	"kite.webp": preload("res://assets/power-v18/kite.webp"),
+	"bomb.webp": preload("res://assets/power-v19/bomb.webp"),
+	"color-bomb.svg": preload("res://assets/power-v19/color-bomb.webp"),
+	"rocket.svg": preload("res://assets/power-v19/rocket-horizontal.webp"),
+	"rocket-vertical.webp": preload("res://assets/power-v19/rocket-vertical.webp"),
+	"kite.webp": preload("res://assets/power-v19/kite.webp"),
 	"palace-ui-back.png": preload("res://assets/palace-ui-back.png"),
 	"palace-ui-chest.png": preload("res://assets/palace-ui-chest.png"),
 	"palace-ui-hammer.png": preload("res://assets/palace-ui-hammer.png"),
@@ -1102,11 +1103,11 @@ func animate_starter_delivery(deliveries: Dictionary) -> void:
 		flier.pivot_offset = half
 		flier.scale = Vector2.ONE * .60
 		flier.modulate.a = 0.0
-		flier.rotation = (PI * .5 if kind == 2 else 0.0) - .36
+		flier.rotation = -.36
 		flier.z_index = 7
 		var delay := order * .055
 		var duration := .34
-		var final_rotation := PI * .5 if kind == 2 else 0.0
+		var final_rotation := 0.0
 		landing.tween_property(flier, "position", home - half, duration).set_delay(delay).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		landing.tween_property(flier, "modulate:a", 1.0, .13).set_delay(delay)
 		landing.tween_property(flier, "rotation", final_rotation, duration).set_delay(delay).set_trans(Tween.TRANS_CUBIC)
@@ -1245,9 +1246,13 @@ func show_power_guide() -> void:
 	var captions := ["چهار در خط", "تقاطع", "چهار در مربع", "پنج در خط"]
 	for i in files.size():
 		var x := 23 + i * 94
-		var art := picture(card, Rect2(x + 19.5, 61, 55, 55), files[i])
-		if i == 1:
-			attach_bomb_fuse(art, 11)
+		if i == 0:
+			picture(card, Rect2(x + 4, 67, 45, 45), POWER_FILES[1])
+			picture(card, Rect2(x + 46, 67, 45, 45), POWER_FILES[2])
+		else:
+			var art := picture(card, Rect2(x + 19.5, 61, 55, 55), files[i])
+			if i == 1:
+				attach_bomb_fuse(art, 11)
 		label(card, Rect2(x, 118, 94, 29), captions[i], 12, INK)
 	var recipes := hud_inset(card, Rect2(21, 153, 378, 117), Color("#e9d8b7"), Color("#ba9657"), 12)
 	for i in 4:
@@ -1354,7 +1359,7 @@ func render_board() -> void:
 		obstacle_hp[i].text = fa(int(obstacle.get("hp", 0))) if int(obstacle.get("hp", 0)) > 1 else ""
 		gems[i].position = Vector2.ONE * GEM_PAD
 		gems[i].scale = Vector2.ONE
-		gems[i].rotation = PI * .5 if show_power and kind == 2 else 0.0
+		gems[i].rotation = 0.0 # Each board rocket has its own correctly oriented supplied sprite.
 		gems[i].modulate = Color.WHITE
 		frosts[i].visible = board.frost[i] > 0
 		frosts[i].modulate.a = 1.0 if board.frost[i] > 1 else .82
@@ -1976,9 +1981,7 @@ func complete_stage() -> void:
 	if not prizes.is_empty():
 		var prize := hud_inset(card, Rect2(22, 211, 328, 32), Color("#ebd1a5"), Color("#b68a50"), 8)
 		for i in prizes.size():
-			var icon := picture(prize, Rect2(6 + i * 31, 1, 29, 29), POWER_FILES[prizes[i]])
-			icon.pivot_offset = icon.size * .5
-			icon.rotation = PI * .5 if prizes[i] == 2 else 0.0
+			picture(prize, Rect2(6 + i * 31, 1, 29, 29), POWER_FILES[prizes[i]])
 		label(prize, Rect2(70, 0, 254, 32), "جایزه برای شروع مرحلهٔ بعد", 13, INK)
 	button(card, Rect2(22, 251 if not prizes.is_empty() else 234, 328, 43), "بازگشت به منوی اصلی", go_home)
 

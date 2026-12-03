@@ -1,13 +1,13 @@
 extends Node2D
-## Tiny, non-interactive overlay for assets/power-v18/bomb.webp.
+## Tiny, non-interactive overlay for assets/power-v19/bomb.webp.
 ## Add under the bomb TextureRect without an extra positional offset. Its native
-## coordinates are normalized to the whole 192px source image (transparent edges included).
+## coordinates are normalized to the whole 256px source image (transparent edges included).
 ## setup(GEM_SIZE, tile_index); set_enabled(show_power and kind == 3).
 ##
 ## Draws only within the upper star's vicinity. Inherits gem rotation, scale,
 ## alpha and movement; no independent tweens, timers, particle nodes, or resources.
 
-const STAR := Vector2(150.0 / 192.0, 19.0 / 192.0)
+const STAR := Vector2(173.24 / 256.0, 50.24 / 256.0)
 const NOMINAL := 39.5
 const CADENCE := 1.0 / 24.0
 
