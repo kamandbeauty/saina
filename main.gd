@@ -1256,7 +1256,7 @@ func toggle_audio_option(kind: String) -> void:
 	save_progress()
 
 func audio_menu() -> void:
-	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 305)
+	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 355)
 	var sound_panel := panel(card, Rect2(27,61,318,80), Color("#52304c"), Color("#cda373"), 16)
 	label(sound_panel,Rect2(144,7,160,63),"موسیقی و افکت",18,CREAM)
 	add_audio_toggles(sound_panel, Vector2(12,13), 53)
@@ -1268,8 +1268,9 @@ func audio_menu() -> void:
 	button(card, Rect2(28, 197, 316, 46), "نمایش  ·  "+("تمام‌صفحه" if is_fullscreen() else "پنجره‌ای"), func():
 		toggle_fullscreen()
 		audio_menu())
+	button(card, Rect2(28, 248, 316, 44), "گزارش آخرین خروج", show_exit_report)
 	if not OS.has_feature("mobile"):
-		label(card, Rect2(28, 253, 316, 24), "کلید F11 هم میان تمام‌صفحه و پنجره جابه‌جا می‌کند.", 11, GOLD)
+		label(card, Rect2(28, 300, 316, 24), "کلید F11 هم میان تمام‌صفحه و پنجره جابه‌جا می‌کند.", 11, GOLD)
 
 func show_tools() -> void:
 	if busy or done:
@@ -2359,6 +2360,31 @@ func _input(event: InputEvent) -> void:
 				if target >= 0 and target < Board.COUNT and Board.adjacent(from, target):
 					exchange(from, target)
 
+const EXIT_REPORT := "user://last-exit.txt"
+
+func record_exit(reason: String) -> void:
+	if test_mode:
+		return
+	var file := FileAccess.open(EXIT_REPORT, FileAccess.WRITE)
+	if file == null:
+		return
+	var version := str(ProjectSettings.get_setting("application/config/version", "24"))
+	file.store_string("Saina %s | %s\n%s | %s\nScreen: %s | Stage: %d | Busy: %s\nMusic: %s | SFX: %s\n" % [
+		version, Time.get_datetime_string_from_system(), OS.get_name(), reason, screen,
+		int(progress.level) + 1, str(busy), str(audio_enabled("music")), str(audio_enabled("sound"))])
+
+func show_exit_report() -> void:
+	var report := FileAccess.get_file_as_string(EXIT_REPORT) if FileAccess.file_exists(EXIT_REPORT) else ""
+	var card := show_dialog("گزارش آخرین خروج", "", "", Callable(), Callable(), 310, 460)
+	if report.is_empty():
+		wrap_label(card, Rect2(25,75,410,110), "یک بار از بازی خارج شو و دوباره این بخش را باز کن.", 17, INK)
+		return
+	wrap_label(card, Rect2(25,68,410,134), report, 15, INK)
+	var copy := button(card, Rect2(65,218,330,46), "کپی گزارش", Callable(), true)
+	copy.pressed.connect(func():
+		DisplayServer.clipboard_set(report)
+		copy.text = "گزارش کپی شد")
+
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
 		hint_screen_touches.clear()
@@ -2369,9 +2395,11 @@ func _notification(what: int) -> void:
 		handle_back()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		save_progress()
+		record_exit("close")
 		get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED:
 		save_progress()
+		record_exit("background")
 
 func handle_back() -> void:
 	if loading:
@@ -2381,3 +2409,8 @@ func handle_back() -> void:
 	elif screen == "board" and not busy:
 		confirm_leave_stage()
 
+	elif screen == "home" and OS.has_feature("mobile"):
+		show_dialog("خروج از بازی", "گزارش این نشست در تنظیمات قابل کپی است.", "خروج", func():
+			save_progress()
+			record_exit("quit")
+			get_tree().quit())

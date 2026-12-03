@@ -16,7 +16,7 @@ name: Build test APK
 on:
   workflow_dispatch:
   push:
-    branches: [arena/6ced0443-saina, feat/saina-family-story]
+    branches: [arena/6ced0443-saina, feat/saina-family-story, feat/saina-puzzle-only]
     paths:
       - 'main.gd'
       - 'saina-estate-3d.gd'
@@ -31,7 +31,7 @@ permissions:
 
 env:
   GODOT_VERSION: 4.7.2-stable
-  EXPORT_PRESET: ${{ github.ref_name == 'feat/saina-family-story' && 'Android Test' || 'Android' }}
+  EXPORT_PRESET: ${{ github.ref_name == 'feat/saina-puzzle-only' && 'Android Puzzle' || github.ref_name == 'feat/saina-family-story' && 'Android Test' || 'Android' }}
 
 jobs:
   apk:
@@ -133,6 +133,7 @@ jobs:
           fi
 
       - name: Validate generated models
+        if: github.ref_name != 'feat/saina-puzzle-only'
         run: python3 tools/validate_glb.py
 
       - name: Export debug APK
@@ -168,7 +169,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: emarat-saina-debug-apk
+          name: ${{ github.ref_name == 'feat/saina-puzzle-only' && 'Saina-Puzzle-v24-ARM64' || 'emarat-saina-debug-apk' }}
           path: |
             builds/emarat-saina-debug.apk
             builds/emarat-saina-debug.apk.sha256
@@ -202,7 +203,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: emarat-saina-debug-apk
+          name: ${{ github.ref_name == 'feat/saina-puzzle-only' && 'Saina-Puzzle-v24-ARM64' || 'emarat-saina-debug-apk' }}
           path: builds
       - name: Publish the signed preview APK
         shell: bash
