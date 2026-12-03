@@ -3,6 +3,7 @@ extends Control
 const Board = preload("res://board.gd")
 const WideGrid = preload("res://wide-grid.gd")
 const IntroCampaign = preload("res://intro-campaign.gd")
+const ProvinceTour = preload("res://province-tour.gd")
 const PowerBank = preload("res://puzzle-reward-bank.gd")
 const ComboPresentation = preload("res://puzzle-combo-presentation.gd")
 const Obstacles = preload("res://obstacles.gd")
@@ -84,11 +85,6 @@ const BombFuseEffect = preload("res://bomb-fuse.gd")
 const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#9de875"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76"), Color("#a5ea56")]
 const POWER_INK := [Color.WHITE, Color("#77edff"), Color("#77edff"), Color("#ffae77"), Color("#ff9de9"), Color("#ddd0ff")]
 const POWER_TILES := [Color.WHITE, Color("#2f4d76"), Color("#2f4d76"), Color("#713555"), Color("#664079"), Color("#49376d")]
-const IRANIAN_LANDSCAPES: Array[String] = [
-	"res://assets/iran-heritage/persepolis.webp",
-	"res://assets/iran-heritage/pasargadae.webp",
-	"res://assets/iran-heritage/naqsh-e-rostam.webp",
-]
 const PUZZLE_ART := {
 	"palace-piece-0.webp": preload("res://assets/candy-v6/piece-00.webp"),
 	"palace-piece-1.webp": preload("res://assets/candy-v6/piece-01.webp"),
@@ -486,7 +482,7 @@ func new_view() -> void:
 	if screen == "board":
 		backdrop = picture(view, Rect2(0, 0, WIDTH, HEIGHT), "", true)
 		backdrop.name = "IranianHeritageBackdrop"
-		backdrop.texture = load(IRANIAN_LANDSCAPES[IntroCampaign.backdrop(level_data(active_level), active_level)]) as Texture2D
+		backdrop.texture = load(ProvinceTour.texture_path(active_level)) as Texture2D
 		backdrop.modulate = Color("#d6d3ce")
 	layout_screen()
 
@@ -547,9 +543,8 @@ func puzzle_levels(page: int = -1) -> void:
 		page = int(frontier / per_page)
 	page = clampi(page, 0, max_page)
 	var card := show_dialog("انتخاب مرحله", "", "", Callable(), Callable(), 418, 641)
-	var chapter := IntroCampaign.chapter_title(level_data(frontier))
-	var stage_line := "مرحلهٔ فعلی: " + fa(frontier + 1)
-	stage_line += "   ·   " + (chapter if not chapter.is_empty() else "مرحله‌های کامل‌شده قابل تکرارن")
+	var route := ProvinceTour.for_stage(frontier)
+	var stage_line := "مرحلهٔ فعلی: " + fa(frontier + 1) + "   ·   " + str(route.province) + " / " + str(route.place)
 	label(card, Rect2(26, 59, 589, 27), stage_line, 14)
 	for slot in per_page:
 		var index := page * per_page + slot
@@ -560,12 +555,11 @@ func puzzle_levels(page: int = -1) -> void:
 		var sel := button(card, Rect2(32 + (4 - slot % 5) * 116, 95 + int(slot / 5) * 72, 110, 63), tile_text,
 			func(): stage_brief(index), index == frontier)
 		sel.disabled = index > frontier
-		var place_name := IntroCampaign.chapter_title(level_data(index))
-		sel.accessibility_name = "مرحلهٔ " + fa(index + 1) + (("، " + place_name) if not place_name.is_empty() else "") + ("، قفل" if sel.disabled else "")
-		if not place_name.is_empty():
-			var chapter_tint: Color = [Color("#8d543c"), Color("#336e67"), Color("#6a4b83")][IntroCampaign.backdrop(level_data(index), index)]
-			var tag := panel(sel, Rect2(8, 44, 94, 15), chapter_tint, Color.TRANSPARENT, 6)
-			label(tag, Rect2(0, 0, 94, 14), place_name, 10, CREAM)
+		var visit := ProvinceTour.for_stage(index)
+		sel.accessibility_name = "مرحلهٔ " + fa(index + 1) + "، " + str(visit.province) + ("، قفل" if sel.disabled else "")
+		sel.tooltip_text = str(visit.province) + " · " + str(visit.place)
+		var tag := panel(sel, Rect2(8, 44, 94, 15), Color(visit.ink), Color.TRANSPARENT, 6)
+		label(tag, Rect2(0, 0, 94, 14), str(visit.province), 10, CREAM)
 	var previous := button(card, Rect2(32, 352, 125, 43), "صفحهٔ قبل", func(): puzzle_levels(page - 1))
 	var following := button(card, Rect2(483, 352, 125, 43), "صفحهٔ بعد", func(): puzzle_levels(page + 1))
 	previous.disabled = page == 0
@@ -798,11 +792,9 @@ func stage_brief(index: int) -> void:
 	var picks: Array[int] = []
 	var card := show_dialog("مرحلهٔ "+fa(index+1)+"  ·  "+str(level.title), "", "ادامهٔ مرحله" if resume_game else "شروع مرحله",
 		func(): enter_stage(index, picks), Callable(), 333)
-	var chapter := IntroCampaign.chapter_title(level)
-	var brief_subtitle := "هدف‌ها  ·  " + difficulty_name(index)
-	if not chapter.is_empty():
-		brief_subtitle = chapter + "  ·  " + difficulty_name(index)
-	label(card, Rect2(18, 54, 336, 30), brief_subtitle, 16, GOLD)
+	var visit := ProvinceTour.for_stage(index)
+	var brief_subtitle := str(visit.province) + "  ·  " + str(visit.place) + "  ·  " + difficulty_name(index)
+	label(card, Rect2(18, 54, 336, 30), brief_subtitle, 14, GOLD)
 	var objectives: Array[Dictionary] = []
 	for key: String in level.goals:
 		objectives.append({"art": candy_texture(int(key), index), "count": int(level.goals[key]), "title": NAMES[candy_style(int(key), index)]})
@@ -1455,7 +1447,8 @@ func exchange(a: int, b: int) -> void:
 	busy = true
 	selected = -1
 	render_board()
-	var double_power: bool = board.specials[a] > 0 and board.specials[b] > 0
+	var double_power: bool = Board.adjacent(a, b) and board.specials[a] > 0 and board.specials[b] > 0
+	var mega_pair: bool = double_power and board.specials[a] == 3 and board.specials[b] == 3
 	if not rapid:
 		if double_power:
 			var first: TextureRect = gems[a]
@@ -1465,7 +1458,7 @@ func exchange(a: int, b: int) -> void:
 			second.hide()
 			play_audio("chain")
 			await ComboPresentation.new().play(sugar_layer, first.texture, second.texture,
-				tile_center(a), tile_center(b), first.rotation, second.rotation, GEM_SIZE)
+				tile_center(a), tile_center(b), first.rotation, second.rotation, GEM_SIZE, mega_pair)
 			first.show()
 			second.show()
 		else:
@@ -1559,10 +1552,11 @@ func resolve(step: Dictionary, spend_turn: bool = false, from_swap: bool = false
 		render_board()
 		if not rapid:
 			var used_power: bool = removed.keys().any(func(cell): return board.specials[cell] > 0)
-			play_audio("power" if used_power else ("chain" if round > 1 else "match"))
+			var full_blast: bool = step.get("full_blast", false)
+			play_audio("mega" if full_blast else ("power" if used_power else ("chain" if round > 1 else "match")))
 			for cell: int in honey_hits:
 				palace_flash("burst", tile_center(cell), Color("#ffb338"), 29, .30)
-			var impact_delay := play_boosters(removed, step.kite_destinations, crate_hits)
+			var impact_delay := play_boosters(removed, step.kite_destinations, crate_hits, full_blast)
 			if round > 1 and not removed.is_empty():
 				palace_flash("combo", tile_center(int(removed.keys()[0])), GOLD, 42.0 + minf(round, 5)*7.0, .38)
 			var kite_hits: Array = step.kite_destinations.values()
@@ -1862,10 +1856,21 @@ func palace_flash(kind: String, center: Vector2, tint: Color, radius: float, len
 	effect.z_index = 4
 	sugar_layer.add_child(effect)
 
-func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hits: Dictionary = {}) -> Dictionary:
+func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hits: Dictionary = {}, full_blast: bool = false) -> Dictionary:
 	var impacts := {}
 	var affected := removed.duplicate()
 	affected.merge(crate_hits)
+	if full_blast:
+		var middle := Vector2(GRID_X, GRID_Y) + Vector2(GRID_WIDTH, GRID_HEIGHT) * .5
+		var reach := Vector2(GRID_WIDTH, GRID_HEIGHT).length() * .525
+		palace_flash("mega_bomb_wave", middle, Color("#ffb263"), reach, .64, .02)
+		for index: int in affected:
+			impacts[index] = .045 + tile_center(index).distance_to(middle) * .00068
+			if board.specials[index] == 3:
+				set_tile_fuse(index, false)
+		# Every gameplay power still resolves through Board. One legible wave
+		# visually represents the whole group instead of stacking many flashes.
+		return impacts
 	var active_count := 0
 	var link_budget := 9
 	var hero := Vector2.ZERO
@@ -1907,7 +1912,7 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 		elif kind == 3:
 			set_tile_fuse(index, false)
 			if major_fx:
-				palace_flash("bomb_bloom", center, POWER_INK[kind], 112, .55, .094)
+				palace_flash("bomb_bloom", center, POWER_INK[kind], 112, .59, .08)
 			for target: int in affected:
 				var distance := tile_center(target).distance_to(center)
 				if distance < STEP * 1.5:

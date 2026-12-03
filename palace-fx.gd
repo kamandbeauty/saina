@@ -10,6 +10,91 @@ const PALETTE := [
 	Color("#79d3ff"), Color("#a49bff"), Color("#ed8cff"),
 ]
 
+# A single small CanvasItem quad models flame and cooling smoke. The shader is
+# shared by all bursts; material instances only carry progress and a seed.
+const FIRE_LOOM := """
+shader_type canvas_item;
+render_mode unshaded, blend_mix;
+
+uniform float rise = 0.0;
+uniform float phase = 0.0;
+uniform float wide_wave = 0.0;
+
+float grit(vec2 p) {
+	vec2 f = fract(p * vec2(124.27, 445.83));
+	f += dot(f, f + 37.09);
+	return fract(f.x * f.y);
+}
+
+float cells(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(grit(i), grit(i + vec2(1.0, 0.0)), f.x),
+		mix(grit(i + vec2(0.0, 1.0)), grit(i + vec2(1.0)), f.x), f.y);
+}
+
+float turbulence(vec2 p) {
+	mat2 turn = mat2(vec2(1.71, 1.23), vec2(-1.23, 1.71));
+	float n = 0.56 * cells(p);
+	p = turn * p + 12.30;
+	n += 0.28 * cells(p);
+	p = turn * p + 17.30;
+	return n + 0.16 * cells(p);
+}
+
+void fragment() {
+	vec2 p = (UV - vec2(0.5)) * 2.0;
+	float t = clamp(rise, 0.0, 1.0);
+	float open = 1.0 - pow(1.0 - t, 3.8);
+	float wave = mix(0.70, 0.77, wide_wave);
+	float spread = 0.06 + wave * open;
+	float vertical_lift = smoothstep(0.0, 0.8, t);
+	vec2 hot_pos = p + vec2(0.0, 0.11 * vertical_lift);
+	vec2 soot_pos = p + vec2(-0.035 * t, 0.24 * vertical_lift);
+	float d = length(hot_pos * vec2(1.0, 1.08));
+	float smoke_d = length(soot_pos * vec2(0.97, 1.03));
+	float angle = atan(hot_pos.y + 0.0001, hot_pos.x);
+	float warp = turbulence(vec2(phase, 0.0) + hot_pos * vec2(4.6, 3.8) + vec2(0.0, 2.7 * t));
+	float curls = turbulence(vec2(0.0, phase) + hot_pos * vec2(10.0, 7.8)
+		+ vec2(warp * 1.3, 5.2 * t + warp * 1.9));
+	float flame_shape = spread - d + (warp - 0.51) * 0.39
+		+ (curls - 0.53) * 0.18 + sin(angle * 9.0 + warp * 14.0 - t * 9.0) * 0.045;
+	float lip = 1.0 - smoothstep(0.78, 0.996, max(abs(p.x), abs(p.y)));
+	float early = smoothstep(0.0, 0.035, t);
+	float fire_life = early * (1.0 - smoothstep(0.31, 0.82, t));
+	float flames = smoothstep(-0.055, 0.14, flame_shape)
+		* (0.50 + 0.50 * smoothstep(0.23, 0.65, curls));
+	float hot_curve = clamp(0.54 + flame_shape * 0.62 + (curls - 0.52) * 1.56
+		+ (warp - 0.55) * 0.53 - t * 0.32, 0.0, 1.0);
+	float pocket = max(0.0, 0.90 - d / max(spread, 0.07));
+	hot_curve = min(1.0, hot_curve + pocket * (1.0 - smoothstep(0.19, 0.38, t)) * 0.22);
+	vec3 ember = vec3(0.23, 0.034, 0.022);
+	vec3 red_orange = vec3(0.93, 0.184, 0.020);
+	vec3 orange = vec3(1.0, 0.48, 0.048);
+	vec3 yellow = vec3(1.0, 0.78, 0.23);
+	vec3 cream = vec3(1.0, 0.95, 0.75);
+	vec3 pigment = mix(ember, red_orange, smoothstep(0.07, 0.37, hot_curve));
+	pigment = mix(pigment, orange, smoothstep(0.30, 0.66, hot_curve));
+	pigment = mix(pigment, yellow, smoothstep(0.55, 0.82, hot_curve));
+	pigment = mix(pigment, cream, smoothstep(0.76, 0.98, hot_curve));
+
+	float smoke_noise = turbulence(soot_pos * 5.2 + vec2(phase * 0.71, t * 2.1));
+	float puff = 0.18 + open * 0.57 - smoke_d + (smoke_noise - 0.49) * 0.42;
+	float rolling_smoke = smoothstep(-0.08, 0.24, puff) * smoothstep(0.11, 0.48, smoke_noise);
+	float soot_a = rolling_smoke * smoothstep(0.11, 0.34, t)
+		* (1.0 - smoothstep(0.48, 1.0, t)) * mix(0.57, 0.47, wide_wave);
+	vec3 soot = mix(vec3(0.14, 0.087, 0.085), vec3(0.41, 0.29, 0.25), smoothstep(0.35, 0.71, smoke_noise));
+	float flame_a = flames * fire_life * mix(0.94, 0.90, wide_wave);
+	float overall = flame_a + soot_a * (1.0 - flame_a);
+	vec3 shaded = (pigment * flame_a + soot * soot_a * (1.0 - flame_a)) / max(overall, 0.0001);
+	COLOR = vec4(shaded, overall * lip);
+}
+"""
+static var _shared_fire: Shader
+var _fire_panel: ColorRect
+var _fire_material: ShaderMaterial
+
 var kind := "burst"
 var tint := Color("#ffd15c")
 var lifetime := .34
@@ -28,13 +113,38 @@ func _ready() -> void:
 	# Keep queued duplicates, off-board inputs or missing lifetime bounded.
 	lifetime = clampf(lifetime, .04, .65)
 	radius = clampf(radius, 3.0, 330.0)
+	if kind in ["bomb_bloom", "mega_bomb_wave"]:
+		_install_fire()
+
 
 func _process(delta: float) -> void:
 	age += delta
 	if age >= delay + lifetime:
 		queue_free()
 	elif age >= delay:
+		if is_instance_valid(_fire_panel):
+			_fire_panel.show()
+			_fire_material.set_shader_parameter("rise", clampf((age - delay) / lifetime, 0.0, 1.0))
 		queue_redraw()
+
+func _install_fire() -> void:
+	if _shared_fire == null:
+		_shared_fire = Shader.new()
+		_shared_fire.code = FIRE_LOOM
+	_fire_material = ShaderMaterial.new()
+	_fire_material.shader = _shared_fire
+	_fire_material.set_shader_parameter("phase", fposmod(position.x * .113 + position.y * .071, 20.0))
+	_fire_material.set_shader_parameter("wide_wave", 1.0 if kind == "mega_bomb_wave" else 0.0)
+	_fire_panel = ColorRect.new()
+	_fire_panel.name = "TurbulentFire"
+	_fire_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fire_panel.material = _fire_material
+	_fire_panel.show_behind_parent = true
+	var extent := Vector2(.99, .90) if kind == "mega_bomb_wave" else Vector2(1.0, 1.06)
+	_fire_panel.size = extent * radius * 2.72
+	_fire_panel.position = -_fire_panel.size * .5
+	_fire_panel.visible = delay <= 0.0
+	add_child(_fire_panel)
 
 func _draw() -> void:
 	if age < delay:
@@ -49,8 +159,8 @@ func _draw() -> void:
 			_fan(t, fade)
 		"rocket_trail":
 			_draw_rocket(t)
-		"bomb_bloom":
-			_draw_bomb(t, open, fade)
+		"bomb_bloom", "mega_bomb_wave":
+			_fire_embers(t, open, fade, kind == "mega_bomb_wave")
 		"crate_crack", "crate_shatter":
 			_draw_wood(t, fade, kind == "crate_shatter")
 		"wave":
@@ -317,46 +427,29 @@ func _draw_rocket(t: float) -> void:
 		rear - wing * 1.9]), Color("#ffb358", fade))
 
 
-func _draw_bomb(t: float, openness: float, fade: float) -> void:
-	var spread := maxf(radius, 35.0)
-	# Body of smoke grows more slowly than the flame front, without hiding
-	# the board. The actual flash and smoke can be read separately.
-	var smoke := smoothstep(.05, .29, t) * (1.0 - smoothstep(.50, 1.0, t))
-	for i in 6:
-		var drift := Vector2.from_angle(TAU * float(i) / 6.0 + .26)
-		var p := drift * spread * (.24 + .44 * t) + Vector2.UP * spread * t * .18
-		draw_circle(p, spread * (.14 + t * .21), Color("#553b59", smoke * .33), true, -1.0, true)
-		draw_circle(p + drift * 4.0, spread * (.09 + t * .15), Color("#a26778", smoke * .27), true, -1.0, true)
-	var flame := 1.0 - smoothstep(.27, .88, t)
-	var swell := spread * (.25 + .92 * openness)
-	if flame > .001:
-		_draw_flame_ring(swell, t * 1.0, Color("#f65b33", .24 * flame))
-		_draw_flame_ring(swell * .79, t * -1.3 + .28, Color("#ff852b", .88 * flame))
-		_draw_flame_ring(swell * .53, t * .95 + .44, Color("#ffbb47", .92 * flame))
-		draw_circle(Vector2.ZERO, swell * .23 + 4.0, Color("#fff3a7", .90 * flame), true, -1.0, true)
-		draw_circle(Vector2.ZERO, 4.0 + spread * .16 * (1.0 - t), Color("#fffdf0", flame), true, -1.0, true)
-	var shock := smoothstep(.01, .13, t) * (1.0 - smoothstep(.16, .60, t))
-	if shock > .001:
-		draw_arc(Vector2.ZERO, spread * (.17 + 1.10 * openness), 0.0, TAU, 28,
-			Color("#ffae55", .58 * shock), 2.4, true)
-	for i in rays.size():
-		var axis := rays[i].normalized()
-		var p := rays[i] * spread * (openness + .45 * t) + Vector2.DOWN * spread * .25 * t * t
-		var glint := axis * lerpf(8.0, 2.0, t)
-		var ember := Color("#ff8050" if i % 3 == 0 else "#ffd57d", fade)
-		draw_line(p - glint, p + glint * .35, ember, 2.1, true)
-		if i % 2 == 0:
-			draw_circle(p + glint * .4, 2.8 * fade + .6, Color("#fff4d0", fade), true, -1.0, true)
-
-
-func _draw_flame_ring(r: float, twist: float, pigment: Color) -> void:
-	var points := PackedVector2Array()
-	for i in 18:
-		var a := TAU * float(i) / 18.0 + twist
-		var rump := 1.0 + .085 * sin(float(i) * 2.54)
-		var length := r * rump * (1.0 if i % 2 == 0 else .60)
-		points.append(Vector2.from_angle(a) * length)
-	draw_colored_polygon(points, pigment)
+func _fire_embers(t: float, open: float, fade: float, mega: bool) -> void:
+	# Bounded hot fragments break the otherwise soft silhouette at high speed,
+	# then arc down and darken; the smoke remains softly layered beneath.
+	var count := 16 if mega else 11
+	var scale_draw := 1.15 if mega else 1.0
+	var sparks := fade * (1.0 - smoothstep(.70, 1.0, t))
+	for i in count:
+		var ray := rays[i]
+		var extend := radius * (.15 + 1.03 * open) * (1.0 + float(i % 3) * .10)
+		var drift := Vector2(0, (39.0 if mega else 24.0) * t * t)
+		var p := ray * extend * scale_draw + drift
+		var axis := ray.normalized()
+		var tail := axis * lerpf(3.0, 12.0, pow(1.0 - t, .55)) * scale_draw
+		var a := sparks * (.69 + float(i % 2) * .27)
+		var hot := Color("#ffa12d").lerp(Color("#fff0b0"), 1.0 - smoothstep(.08, .73, t))
+		draw_line(p - tail, p, Color(Color("#ff5810"), a * .29), 3.4 * scale_draw, true)
+		draw_line(p - tail * .55, p, Color(hot, a), 1.3 * scale_draw, true)
+		draw_circle(p, 1.15 * scale_draw, Color(hot, a), true, -1.0, true)
+	if t < .26:
+		var early := smoothstep(0.0, .04, t) * (1.0 - smoothstep(.09, .26, t))
+		var core := minf(radius, 145.0) * (.11 + open * .21)
+		draw_circle(Vector2.ZERO, core, Color(Color("#ffdca1"), .19 * early), true, -1.0, true)
+		draw_circle(Vector2.ZERO, core * .44, Color(Color("#fff6d8"), .31 * early), true, -1.0, true)
 
 
 func _draw_wood(t: float, fade: float, shatter: bool) -> void:

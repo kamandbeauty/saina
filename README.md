@@ -10,7 +10,8 @@
 - راهنمای متحرکِ جابه‌جایی دو مهره پس از پنج ثانیه بی‌حرکتی؛ فیتیلهٔ بمب روی برد روشن و متحرک است
 - نخستین کمبوی دو قدرتی یا زنجیرهٔ سه‌تایی در هر مرحلهٔ جدید و هر دو برد متوالی یک قدرتی به انبار اضافه می‌کنند.
 - قبل از شروع، از هر مدل موجود حداکثر یکی انتخاب کنید؛ روی خانه‌های تصادفی مجاز فرود می‌آیند. ادامهٔ مرحله دوباره از انبار کم نمی‌کند.
-- دو قدرتی قبل از انفجار کمی بالا می‌آیند، بزرگ می‌شوند و یک دور می‌چرخند؛ حرکت و حذف مهره‌ها هم انیمیشن جداگانه دارند.
+- دو قدرتی پیش از فعال شدن بالا می‌آیند و با مسیرهای متفاوت به هم می‌رسند. دو بمب به کل برد ضربه می‌زنند؛ یخ و جعبهٔ دولایه همچنان یک لایه کم می‌کنند.
+- بعد از ۲۰ مرحلهٔ فارس، پس‌زمینه هر ۱۰ مرحله با استان عوض می‌شود: خوزستان، کرمانشاه، کرمان، آذربایجان غربی، سپس فارس.
 - مهره‌های تازه با ظاهر سه‌بعدی و قدرتی‌های بازطراحی‌شده؛ قوانین و دسته‌بندی رنگ مهره‌ها ثابت مانده‌اند
 - جعبهٔ چوبی در ضربهٔ اول نیمه‌شکسته می‌شود و در ضربهٔ دوم خرد می‌شود.
 - موشک افقی و عمودی با رد آتش، بمب با انفجار و اخگر و دود، و پنل‌های جانبی با نصف عرض قبلی.
@@ -34,6 +35,8 @@ godot --headless --path . --script res://tests/test_honey_board.gd
 godot --headless --path . --script res://tests/test_intro_campaign.gd -- --saina-test
 godot --headless --path . --script res://tests/test_puzzle_reward_bank.gd
 godot --headless --path . --script res://tests/test_combo_progression.gd -- --saina-test
+godot --headless --path . --script res://tests/test_full_board_blast.gd
+godot --headless --path . --script res://tests/test_mega_bomb_presentation.gd -- --saina-test
 godot --headless --path . --script res://level-test.gd -- --intro-only --attempts=8
 godot --headless --path . --export-debug "Android Puzzle" Saina-Puzzle.apk
 ```

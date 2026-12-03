@@ -264,6 +264,7 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 	# Adjacent specials combine after an exchange; a color bomb adopts the
 	# exchanged candy color, or the largest outstanding color when chained.
 	var color_targets := {}
+	var full_blast := false
 	if preferred.size() == 2 and adjacent(preferred[0], preferred[1]):
 		var a: int = preferred[0]
 		var b: int = preferred[1]
@@ -275,6 +276,9 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 			color_targets[b] = cells[a]
 		if ka > 0 and kb > 0:
 			creations.clear()
+			# The combined game powers cover the board once. The normal hit
+			# pass below still decides what locks, crates and trays can do.
+			full_blast = ka == 3 and kb == 3 and cells[a] >= 0 and cells[b] >= 0
 			if ka == 4 or kb == 4:
 				var partner_kind := kb if ka == 4 else ka
 				for flight in (3 if partner_kind == 4 else 1):
@@ -294,7 +298,9 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 					continue
 				var dx: int = abs(i % COLS - a % COLS)
 				var dy: int = abs((i / COLS) - (a / COLS))
-				if (ka == 5 and kb == 5) or ((ka == 3 and kb == 3) and dx <= 2 and dy <= 2) or (ka <= 2 and kb <= 2 and (dx == 0 or dy == 0)) or (((ka == 3 and kb <= 2) or (kb == 3 and ka <= 2)) and (dx <= 1 or dy <= 1)):
+				if (full_blast or (ka == 5 and kb == 5)
+						or (ka <= 2 and kb <= 2 and (dx == 0 or dy == 0))
+						or (((ka == 3 and kb <= 2) or (kb == 3 and ka <= 2)) and (dx <= 1 or dy <= 1))):
 					removed[i] = true
 				elif (ka == 5 or kb == 5) and cells[i] >= 0 and cells[i] == (cells[b] if ka == 5 else cells[a]):
 					removed[i] = true
@@ -377,7 +383,7 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 				if obstacles[index].kind == "lock":
 					hits[index] = true
 					removed[index] = true
-	return {"hits":hits, "removed":removed, "creations":creations, "creation":creations[0] if not creations.is_empty() else {}, "kite_destinations":kite_destinations}
+	return {"hits":hits, "removed":removed, "creations":creations, "creation":creations[0] if not creations.is_empty() else {}, "kite_destinations":kite_destinations, "full_blast":full_blast}
 
 func kite_target(removed: Dictionary, goals: Dictionary) -> int:
 	var best := -1

@@ -3,7 +3,7 @@ extends Node
 const RATE = 16000
 const NOTES = [0, 2, 3, 5, 7, 8, 11, 12]
 const MOTIF = [0, 2, 3, 4, 3, 2, 1, 0, 2, 4, 5, 4, 3, 2, 1, 0]
-const EFFECTS = {"match":[440.0,.10], "fall":[208.0,.07], "chain":[660.0,.17], "honey":[245.0,.15], "power":[92.0,.25], "work":[523.0,.23], "win":[659.0,.28]}
+const EFFECTS = {"match":[440.0,.10], "fall":[208.0,.07], "chain":[660.0,.17], "honey":[245.0,.15], "mega":[106.0,.43], "power":[92.0,.25], "work":[523.0,.23], "win":[659.0,.28]}
 
 var music := AudioStreamPlayer.new()
 var effects := AudioStreamPlayer.new()
@@ -29,11 +29,11 @@ func cue(kind: String, options: Dictionary) -> void:
 	if options.get("sound", true) and EFFECTS.has(kind):
 		if not bank.has(kind):
 			var tone: Array = EFFECTS[kind]
-			bank[kind] = polished_cue(kind, tone[0], tone[1]) if kind in ["chain", "honey"] else pluck(tone[0], tone[1], kind == "power")
+			bank[kind] = polished_cue(kind, tone[0], tone[1]) if kind in ["chain", "honey", "mega"] else pluck(tone[0], tone[1], kind == "power")
 		effects.stream = bank[kind]
 		effects.play()
-	if kind in ["power", "chain", "win"] and options.get("haptic", true) and OS.has_feature("mobile"):
-		Input.vibrate_handheld(int({"power":35, "chain":18, "win":60}[kind]))
+	if kind in ["power", "chain", "mega", "win"] and options.get("haptic", true) and OS.has_feature("mobile"):
+		Input.vibrate_handheld(int({"power":35, "chain":18, "mega":57, "win":60}[kind]))
 
 func pcm(data: PackedByteArray, loop: bool = false) -> AudioStreamWAV:
 	var stream := AudioStreamWAV.new()
@@ -69,6 +69,10 @@ func polished_cue(kind: String, frequency: float, length: float) -> AudioStreamW
 			var echo := maxf(0.0, t - .047)
 			sample = .62 * sin(chord) + .27 * sin(chord * 1.50)
 			sample += .31 * minf(1.0, echo * 140.0) * sin(TAU * frequency * 2.0 * echo)
+		elif kind == "mega":
+			var low := TAU * frequency * (.54 * t + .052 * (1.0 - exp(-t / .052)))
+			var crackle := sin(float(i) * 132.17 + sin(float(i) * .925) * 7.3) * .16 * exp(-t / .09)
+			sample = .73 * sin(low) + .17 * sin(low * 1.91) + crackle
 		else:
 			var phase := TAU * frequency * t * (1.0 - progress * .30)
 			sample = .73 * sin(phase) + .19 * sin(phase * 2.02)
