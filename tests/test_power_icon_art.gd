@@ -25,7 +25,7 @@ func _run() -> void:
 	game.render_board()
 	for kind in range(1, 6):
 		var gem: TextureRect = game.gems[30 + kind]
-		var file := "res://assets/power-v17/" + str(refs[kind - 1]) + ".svg"
+		var file := "res://assets/power-v18/" + str(refs[kind - 1]) + ".webp"
 		require(gem.texture != null and gem.texture.resource_path == file, "Art reaches board: " + file)
 		require(is_equal_approx(gem.rotation, PI * .5 if kind == 2 else 0.0), "Correct orientation on board")
 		require(gem.get_node_or_null("PowerIdleShine") != null if kind != 3 else gem.get_node_or_null("BombFuse") != null,
@@ -41,13 +41,16 @@ func _run() -> void:
 	var guide_icons := 0
 	var guide_fuse: Node2D
 	for node in game.overlay.find_children("*", "TextureRect", true, false):
-		if node.texture != null and "power-v17" in node.texture.resource_path:
+		if node.texture != null and "power-v18" in node.texture.resource_path:
 			guide_icons += 1
-			if node.texture.resource_path.ends_with("/bomb.svg"):
+			if node.texture.resource_path.ends_with("/bomb.webp"):
 				guide_fuse = node.get_node_or_null("BombFuse") as Node2D
 				var source: Image = node.texture.get_image()
-				var tip := source.get_pixel(150, 19)
-				require(tip.a > .85 and tip.r > .80 and tip.g > .53, "Artwork has a bright ember at the live wick anchor")
+				var anchor: Vector2 = preload("res://bomb-fuse.gd").STAR
+				var pixel := Vector2i((anchor * Vector2(source.get_size())).round())
+				var tip := source.get_pixelv(pixel)
+				require(source.get_size() == Vector2i(192, 192) and tip.a > .50 and tip.r > .54 and tip.g > .25,
+					"The visible ember sits under the live flame at the expected asset anchor")
 	require(guide_icons == 4, "Guide renders the same four new sprites")
 	require(guide_fuse != null and guide_fuse.is_processing(), "Bomb fuse is live in the reference guide")
 	game.go_home()
@@ -55,7 +58,7 @@ func _run() -> void:
 	game.stage_brief(0)
 	var picker_lit := false
 	for node in game.overlay.find_children("*", "TextureRect", true, false):
-		if node.texture != null and node.texture.resource_path.ends_with("/power-v17/bomb.svg"):
+		if node.texture != null and node.texture.resource_path.ends_with("/power-v18/bomb.webp"):
 			var picker_fuse := node.get_node_or_null("BombFuse") as Node2D
 			picker_lit = picker_fuse != null and picker_fuse.is_processing()
 	require(picker_lit, "Bomb fuse is live in the starter picker")
@@ -64,5 +67,5 @@ func _run() -> void:
 	await process_frame
 	require(not is_instance_valid(shimmer), "Leaving the board frees the shimmer")
 	if not failed:
-		print("V17 POWER ICON PASS: four new assets, original bomb fuse, non-bomb shimmer, board/guide integration")
+		print("V18 GLASS POWER ICON PASS: four new assets, original bomb fuse, non-bomb shimmer, board/guide integration")
 	quit(1 if failed else 0)
