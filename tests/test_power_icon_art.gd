@@ -1,0 +1,52 @@
+extends SceneTree
+
+var failed := false
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func require(ok: bool, message: String) -> void:
+	if not ok:
+		failed = true
+		push_error(message)
+
+func _run() -> void:
+	if "--saina-test" not in OS.get_cmdline_user_args():
+		quit(1)
+		return
+	var game = load("res://main.tscn").instantiate()
+	root.add_child(game)
+	await process_frame
+	game.start_level(0, [], false)
+	var refs := ["rocket", "rocket", "bomb", "kite", "color-bomb"]
+	for kind in range(1, 6):
+		var tile := 30 + kind
+		game.board.specials[tile] = kind
+	game.render_board()
+	for kind in range(1, 6):
+		var gem: TextureRect = game.gems[30 + kind]
+		var file := "res://assets/power-v15/" + str(refs[kind - 1]) + ".svg"
+		require(gem.texture != null and gem.texture.resource_path == file, "Art reaches board: " + file)
+		require(is_equal_approx(gem.rotation, PI * .5 if kind == 2 else 0.0), "Correct orientation on board")
+		require(gem.get_node_or_null("PowerIdleShine") != null if kind != 3 else gem.get_node_or_null("BombFuse") != null,
+			"Non-bomb shimmer or original fuse matches kind")
+	var shimmer: Node2D = game.gems[31].get_node("PowerIdleShine")
+	var state: Dictionary = game.board.snapshot()
+	await create_timer(.22).timeout
+	require(shimmer.is_processing() and game.board.snapshot() == state, "Idle animation leaves board unchanged")
+	game.board.specials[31] = 0
+	game.render_board()
+	require(not shimmer.is_processing() and not shimmer.visible, "Ordinary candy doesn't shimmer")
+	game.show_power_guide()
+	var guide_icons := 0
+	for node in game.overlay.find_children("*", "TextureRect", true, false):
+		if node.texture != null and "power-v15" in node.texture.resource_path:
+			guide_icons += 1
+	require(guide_icons == 4, "Guide renders the same four new sprites")
+	game.go_home()
+	await process_frame
+	await process_frame
+	require(not is_instance_valid(shimmer), "Leaving the board frees the shimmer")
+	if not failed:
+		print("V15 POWER ICON PASS: four new assets, original bomb fuse, non-bomb shimmer, board/guide integration")
+	quit(1 if failed else 0)

@@ -82,8 +82,10 @@ class BoardBed extends Control:
 		return style
 
 const PalaceFx = preload("res://palace-fx.gd")
+const PowerMotion = preload("res://puzzle-power-motion.gd")
 const CellFire = preload("res://puzzle-cell-fire.gd")
 const BombFuseEffect = preload("res://bomb-fuse.gd")
+const PowerIdleShine = preload("res://power-idle-shine.gd")
 const PIECE_FLASH = [Color("#ffb569"), Color("#ff80b4"), Color("#ff6f80"), Color("#ff42b8"), Color("#78f1ff"), Color("#9de875"), Color("#ffd059"), Color("#96ed5d"), Color("#ff59ad"), Color("#c477ff"), Color("#ff6063"), Color("#ac89ff"), Color("#ff9a76"), Color("#a5ea56")]
 const POWER_INK := [Color.WHITE, Color("#77edff"), Color("#77edff"), Color("#ffae77"), Color("#ff9de9"), Color("#ddd0ff")]
 const POWER_TILES := [Color.WHITE, Color("#2f4d76"), Color("#2f4d76"), Color("#713555"), Color("#664079"), Color("#49376d")]
@@ -102,10 +104,10 @@ const PUZZLE_ART := {
 	"palace-piece-11.webp": preload("res://assets/candy-v6/piece-11.webp"),
 	"palace-piece-12.webp": preload("res://assets/candy-v6/piece-12.webp"),
 	"candy-lime-round.svg": preload("res://assets/candy-v6/piece-13.webp"),
-	"bomb.webp": preload("res://assets/power-v6/bomb.webp"),
-	"color-bomb.svg": preload("res://assets/power-v6/color-bomb.webp"),
-	"rocket.svg": preload("res://assets/power-v6/rocket.webp"),
-	"kite.webp": preload("res://assets/power-v6/kite.webp"),
+	"bomb.webp": preload("res://assets/power-v15/bomb.svg"),
+	"color-bomb.svg": preload("res://assets/power-v15/color-bomb.svg"),
+	"rocket.svg": preload("res://assets/power-v15/rocket.svg"),
+	"kite.webp": preload("res://assets/power-v15/kite.svg"),
 	"palace-ui-back.png": preload("res://assets/palace-ui-back.png"),
 	"palace-ui-chest.png": preload("res://assets/palace-ui-chest.png"),
 	"palace-ui-hammer.png": preload("res://assets/palace-ui-hammer.png"),
@@ -1253,6 +1255,16 @@ func set_tile_fuse(index: int, lit: bool) -> void:
 	if fuse != null:
 		fuse.set_enabled(lit)
 
+func set_tile_power_shine(index: int, kind: int) -> void:
+	var gem := gems[index]
+	var shimmer := gem.get_node_or_null("PowerIdleShine") as PowerIdleShine
+	if shimmer == null and kind in [1, 2, 4, 5]:
+		shimmer = PowerIdleShine.new()
+		shimmer.name = "PowerIdleShine"
+		gem.add_child(shimmer)
+	if shimmer != null:
+		shimmer.configure(kind, index, GEM_SIZE)
+
 func render_board() -> void:
 	moves_label.text = fa(moves)
 	score_label.text = fa(score)
@@ -1291,6 +1303,7 @@ func render_board() -> void:
 		var selected_now := i == selected
 		var show_power := kind > 0 and not brick and not tray
 		set_tile_fuse(i, show_power and kind == 3)
+		set_tile_power_shine(i, kind if show_power else 0)
 		@warning_ignore("integer_division")
 		var checker := ((i / Board.COLS) + i % Board.COLS) % 2
 		var tint := Color("#e8cca2") if selected_now else (Color("#b7a795") if checker == 0 else Color("#ae9d8b"))
@@ -1313,7 +1326,7 @@ func render_board() -> void:
 			tiles[i].add_theme_stylebox_override("hover", styles[1])
 			tiles[i].add_theme_stylebox_override("pressed", styles[2])
 		tiles[i].tooltip_text = Obstacles.NAMES[obstacle_kind] if not obstacle_kind.is_empty() else ("بلوک کاخ" if brick else (POWER_NAMES[kind] if kind else NAMES[candy_style(board.cells[i], active_level)]))
-		var file := Obstacles.art(obstacle_kind, int(obstacle.get("hp", 2))) if tray or (brick and not obstacle_kind.is_empty()) else ("palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else ("rocket.svg" if kind <= 2 else ("bomb.webp" if kind == 3 else ("kite.webp" if kind == 4 else "color-bomb.svg")))))
+		var file: String = Obstacles.art(obstacle_kind, int(obstacle.get("hp", 2))) if tray or (brick and not obstacle_kind.is_empty()) else ("palace-piece-8.webp" if brick else (candy_texture(board.cells[i]) if kind == 0 else POWER_FILES[kind]))
 		gems[i].texture = texture_asset(file)
 		sand_layers[i].visible = board.sand.has(i)
 		sand_layers[i].modulate.a = 1.0
@@ -1962,6 +1975,9 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 		# cells are from the removal plan, so damaged crates and holes stay clear.
 		ignite_removed_cells(fire_hits, middle)
 		return impacts
+	# Keep every regular-bomb group on the exact prior visual path, including
+	# any other power fired alongside it. The double bomb returned above.
+	var classic_group := removed.keys().any(func(cell): return board.specials[cell] == 3)
 	var blast_origin := Vector2.INF
 	var active_count := 0
 	var link_budget := 9
@@ -1985,6 +2001,12 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 			if major_fx:
 				for distance: float in [edge - along, -along]:
 					var span := axis * distance
+					if not classic_group:
+						# Every tile bursts at .095 + distance*.00058. The visible
+						# split candy rockets and wake pass that tile at the same instant.
+						PowerMotion.new().play(sugar_layer, "rocket_trail", texture_asset("rocket.svg"),
+							center, center + span, span.length() * .00058, GEM_SIZE, .095)
+						continue
 					var duration := .07 + span.length() * .00058
 					palace_flash("rocket_trail", center, Color("#ffb85b"), 24.0, duration, .04, span)
 					var half_size := Vector2.ONE * (22.0 * TILE_ART_SCALE)
@@ -2013,7 +2035,7 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 						fire_hits[target] = 0.0
 		elif kind == 5:
 			if major_fx:
-				palace_flash("spectrum_ring", center, POWER_INK[kind], 140, .58, .08)
+				palace_flash("spectrum_ring" if classic_group else "spectrum_crown", center, POWER_INK[kind], 140, .58, .08)
 			var destinations: Array[int] = []
 			for target: int in affected:
 				if target != index:
@@ -2025,7 +2047,13 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 					var picked := destinations[int(n * destinations.size() / count)]
 					var target_kind: int = board.cells[picked]
 					var color: Color = PIECE_FLASH[candy_style(target_kind, active_level)] if target_kind >= 0 else POWER_INK[kind]
-					palace_flash("color_link", center, color, 33, .32, .073 + n * .013, tile_center(picked) - center)
+					var link_span := tile_center(picked) - center
+					if classic_group:
+						palace_flash("color_link", center, color, 33, .32, .073 + n * .013, link_span)
+					else:
+						var link_wait := .046 + n * .004
+						var hit_at := .105 + link_span.length() * .00046
+						palace_flash("spectrum_tether", center, color, 33, (hit_at - link_wait) / .72, link_wait, link_span)
 				link_budget -= count
 		elif kite_destinations.has(index):
 			var target: int = kite_destinations[index]
@@ -2033,6 +2061,11 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 			var duration := .43
 			impacts[target] = maxf(impacts.get(target, 0.0), duration)
 			if not major_fx:
+				continue
+			if not classic_group:
+				PowerMotion.new().play(sugar_layer, "kite_trail", texture_asset("kite.webp"),
+					center, destination, duration, GEM_SIZE)
+				palace_flash("kite_prism_impact", destination, POWER_INK[kind], 58, .28, duration)
 				continue
 			var half_size := Vector2.ONE * (24.0 * TILE_ART_SCALE)
 			var kite := picture(sugar_layer, Rect2(center - half_size, half_size * 2.0), "kite.webp")

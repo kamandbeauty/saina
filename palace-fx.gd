@@ -56,6 +56,12 @@ func _draw() -> void:
 			_bomb(t, open, fade)
 		"kite_trail":
 			_kite(t, fade)
+		"spectrum_crown":
+			_spectrum_crown(t)
+		"spectrum_tether":
+			_spectrum_tether(t)
+		"kite_prism_impact":
+			_kite_prism_impact(t)
 		"spectrum_ring":
 			_spectrum(t, open, fade)
 		"color_link":
@@ -351,3 +357,72 @@ func _draw_wood(t: float, fade: float, shatter: bool) -> void:
 		var width := shard.orthogonal() * .28
 		draw_colored_polygon(PackedVector2Array([p - shard, p + width, p + shard * 1.28, p - width * .54]),
 			Color("#e3b585" if i % 2 == 0 else "#8a5942", fade))
+
+
+# New non-bomb visual family. The v14 handlers remain above so bomb-related
+# combinations keep their original rhythm and style.
+func _kite_prism_impact(t: float) -> void:
+	var out := 1.0 - pow(1.0 - t, 3.2)
+	var alpha := (1.0 - smoothstep(.19,.98,t))
+	var r := 4.0 + minf(radius,.76*radius+8.0) * out
+	var blue := Color("#73e5ff")
+	var turquoise := Color("#cdfff4")
+	draw_circle(Vector2.ZERO,r*.49,Color(blue,.17*alpha),true,-1.0,true)
+	for j in 2:
+		var v := r*(.92 if j==0 else .60)
+		var d := PackedVector2Array([Vector2(0,-v),Vector2(v*.85,0),Vector2(0,v),Vector2(-v*.85,0),Vector2(0,-v)])
+		draw_polyline(d,Color(blue if j==0 else turquoise,alpha*(.65 if j==0 else .43)),2.0 if j==0 else 1.25,true)
+	var hit := (1.0 - smoothstep(.04,.41,t))
+	if hit > 0.0:
+		_star(Vector2.ZERO,3.8+13.4*hit,4,0.0,.38,Color(CREAM,hit))
+	for j in 7:
+		var ray := rays[j*2]
+		var point := ray*r*1.17
+		_glint(point,1.35+alpha*2.35,Color(turquoise if j%2==0 else blue,alpha*.80),ray.angle())
+
+
+func _spectrum_crown(t: float) -> void:
+	var opened := 1.0 - pow(1.0 - t, 2.6)
+	var fade := 1.0 - smoothstep(.19,.98,t)
+	var outer := 6.0 + minf(radius,96.0)*opened
+	var core := 8.0 + outer*.42
+	draw_circle(Vector2.ZERO,core,Color("#e4a8f3",.16*fade),true,-1.0,true)
+	var seg := TAU/float(PALETTE.size())
+	for i in PALETTE.size():
+		var ink: Color = PALETTE[i]
+		var angle := t*1.66 + float(i)*seg
+		draw_arc(Vector2.ZERO, outer,angle-.06,angle+seg*.75,12,Color(ink,.73*fade),4.4*fade+1.15,true)
+		draw_arc(Vector2.ZERO, outer*.77,angle+.19,angle+seg*.58,8,Color(ink.lightened(.46),.68*fade),1.85,true)
+		_glint(Vector2.from_angle(angle+seg*.53)*outer*.93,2.4+3.1*fade,Color(ink.lightened(.30),.81*fade),angle+t)
+	var pulse := 1.0-smoothstep(.04,.48,t)
+	_star(Vector2.ZERO,core*.72,6,t*1.7,.34,Color("#fac5fb",.68*pulse))
+	_star(Vector2.ZERO,core*.43,6,-t,.28,Color(CREAM,.96*pulse))
+
+
+func _spectrum_tether(t: float) -> void:
+	if span.length_squared() < 1.0:
+		return
+	var u := clampf(t/.72,0.0,1.0)
+	var tail := smoothstep(.37,1.0,t)
+	var running := 1.0-smoothstep(.73,1.0,t)
+	var normal := span.normalized().orthogonal()
+	var braid := PackedVector2Array()
+	var gloss := PackedVector2Array()
+	var candy := tint.lerp(Color("#ffd8f2"),.22)
+	var bloom := tint.lerp(Color("#9d6bc8"),.40)
+	for i in 12:
+		var q := lerpf(tail,u,float(i)/11.0)
+		var width := sin(PI*q)
+		var p := span*q+normal*sin(q*TAU*1.18-t*4.8)*width*13.0
+		braid.append(p)
+		gloss.append(p+normal*cos(q*TAU*2.6-t*4.6)*width*3.1)
+	draw_polyline(braid,Color("#542c75",.46*running),7.4,true)
+	draw_polyline(braid,Color(bloom,.67*running),4.5,true)
+	draw_polyline(gloss,Color(candy,.89*running),2.65,true)
+	var spot := braid[braid.size()-1]
+	_glint(spot,3.2+running*2.1,Color(CREAM,.89*running),span.angle()+.31)
+	var impact := smoothstep(.70,.76,t)*(1.0-smoothstep(.82,1.0,t))
+	if impact > .01:
+		var r := 5.0+smoothstep(.72,1.0,t)*18.0
+		draw_arc(span,r,0.0,TAU,18,Color(candy,.80*impact),1.65,true)
+		_star(span,r*.57,4,span.angle(),.36,Color(CREAM,.90*impact))
