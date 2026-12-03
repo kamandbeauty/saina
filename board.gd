@@ -231,6 +231,7 @@ func _hint_rank(preview: Dictionary, goals: Dictionary) -> int:
 
 func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> Dictionary:
 	var removed := {}
+	var matched := {}
 	var creations: Array[Dictionary] = []
 	var groups: Array[Dictionary] = []
 	for index: int in forced:
@@ -240,6 +241,7 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 		var members := {}
 		for index: int in run.indices:
 			removed[index] = true
+			matched[index] = true
 			members[index] = true
 		var group := {"members": members, "runs": [run]}
 		for i in range(groups.size()-1, -1, -1):
@@ -284,9 +286,13 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 	# Adjacent specials combine after an exchange; a color bomb adopts the
 	# exchanged candy color, or the largest outstanding color when chained.
 	var color_targets := {}
+	var combo_kind := ""
+	var combo_target := -1
+	var combo_cells := {}
+	var combo_sources := {}
 	var full_blast := false
 	if preferred.size() == 2 and adjacent(preferred[0], preferred[1]):
-		var a: int = preferred[0]
+		var a: int = preferred[0] # The first preferred cell is the swap destination.
 		var b: int = preferred[1]
 		var ka: int = specials[a]
 		var kb: int = specials[b]
@@ -296,49 +302,28 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 			color_targets[b] = cells[a]
 		if ka > 0 and kb > 0:
 			creations.clear()
-			# The combined game powers cover the board once. The normal hit
-			# pass below still decides what locks, crates and trays can do.
-			full_blast = ka == 3 and kb == 3 and cells[a] >= 0 and cells[b] >= 0
-			if ka == 4 or kb == 4:
-				var partner_kind := kb if ka == 4 else ka
-				for flight in (3 if partner_kind == 4 else 1):
-					var target := kite_target(removed, goals)
-					if target < 0:
-						break
-					removed[target] = true
-					for j in COUNT:
-						if blocked.has(j):
-							continue
-						var dx: int = abs(j%COLS-target%COLS)
-						var dy: int = abs(j/COLS-target/COLS)
-						if (partner_kind == 1 and dy == 0) or (partner_kind == 2 and dx == 0) or (partner_kind == 3 and dx <= 1 and dy <= 1):
-							removed[j] = true
-			for i in COUNT:
-				if blocked.has(i):
-					continue
-				var dx: int = abs(i % COLS - a % COLS)
-				var dy: int = abs((i / COLS) - (a / COLS))
-				if (full_blast or (ka == 5 and kb == 5)
-						or (ka <= 2 and kb <= 2 and (dx == 0 or dy == 0))
-						or (((ka == 3 and kb <= 2) or (kb == 3 and ka <= 2)) and (dx <= 1 or dy <= 1))):
-					removed[i] = true
-				elif (ka == 5 or kb == 5) and cells[i] >= 0 and cells[i] == (cells[b] if ka == 5 else cells[a]):
-					removed[i] = true
-					var partner := kb if ka == 5 else ka
-					if partner <= 2:
-						for j in COUNT:
-							if not blocked.has(j) and ((partner == 1 and j / COLS == i / COLS) or (partner == 2 and j % COLS == i % COLS)):
-								removed[j] = true
-					elif partner == 3:
-						for j in COUNT:
-							if not blocked.has(j) and abs(j%COLS-i%COLS)<=1 and abs(j/COLS-i/COLS)<=1:
-								removed[j] = true
+			if swappable(a) and swappable(b):
+				combo_kind = _paired_effect(ka, kb)
+			if not combo_kind.is_empty():
+				combo_sources[a] = true
+				combo_sources[b] = true
+				combo_target = _kite_bomb_destination(a, b, goals, removed) if combo_kind == "kite_bomb" else a
+				combo_cells = _paired_footprint(combo_kind, combo_target)
+				full_blast = combo_kind == "mega_bomb"
+				removed[a] = true
+				removed[b] = true
+				removed.merge(combo_cells)
+			else:
+				_legacy_pair(ka, kb, a, b, removed, goals)
 	var queue := removed.keys()
 	var kite_destinations := {}
 	var cursor := 0
 	while cursor < queue.size():
 		var origin: int = queue[cursor]
 		cursor += 1
+		# The two ingredients are consumed, not separately activated.
+		if combo_sources.has(origin):
+			continue
 		var kind: int = specials[origin]
 		if kind == 0:
 			continue
@@ -373,6 +358,10 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 		converted[creation.index] = true
 		removed.erase(creation.index)
 	for index: int in removed.keys():
+		# Contact damage comes from real matches and ordinary chains. A named
+		# paired effect doesn't silently extend its exact footprint to neighbors.
+		if not matched.has(index) and (combo_sources.has(index) or combo_cells.has(index)):
+			continue
 		for offset: int in [-COLS, COLS, -1, 1]:
 			var neighbor := index + offset
 			if cells[index] >= 0 and adjacent(index, neighbor) and bricks.has(neighbor):
@@ -403,7 +392,127 @@ func plan(forced: Array = [], preferred: Array = [], goals: Dictionary = {}) -> 
 				if obstacles[index].kind == "lock":
 					hits[index] = true
 					removed[index] = true
-	return {"hits":hits, "removed":removed, "creations":creations, "creation":creations[0] if not creations.is_empty() else {}, "kite_destinations":kite_destinations, "full_blast":full_blast}
+	return {
+		"hits":hits, "removed":removed, "creations":creations,
+		"creation":creations[0] if not creations.is_empty() else {},
+		"kite_destinations":kite_destinations, "full_blast":full_blast,
+		"combo_kind":combo_kind, "combo_target":combo_target, "combo_cells":combo_cells,
+	}
+
+func _paired_effect(first: int, second: int) -> String:
+	var first_rocket := first in [1, 2]
+	var second_rocket := second in [1, 2]
+	if first_rocket and second_rocket:
+		return "rocket_cross"
+	if (first == 3 and second_rocket) or (second == 3 and first_rocket):
+		return "triple_cross"
+	if first == 3 and second == 3:
+		return "mega_bomb"
+	if (first == 4 and (second == 3 or second_rocket)) or (second == 4 and (first == 3 or first_rocket)):
+		return "kite_bomb"
+	return ""
+
+func _paired_footprint(kind: String, center: int) -> Dictionary:
+	var effect := {}
+	if center < 0:
+		return effect
+	for i in COUNT:
+		if blocked.has(i) or trays.has(i):
+			continue
+		@warning_ignore("integer_division")
+		var dy: int = absi(i / COLS - center / COLS)
+		var dx := absi(i % COLS - center % COLS)
+		if (kind == "mega_bomb" or (kind == "rocket_cross" and (dx == 0 or dy == 0))
+				or (kind == "triple_cross" and (dx <= 1 or dy <= 1))
+				or (kind == "kite_bomb" and dx <= 1 and dy <= 1)):
+			effect[i] = true
+	return effect
+
+func _kite_bomb_destination(a: int, b: int, goals: Dictionary, already_removed: Dictionary) -> int:
+	var pending: Array[int] = []
+	var hit_goal: Array[int] = []
+	var fallback: Array[int] = []
+	var hit_fallback: Array[int] = []
+	var sand_active := sand_count() < sand_goal()
+	for i in COUNT:
+		if i == a or i == b or blocked.has(i) or trays.has(i):
+			continue
+		var obstacle: Dictionary = obstacles.get(i, {})
+		# A lock is immune to this burst. A key, on the other hand, is useful.
+		if obstacle.get("kind") == "lock" or (cells[i] < 0 and not bricks.has(i)):
+			continue
+		var needs_hit := (
+			int(goals.get(str(cells[i]), 0)) > 0 or frost[i] > 0 or bricks.has(i)
+			or int(obstacle.get("hp", 0)) > 0 or _under_tray(i)
+			or (sand_active and _sand_frontier(i)))
+		if needs_hit:
+			if already_removed.has(i):
+				hit_goal.append(i)
+			else:
+				pending.append(i)
+		elif cells[i] >= 0:
+			if already_removed.has(i):
+				hit_fallback.append(i)
+			else:
+				fallback.append(i)
+	for choices: Array[int] in [pending, hit_goal, fallback, hit_fallback]:
+		if not choices.is_empty():
+			# Stable for hint/preview/commit of the same swap without advancing
+			# the board RNG (which is reserved for fills and committed moves).
+			var pick := RandomNumberGenerator.new()
+			pick.seed = hash("saina-kite-bomb/%d/%d/%d" % [rng.state, a, b])
+			return choices[pick.randi_range(0, choices.size() - 1)]
+	return a # Valid destination is always a safe last resort on tiny boards.
+
+func _sand_frontier(index: int) -> bool:
+	if sand.has(index) or cells[index] < 0:
+		return false
+	for near: int in [index - COLS, index + COLS, index - 1, index + 1]:
+		if adjacent(index, near) and sand.has(near):
+			return true
+	return false
+
+func _under_tray(index: int) -> bool:
+	if trays.is_empty() or cells[index] < 0:
+		return false
+	# A tray above an immutable gap cannot fall through it, and its own cell
+	# cannot be removed by any blast. Target reachable supports instead.
+	for above in range(index - COLS, -1, -COLS):
+		if blocked.has(above) or bricks.has(above):
+			return false
+		if trays.has(above):
+			return true
+	return false
+
+func _legacy_pair(ka: int, kb: int, a: int, b: int, removed: Dictionary, goals: Dictionary) -> void:
+	# Leave the kite+kite and color-special combinations as they were.
+	if ka == 4 or kb == 4:
+		var partner_kind := kb if ka == 4 else ka
+		for _flight in (3 if partner_kind == 4 else 1):
+			var target := kite_target(removed, goals)
+			if target < 0:
+				break
+			removed[target] = true
+	for i in COUNT:
+		if blocked.has(i):
+			continue
+		if ka == 5 and kb == 5:
+			removed[i] = true
+		elif (ka == 5 or kb == 5) and cells[i] >= 0 and cells[i] == (cells[b] if ka == 5 else cells[a]):
+			removed[i] = true
+			var partner := kb if ka == 5 else ka
+			if partner <= 2:
+				for j in COUNT:
+					@warning_ignore("integer_division")
+					var same_row := j / COLS == i / COLS
+					if not blocked.has(j) and ((partner == 1 and same_row) or (partner == 2 and j % COLS == i % COLS)):
+						removed[j] = true
+			elif partner == 3:
+				for j in COUNT:
+					@warning_ignore("integer_division")
+					var dy: int = absi(j / COLS - i / COLS)
+					if not blocked.has(j) and absi(j % COLS - i % COLS) <= 1 and dy <= 1:
+						removed[j] = true
 
 func kite_target(removed: Dictionary, goals: Dictionary) -> int:
 	var best := -1

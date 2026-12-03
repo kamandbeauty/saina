@@ -83,6 +83,7 @@ class BoardBed extends Control:
 
 const PalaceFx = preload("res://palace-fx.gd")
 const PowerMotion = preload("res://puzzle-power-motion.gd")
+const ComboMotion = preload("res://puzzle-combo-motion.gd")
 const CellFire = preload("res://puzzle-cell-fire.gd")
 const BombFuseEffect = preload("res://bomb-fuse.gd")
 const PowerIdleShine = preload("res://power-idle-shine.gd")
@@ -1236,13 +1237,18 @@ func select_tool(key: String) -> void:
 func show_power_guide() -> void:
 	if busy:
 		return
-	var card := show_dialog("صندوق قدرتی‌ها", "", "فهمیدم", close_dialog, Callable(), 284)
-	var files := ["rocket.svg", "bomb.webp", "kite.webp", "color-bomb.svg"]
-	var captions := ["چهار در خط", "تقاطع", "چهار مربع", "پنج در خط"]
+	var card := show_dialog("صندوق قدرتی‌ها", "", "فهمیدم", close_dialog, Callable(), 345, 420)
+	var files := [POWER_FILES[1], POWER_FILES[3], POWER_FILES[4], POWER_FILES[5]]
+	var captions := ["چهار در خط", "تقاطع", "چهار در مربع", "پنج در خط"]
 	for i in files.size():
-		var x := 14 + i * 87
-		picture(card, Rect2(x + 13, 69, 61, 58), files[i])
-		label(card, Rect2(x, 132, 87, 52), captions[i], 12)
+		var x := 23 + i * 94
+		picture(card, Rect2(x + 17, 61, 60, 55), files[i])
+		label(card, Rect2(x, 118, 94, 29), captions[i], 12, INK)
+	var recipes := hud_inset(card, Rect2(21, 153, 378, 117), Color("#e9d8b7"), Color("#ba9657"), 12)
+	for i in 4:
+		var recipe: String = ["دو موشک: یک سطر و یک ستون", "بمب و موشک: سه سطر و سه ستون",
+			"دو بمب: انفجار کل صفحه", "کایت با بمب یا موشک: بمب روی یکی از هدف‌ها"][i]
+		label(recipes, Rect2(7, 6 + i * 26, 364, 24), recipe, 14, INK)
 
 func set_tile_fuse(index: int, lit: bool) -> void:
 	var gem := gems[index]
@@ -1494,6 +1500,15 @@ func exchange(a: int, b: int) -> void:
 	render_board()
 	var double_power: bool = Board.adjacent(a, b) and board.specials[a] > 0 and board.specials[b] > 0
 	var mega_pair: bool = double_power and board.specials[a] == 3 and board.specials[b] == 3
+	var combo_plan := {}
+	var both_flight_sources_hidden := false
+	if double_power:
+		# Preview in the post-swap arrangement, but undo it before the first
+		# frame. The animation and impact share this exact plan and target.
+		board.swap_cells(a, b)
+		combo_plan = board.plan([a, b], [b, a], goals)
+		board.swap_cells(a, b)
+		combo_plan["combo_sources"] = [a, b]
 	if not rapid:
 		if double_power:
 			var first: TextureRect = gems[a]
@@ -1502,10 +1517,18 @@ func exchange(a: int, b: int) -> void:
 			first.hide()
 			second.hide()
 			play_audio("chain")
-			await ComboPresentation.new().play(sugar_layer, first.texture, second.texture,
-				tile_center(a), tile_center(b), first.rotation, second.rotation, GEM_SIZE, mega_pair)
-			first.show()
-			second.show()
+			var landing := int(combo_plan.get("combo_target", -1))
+			if combo_plan.get("combo_kind", "") == "kite_bomb" and landing >= 0:
+				await ComboMotion.kite_bomb_flight(sugar_layer, first.texture, second.texture,
+					texture_asset(POWER_FILES[3]), tile_center(a), tile_center(b), tile_center(landing),
+					first.rotation, second.rotation, GEM_SIZE)
+				# The two powers are already gone from their source tiles.
+				both_flight_sources_hidden = true
+			else:
+				await ComboPresentation.new().play(sugar_layer, first.texture, second.texture,
+					tile_center(a), tile_center(b), first.rotation, second.rotation, GEM_SIZE, mega_pair)
+				first.show()
+				second.show()
 		else:
 			await animate_exchange(a, b, .14)
 	board.swap_cells(a, b)
@@ -1513,12 +1536,14 @@ func exchange(a: int, b: int) -> void:
 	for index: int in [a, b]:
 		if board.specials[index] > 0:
 			forced.append(index)
-	var plan: Dictionary = board.plan(forced, [b, a], goals)
+	var plan: Dictionary = combo_plan if double_power else board.plan(forced, [b, a], goals)
 	render_board()
 	if free_swap:
 		tools_left.swap -= 1
 		tool_mode = ""
 		if not board.has_effect(plan):
+			gems[a].show()
+			gems[b].show()
 			if board.hint().is_empty():
 				board.shuffle()
 			busy = false
@@ -1526,6 +1551,8 @@ func exchange(a: int, b: int) -> void:
 			render_board()
 			return
 	if not board.has_effect(plan):
+		gems[a].show()
+		gems[b].show()
 		if not rapid:
 			await animate_exchange(a,b,.16)
 		board.swap_cells(a, b)
@@ -1537,6 +1564,9 @@ func exchange(a: int, b: int) -> void:
 	if not free_swap:
 		moves -= 1
 	await resolve(plan, not free_swap, true, double_power)
+	if both_flight_sources_hidden:
+		gems[a].show()
+		gems[b].show()
 	if first_move and not done:
 		message("آفرین! هدف‌ها سمت چپن.")
 
@@ -1606,7 +1636,7 @@ func resolve(step: Dictionary, spend_turn: bool = false, from_swap: bool = false
 			play_audio("mega" if full_blast else ("power" if used_power else ("chain" if round > 1 else "match")))
 			for cell: int in honey_hits:
 				palace_flash("burst", tile_center(cell), Color("#ffb338"), 29, .30)
-			var impact_delay := play_boosters(removed, step.kite_destinations, crate_hits, full_blast)
+			var impact_delay := play_boosters(removed, step.kite_destinations, crate_hits, full_blast, step)
 			if round > 1 and not removed.is_empty():
 				palace_flash("combo", tile_center(int(removed.keys()[0])), GOLD, 42.0 + minf(round, 5)*7.0, .38)
 			var kite_hits: Array = step.kite_destinations.values()
@@ -1658,6 +1688,9 @@ func resolve(step: Dictionary, spend_turn: bool = false, from_swap: bool = false
 			else:
 				burst.kill()
 		var falls: Dictionary = board.collapse(removed)
+		if step.get("combo_kind", "") == "kite_bomb":
+			for source: int in step.get("combo_sources", []):
+				gems[source].show()
 		render_board()
 		if not rapid and not falls.is_empty():
 			play_audio("fall")
@@ -1958,7 +1991,8 @@ func ignite_removed_cells(hits: Dictionary, fire_origin: Vector2 = Vector2.INF) 
 	if not hits.is_empty():
 		CellFire.new().play(sugar_layer, Vector2(GRID_X, GRID_Y), Board.COLS, Board.ROWS, STEP, TILE_SIZE, hits, fire_origin)
 
-func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hits: Dictionary = {}, full_blast: bool = false) -> Dictionary:
+func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hits: Dictionary = {},
+		full_blast: bool = false, combo: Dictionary = {}) -> Dictionary:
 	var impacts := {}
 	var fire_hits := {}
 	var affected := removed.duplicate()
@@ -1975,16 +2009,44 @@ func play_boosters(removed: Dictionary, kite_destinations: Dictionary, crate_hit
 		# cells are from the removal plan, so damaged crates and holes stay clear.
 		ignite_removed_cells(fire_hits, middle)
 		return impacts
-	# Keep every regular-bomb group on the exact prior visual path, including
-	# any other power fired alongside it. The double bomb returned above.
-	var classic_group := removed.keys().any(func(cell): return board.specials[cell] == 3)
+	var combo_kind: String = combo.get("combo_kind", "")
+	var combo_target: int = combo.get("combo_target", -1)
+	var combo_cells: Dictionary = combo.get("combo_cells", {})
+	var combo_sources: Array = combo.get("combo_sources", [])
+	var combine := combo_target >= 0 and combo_target < Board.COUNT and combo_kind in ["rocket_cross", "triple_cross", "kite_bomb"]
 	var blast_origin := Vector2.INF
+	if combine:
+		var center := tile_center(combo_target)
+		for source: int in combo_sources:
+			if board.specials[source] == 3:
+				set_tile_fuse(source, false)
+		if combo_kind == "kite_bomb":
+			blast_origin = center
+			for cell: int in combo_cells:
+				if not affected.has(cell):
+					continue
+				impacts[cell] = .075 + tile_center(cell).distance_to(center) * .00078
+				if removed.has(cell) and not board.blocked.has(cell):
+					fire_hits[cell] = impacts[cell]
+		else:
+			var radius := 1 if combo_kind == "triple_cross" else 0
+			ComboMotion.rocket_cross(sugar_layer, texture_asset(POWER_FILES[1]), center,
+				Vector2(GRID_X, GRID_Y), Vector2(GRID_WIDTH, GRID_HEIGHT), STEP, GEM_SIZE, radius)
+			for cell: int in combo_cells:
+				if not affected.has(cell):
+					continue
+				var offset := (tile_center(cell) - center).abs()
+				var nearest := minf(offset.x, offset.y) if offset.x <= radius * STEP + .5 and offset.y <= radius * STEP + .5 else maxf(offset.x, offset.y)
+				impacts[cell] = .095 + nearest * .00058
+	# Independently chained regular bombs still use their original animation.
+	var classic_group := removed.keys().any(func(cell):
+		return board.specials[cell] == 3 and not (combine and combo_sources.has(cell)))
 	var active_count := 0
 	var link_budget := 9
 	var hero := Vector2.ZERO
 	for index: int in removed:
 		var kind: int = board.specials[index]
-		if kind == 0:
+		if kind == 0 or (combine and combo_sources.has(index)):
 			continue
 		var center := tile_center(index)
 		if active_count == 0:
