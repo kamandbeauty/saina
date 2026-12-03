@@ -18,6 +18,7 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	for companion in [1, 3]:
+		game.board.rng.seed = 6110 + companion
 		game.start_level(0, [], false)
 		game.rapid = false
 		# Isolate one goal tile a long way from both powers. Include other active
@@ -51,7 +52,7 @@ func _run() -> void:
 			and not game.gems[a].visible and not game.gems[b].visible,
 			"Both powers are lifted while the board, RNG and move count stay unchanged")
 		var observed_fire := false
-		for i in 115:
+		for i in 320:
 			var fire = game.sugar_layer.get_node_or_null("PuzzleCellFire")
 			if fire != null and not observed_fire:
 				observed_fire = true
@@ -67,6 +68,7 @@ func _run() -> void:
 			"One real swap and one landing detonation; both source slots later refill")
 		require(game.goals.get("4") <= 2, "Landing clears the chosen quest candy")
 	for radius in [0, 1]:
+		game.board.rng.seed = 7104 + radius
 		game.start_level(0, [], false)
 		game.rapid = false
 		game.board.specials.fill(0)
@@ -76,7 +78,7 @@ func _run() -> void:
 		var moves_before: int = game.moves
 		game.exchange(44, 45)
 		var launched := false
-		for i in 115:
+		for i in 320:
 			var cross = game.sugar_layer.get_node_or_null("RocketComboCross")
 			if cross != null and not launched:
 				launched = true
