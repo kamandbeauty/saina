@@ -2,15 +2,15 @@ extends RefCounted
 ## Compact RTL puzzle-only homepage. The candy samples are the actual board
 ## assets; the backdrop, embossed panels and tile display are drawn in Godot.
 
-const PLUM := Color("#281633")
+const PLUM := Color("#102b46")
 const INK := Color("#0e091c")
-const GLASS := Color("#2d1b40")
+const GLASS := Color("#123a54")
 const GILT := Color("#b37e5c")
 const GOLD := Color("#ffc88f")
 const CREAM := Color("#fff1eb")
-const MID := Color("#edc7e0")
+const MID := Color("#c6e7da")
 const SOFT := Color("#d1a7ce")
-const PLAY_PINK := Color("#b9467e")
+const PLAY_PINK := Color("#087974")
 
 class MenuBackdrop extends Control:
 	func fit(game: Control) -> void:
@@ -56,11 +56,11 @@ static func build(game: Control) -> void:
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(backdrop)
 	var scenery: TextureRect = game.picture(backdrop, Rect2(0,0,900,500), "")
-	scenery.texture = load(game.ProvinceTour.texture_path(int(game.progress.level)))
+	scenery.texture = preload("res://assets/puzzle-night-garden.webp")
 	scenery.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	scenery.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	scenery.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scenery.modulate = Color(.79,.71,.83,.88)
+	scenery.modulate = Color.WHITE
 	backdrop.fit(game)
 	game.resized.connect(backdrop.fit.bind(game))
 
@@ -74,14 +74,14 @@ static func build(game: Control) -> void:
 		var floating := hero.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		floating.tween_property(hero,"position:y",56.0,1.9)
 		floating.tween_property(hero,"position:y",66.0,1.9)
-	var place_name := _panel(game,stage,Rect2(52,325,301,71),Color("#261734ed"),GOLD,20,true)
+	var place_name := _panel(game,stage,Rect2(52,325,301,71),Color("#10253aee"),GOLD,20,true)
 	var route: Dictionary = game.ProvinceTour.for_stage(int(game.progress.level))
 	_label(game,place_name,Rect2(9,4,283,36),str(route.place),25,CREAM,false)
 	_label(game,place_name,Rect2(9,40,283,24),str(route.province),16,GOLD,false)
 	game.add_audio_toggles(stage, Vector2(18,17),46)
 
-	var card := _panel(game, parent, Rect2(454, 35, 415, 430), Color("#261737ed"), Color("#ffe09c"), 27, true)
-	_panel(game, card, Rect2(11, 11, 393, 408), Color("#130e211f"), Color("#cb8cba41"), 21)
+	var card := _panel(game, parent, Rect2(454, 35, 415, 430), Color("#081d39e8"), Color("#ffe09c"), 27, true)
+	_panel(game, card, Rect2(11, 11, 393, 408), Color("#130e211f"), Color("#67d5bb70"), 21)
 	var progress: Dictionary = game.progress
 	var checkpoint: Dictionary = game.checkpoint
 	var level := maxi(0, int(progress.get("level", 0)))
@@ -106,6 +106,7 @@ static func build(game: Control) -> void:
 	play.focus_neighbor_top = NodePath("../PuzzleRewards")
 	rewards.focus_neighbor_bottom = NodePath("../PuzzlePlay")
 	play.name = "PuzzlePlay"
+	game.album_corners(card, Rect2(4,4,407,422))
 	game.arrive(card)
 	_panel(game, play, Rect2(15, 11, 18, 1), Color("#ffe1a791"), Color.TRANSPARENT, 1)
 	_panel(game, play, Rect2(330, 11, 18, 1), Color("#ffe1a791"), Color.TRANSPARENT, 1)
@@ -127,8 +128,8 @@ static func build(game: Control) -> void:
 
 static func market_shelf(game: Control, parent: Control, rect: Rect2, is_coin: bool) -> void:
 	var tone := Color("#ffe39b") if is_coin else Color("#a2efff")
-	var shelf := _panel(game, parent, rect, Color("#462c42") if is_coin else Color("#26364f"), Color("#bb9068") if is_coin else Color("#6290ab"), 16, true)
-	_panel(game, shelf, Rect2(13, 12, 46, 46), Color("#65444c") if is_coin else Color("#355a72"), tone, 14)
+	var shelf := _panel(game, parent, rect, Color("#203d53") if is_coin else Color("#26364f"), Color("#bb9068") if is_coin else Color("#6290ab"), 16, true)
+	_panel(game, shelf, Rect2(13, 12, 46, 46), Color("#34546a") if is_coin else Color("#355a72"), tone, 14)
 	_label(game, shelf, Rect2(13, 12, 46, 46), "●" if is_coin else "◆", 28, tone, false)
 	_label(game, shelf, Rect2(66, 10, 146, 29), "سکه" if is_coin else "الماس", 20, CREAM, true)
 	_label(game, shelf, Rect2(66, 37, 146, 21), "موجودی: " + game.fa(int(game.progress.coins if is_coin else game.progress.diamonds)), 13, tone, true)
@@ -154,7 +155,7 @@ static func _label(game: Control, parent: Control, rect: Rect2, content: String,
 	return label
 
 static func _counter(game: Control, parent: Control, rect: Rect2, symbol: String, amount: String, accent: Color) -> Label:
-	var panel := _panel(game, parent, rect, Color("#382243"), Color("#875e82"), 17)
+	var panel := _panel(game, parent, rect, Color("#12334d"), Color("#549aa4"), 17)
 	_label(game, panel, Rect2(rect.size.x - 26, 3, 23, 29), symbol, 16, accent, false)
 	var value := _label(game, panel, Rect2(5, 3, rect.size.x - 31, 29), amount, 13, CREAM, false)
 	value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -191,11 +192,11 @@ static func _action(game: Control, parent: Control, rect: Rect2, caption: String
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
 	button.add_theme_color_override("font_focus_color", Color.WHITE)
 	button.add_theme_color_override("font_pressed_color", CREAM)
-	var edge := GOLD if strong else Color("#976994")
+	var edge := GOLD if strong else Color("#739c9d")
 	var rounding := 19 if strong else 12
 	button.add_theme_stylebox_override("normal", _face(PLAY_PINK if strong else GLASS, edge, rounding, strong, 2 if strong else 1))
-	button.add_theme_stylebox_override("hover", _face(Color("#ca5a90") if strong else Color("#4c2b5b"), edge, rounding, strong, 2 if strong else 1))
-	button.add_theme_stylebox_override("pressed", _face(Color("#9b3568") if strong else PLUM, edge, rounding, false, 2 if strong else 1))
+	button.add_theme_stylebox_override("hover", _face(Color("#16a799") if strong else Color("#1b5871"), edge, rounding, strong, 2 if strong else 1))
+	button.add_theme_stylebox_override("pressed", _face(Color("#08605f") if strong else PLUM, edge, rounding, false, 2 if strong else 1))
 	button.add_theme_stylebox_override("focus", _face(Color.TRANSPARENT, Color("#ffe4a0"), rounding, false, 2))
 	button.pressed.connect(callback)
 	game.place(button, parent, rect)

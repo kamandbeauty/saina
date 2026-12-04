@@ -701,7 +701,7 @@ func album_corners(parent: Control, rect: Rect2) -> void:
 
 
 func album_style(node: Button, accent: bool, paper: bool = false) -> void:
-	var fill := Color("#943858") if accent else (Color("#57365f") if paper else Color("#563754"))
+	var fill := Color("#087975") if accent else (Color("#16475d") if paper else Color("#16475d"))
 	var ink := Palette.LINEN
 	for state in ["normal", "hover", "pressed"]:
 		var color := fill
@@ -762,17 +762,18 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	overlay.z_index = 10
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	place(overlay, self, Rect2(0, 0, WIDTH, HEIGHT))
-	overlay_shade = flat(overlay, Rect2(0, 0, WIDTH, HEIGHT), Color("#1c1028c5"))
+	overlay_shade = flat(overlay, Rect2(0, 0, WIDTH, HEIGHT), Color("#06152bd5"))
 	layout_screen()
 	var bounds := Rect2((WIDTH-width)*.5, (HEIGHT-height)*.5, width, height)
 	panel(overlay, Rect2(bounds.position + Vector2(0, 6), bounds.size), Color("#081d19a0"), Color.TRANSPARENT, 15)
 	var card := panel(overlay, bounds, Color("#fff3dc"), Color("#ba9657"), 17)
 	card.set_meta("paper_menu", true)
-	card.add_theme_stylebox_override("panel", box(Color("#2e1b40"), Color("#e3b67c"), 22, true))
+	card.add_theme_stylebox_override("panel", box(Color("#102942"), Color("#e3b67c"), 22, true))
+	panel(card, Rect2(Vector2(5, 5), bounds.size - Vector2(10, 10)), Color.TRANSPARENT, Color("#529f9b"), 18)
 	album_corners(card, Rect2(Vector2.ZERO, bounds.size))
 	var header_left := 61.0 if closable else 18.0
 	var header_width := width - header_left - 18.0
-	var ribbon := panel(card, Rect2(header_left, 10, header_width, 41), Color("#783457"), Color("#e2af77"), 17)
+	var ribbon := panel(card, Rect2(header_left, 10, header_width, 41), Color("#075b64"), Color("#e2af77"), 17)
 	for edge in [0,1]:
 		var ornament := picture(ribbon,Rect2(8 if edge == 0 else header_width - 30,10,22,22),"palace-piece-1.webp")
 		ornament.rotation = -.16 if edge == 0 else .16
@@ -1264,7 +1265,7 @@ func toggle_audio_option(kind: String) -> void:
 
 func audio_menu() -> void:
 	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 355)
-	var sound_panel := panel(card, Rect2(27,61,318,80), Color("#52304c"), Color("#cda373"), 16)
+	var sound_panel := panel(card, Rect2(27,61,318,80), Color("#12485f"), Color("#cda373"), 16)
 	label(sound_panel,Rect2(144,7,160,63),"موسیقی و افکت",18,CREAM)
 	add_audio_toggles(sound_panel, Vector2(12,13), 53)
 	var enabled := bool(progress.options.get("haptic", true))
@@ -2063,7 +2064,7 @@ func complete_stage() -> void:
 				go_home()
 				puzzle_levels(),
 		go_home, 369)
-	var badge := panel(card, Rect2(47, 64, 278, 82), Color("#3d2255"), Color("#cfa65b"), 18)
+	var badge := panel(card, Rect2(47, 64, 278, 82), Color("#112f4f"), Color("#cfa65b"), 18)
 	for slot in 3:
 		var earned := slot < stars
 		var star := label(badge,Rect2(27 + slot * 75, 0 if slot == 1 else 8, 74, 66), "★" if earned else "☆", 55 if slot == 1 else 45, Color("#ffcf69") if earned else Color("#af969d"))
