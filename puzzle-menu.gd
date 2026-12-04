@@ -82,6 +82,7 @@ static func build(game: Control) -> void:
 
 	var card := _panel(game, parent, Rect2(454, 35, 415, 430), Color("#081d39e8"), Color("#ffe09c"), 27, true)
 	_panel(game, card, Rect2(11, 11, 393, 408), Color("#130e211f"), Color("#67d5bb70"), 21)
+	game.garden_art(card, Rect2(-20, 52, 455, 396), preload("res://assets/puzzle-minakari.webp"))
 	var progress: Dictionary = game.progress
 	var checkpoint: Dictionary = game.checkpoint
 	var level := maxi(0, int(progress.get("level", 0)))
@@ -93,31 +94,30 @@ static func build(game: Control) -> void:
 	_counter(game, card, Rect2(133, 25, 86, 35), "◆", game.fa(int(progress.diamonds)), Color("#8de9ff"))
 	_counter(game, card, Rect2(224, 25, 83, 35), "★", game.fa(game.collected_stars()), GOLD)
 	game.life_label = _counter(game, card, Rect2(312, 25, 81, 35), "♥", "%s جان" % game.fa(lives), Color("#ff90b7"))
-	var rewards := _action(game, card, Rect2(26, 376, 82, 33), "جوایز", Callable(game, "reward_menu"))
+	var rewards := _action(game, card, Rect2(40, 371, 82, 36), "جوایز", Callable(game, "reward_menu"))
 	rewards.name = "PuzzleRewards"
-	game.garden_art(card, Rect2(-20,-48,455,489), preload("res://assets/puzzle-minakari.webp"))
-	game.garden_art(card, Rect2(29,66,357,123), preload("res://assets/night-title.webp"))
-	var title := _label(game, card, Rect2(44,100,327,56), "شیرینی‌چین ساینا", 31, CREAM, false)
+	game.garden_art(card, Rect2(39,112,337,109), preload("res://assets/night-title.webp"))
+	var title := _label(game, card, Rect2(53,142,309,50), "شیرینی‌چین ساینا", 31, CREAM, false)
 	title.add_theme_color_override("font_shadow_color", Color("#aa4b905b"))
 	title.add_theme_constant_override("shadow_offset_y", 2)
 
 	var play_label: String = ("ادامهٔ مرحلهٔ %s" if resume else "بازی  ·  مرحلهٔ %s") % game.fa(level + 1)
-	var play := _action(game, card, Rect2(26, 195, 363, 68), play_label, Callable(game, "puzzle_play"), true)
+	var play := _action(game, card, Rect2(62, 227, 291, 72), play_label, Callable(game, "puzzle_play"), true)
 	play.focus_neighbor_bottom = NodePath("../PuzzleLevels")
 	play.focus_neighbor_top = NodePath("../PuzzleRewards")
 	rewards.focus_neighbor_bottom = NodePath("../PuzzlePlay")
 	play.name = "PuzzlePlay"
 	game.arrive(card)
 
-	var levels := _action(game, card, Rect2(211, 317, 178, 50), "مسیر بی‌پایان", Callable(game, "puzzle_levels"))
-	var market := _action(game, card, Rect2(26, 317, 174, 50), "بازارچه", Callable(game, "puzzle_market"))
+	var levels := _action(game, card, Rect2(211, 311, 164, 47), "مسیر بی‌پایان", Callable(game, "puzzle_levels"))
+	var market := _action(game, card, Rect2(40, 311, 162, 47), "بازارچه", Callable(game, "puzzle_market"))
 	market.name = "PuzzleMarket"
 	market.focus_neighbor_top = NodePath("../PuzzlePlay")
 	market.focus_neighbor_bottom = NodePath("../PuzzleRewards")
 	levels.name = "PuzzleLevels"
-	var help := _action(game, card, Rect2(115, 376, 133, 33), "راهنمای بازی", Callable(game, "puzzle_help"))
+	var help := _action(game, card, Rect2(130, 371, 127, 36), "راهنمای بازی", Callable(game, "puzzle_help"))
 	help.name = "PuzzleHelp"
-	var settings := _action(game, card, Rect2(255, 376, 134, 33), "تنظیمات", Callable(game, "audio_menu"))
+	var settings := _action(game, card, Rect2(265, 371, 110, 36), "تنظیمات", Callable(game, "audio_menu"))
 	settings.name = "PuzzleSettings"
 	levels.focus_neighbor_bottom = NodePath("../PuzzleSettings")
 	levels.focus_neighbor_top = NodePath("../PuzzlePlay")

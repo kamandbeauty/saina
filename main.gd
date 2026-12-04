@@ -803,7 +803,8 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	if not body.is_empty():
 		wrap_label(card, Rect2(24, 66, width - 48, 76), body, 16)
 	if not action_text.is_empty():
-		var act := button(card, Rect2(22, height - 61, width - 44, 43), action_text, func():
+		var action_width := minf(288.0, width - 68.0)
+		var act := button(card, Rect2((width - action_width) * .5, height - 69, action_width, 55), action_text, func():
 			close_dialog(false)
 			if action.is_valid():
 				action.call(), true)
@@ -1287,14 +1288,15 @@ func toggle_audio_option(kind: String) -> void:
 
 func audio_menu() -> void:
 	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 296, 500)
-	var sound_panel := panel(card, Rect2(30,75,204,147), Color("#12485f"), Color("#cda373"), 16)
+	var sound_panel := panel(card, Rect2(33,75,196,147), Color("#154056"), Color("#cda373"), 19)
+	panel(sound_panel, Rect2(7,7,182,133), Color.TRANSPARENT, Color("#6c9e9d"), 14)
 	label(sound_panel,Rect2(10,8,184,39),"موسیقی و افکت",18,CREAM)
-	add_audio_toggles(sound_panel, Vector2(44,55), 54)
+	add_audio_toggles(sound_panel, Vector2(33,53), 60)
 	var enabled := bool(progress.options.get("haptic", true))
 	button(card, Rect2(250, 75, 220, 44), "لرزش گوشی  ·  "+("روشن" if enabled else "خاموش"), func():
 		progress.options.haptic = not enabled
 		save_progress()
-		audio_menu(), enabled)
+		audio_menu())
 	button(card, Rect2(250, 126, 220, 44), "نمایش  ·  "+("تمام‌صفحه" if is_fullscreen() else "پنجره‌ای"), func():
 		toggle_fullscreen()
 		audio_menu())
