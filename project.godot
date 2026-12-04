@@ -3,8 +3,10 @@ config_version=5
 [application]
 boot_splash/image="res://assets/saina-splash.png"
 boot_splash/fullsize=true
+boot_splash/show_image=false
 boot_splash/bg_color=Color(0.13, 0.06, 0.13, 1)
 config/name="شیرینی‌چین ساینا"
+config/version="26"
 run/main_scene="res://splash.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://assets/puzzle-cupcake.png"

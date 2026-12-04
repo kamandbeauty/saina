@@ -216,6 +216,12 @@ func _ready() -> void:
 	test_mode = "--saina-test" in launch_args
 	rapid = test_mode
 	get_tree().set_auto_accept_quit(false)
+	get_tree().set_quit_on_go_back(false)
+	if not test_mode:
+		var previous := FileAccess.get_file_as_string(SESSION_REPORT) if FileAccess.file_exists(SESSION_REPORT) else ""
+		if not previous.is_empty():
+			write_report(EXIT_REPORT, previous)
+		record_exit("session started")
 	if not rapid:
 		get_window().title = "جورچین ساینا"
 		load_progress()
@@ -384,7 +390,7 @@ func label(parent: Control, rect: Rect2, text: String, font_size: int = 16, colo
 	node.text = text
 	node.add_theme_font_size_override("font_size", font_size)
 	if parent.has_meta("paper_menu"):
-		node.add_theme_color_override("font_color", Color("#775017") if color == GOLD else Color("#20382f"))
+		node.add_theme_color_override("font_color", Color("#ffe0a2") if color == GOLD else Color("#fff0e2"))
 	else:
 		node.add_theme_color_override("font_color", color)
 	node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -506,6 +512,7 @@ func _set_hud_x(left_x: float, right_x: float) -> void:
 			right.position.x = right_x + (RAIL_WIDTH - right.size.x) * .5
 
 func new_view() -> void:
+	back_deadline = 0
 	_reset_hint_idle()
 	close_dialog(false)
 	if is_instance_valid(view):
@@ -694,8 +701,8 @@ func album_corners(parent: Control, rect: Rect2) -> void:
 
 
 func album_style(node: Button, accent: bool, paper: bool = false) -> void:
-	var fill := Color("#943858") if accent else (Color("#f8e6ce") if paper else Color("#563754"))
-	var ink := Palette.INK if paper and not accent else Palette.LINEN
+	var fill := Color("#943858") if accent else (Color("#57365f") if paper else Color("#563754"))
+	var ink := Palette.LINEN
 	for state in ["normal", "hover", "pressed"]:
 		var color := fill
 		if state == "hover":
@@ -721,7 +728,7 @@ func album_button(parent: Control, rect: Rect2, caption: String, action: Callabl
 	if not icon.is_empty():
 		var emblem := Palette.Emblem.new()
 		emblem.kind = icon
-		emblem.ink = Palette.INK if parent.has_meta("paper_menu") and not accent else Palette.LINEN
+		emblem.ink = Palette.LINEN
 		emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if not caption.is_empty():
 			node.text_direction = Control.TEXT_DIRECTION_RTL
@@ -761,11 +768,11 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	panel(overlay, Rect2(bounds.position + Vector2(0, 6), bounds.size), Color("#081d19a0"), Color.TRANSPARENT, 15)
 	var card := panel(overlay, bounds, Color("#fff3dc"), Color("#ba9657"), 17)
 	card.set_meta("paper_menu", true)
-	card.add_theme_stylebox_override("panel", box(Color("#fff0d9"), Color("#c68d59"), 22, true))
+	card.add_theme_stylebox_override("panel", box(Color("#2e1b40"), Color("#e3b67c"), 22, true))
 	album_corners(card, Rect2(Vector2.ZERO, bounds.size))
 	var header_left := 61.0 if closable else 18.0
 	var header_width := width - header_left - 18.0
-	var ribbon := panel(card, Rect2(header_left, 10, header_width, 41), Color("#543049"), Color("#d5a467"), 17)
+	var ribbon := panel(card, Rect2(header_left, 10, header_width, 41), Color("#783457"), Color("#e2af77"), 17)
 	for edge in [0,1]:
 		var ornament := picture(ribbon,Rect2(8 if edge == 0 else header_width - 30,10,22,22),"palace-piece-1.webp")
 		ornament.rotation = -.16 if edge == 0 else .16
@@ -1991,7 +1998,10 @@ func refresh_life_display() -> void:
 		save_progress()
 
 func _process(delta: float) -> void:
-	life_refresh += delta
+	var game_speed := 0.5 if not rapid and screen == "board" and not done and not is_instance_valid(overlay) else 1.0
+	var elapsed := delta / Engine.time_scale
+	Engine.time_scale = game_speed
+	life_refresh += elapsed
 	if life_refresh >= 1.0:
 		life_refresh = 0.0
 		refresh_life_display()
@@ -2000,7 +2010,7 @@ func _process(delta: float) -> void:
 			or hint_mouse_held or not hint_screen_touches.is_empty()):
 		_reset_hint_idle()
 		return
-	idle_time += delta
+	idle_time += elapsed
 	if idle_time >= HINT_IDLE_DELAY:
 		_reset_hint_idle()
 		_animate_hint()
@@ -2334,7 +2344,7 @@ func _input(event: InputEvent) -> void:
 			toggle_fullscreen()
 			get_viewport().set_input_as_handled()
 			return
-	if event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("ui_cancel") and not OS.has_feature("mobile"):
 		handle_back()
 		get_viewport().set_input_as_handled()
 		return
@@ -2361,15 +2371,24 @@ func _input(event: InputEvent) -> void:
 					exchange(from, target)
 
 const EXIT_REPORT := "user://last-exit.txt"
+const SESSION_REPORT := "user://last-session.txt"
+var back_deadline := 0
+var exiting_game := false
+
+func write_report(path: String, report: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file != null:
+		file.store_string(report)
+		file.close()
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 
 func record_exit(reason: String) -> void:
 	if test_mode:
 		return
-	var file := FileAccess.open(EXIT_REPORT, FileAccess.WRITE)
-	if file == null:
-		return
 	var version := str(ProjectSettings.get_setting("application/config/version", "24"))
-	file.store_string("Saina %s | %s\n%s | %s\nScreen: %s | Stage: %d | Busy: %s\nMusic: %s | SFX: %s\n" % [
+	write_report(SESSION_REPORT, "Saina %s | %s\n%s | %s\nScreen: %s | Stage: %d | Busy: %s\nMusic: %s | SFX: %s\n" % [
 		version, Time.get_datetime_string_from_system(), OS.get_name(), reason, screen,
 		int(progress.level) + 1, str(busy), str(audio_enabled("music")), str(audio_enabled("sound"))])
 
@@ -2391,6 +2410,8 @@ func _notification(what: int) -> void:
 		hint_mouse_held = false
 		down_cell = -1
 		_reset_hint_idle()
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		back_deadline = 0
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		handle_back()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -2399,7 +2420,8 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED:
 		save_progress()
-		record_exit("background")
+		if not exiting_game:
+			record_exit("background")
 
 func handle_back() -> void:
 	if loading:
@@ -2410,7 +2432,15 @@ func handle_back() -> void:
 		confirm_leave_stage()
 
 	elif screen == "home" and OS.has_feature("mobile"):
-		show_dialog("خروج از بازی", "گزارش این نشست در تنظیمات قابل کپی است.", "خروج", func():
+		var now := Time.get_ticks_msec()
+		if now < back_deadline:
 			save_progress()
+			exiting_game = true
 			record_exit("quit")
-			get_tree().quit())
+			get_tree().quit()
+			return
+		back_deadline = now + 2500
+		var toast := label(view, Rect2(245,450,410,40), "برای خروج دوباره برگشت را بزن", 17)
+		toast.z_index = 20
+		toast.add_theme_stylebox_override("normal", box(Color("#261733"), Color("#e6bc7e"), 12))
+		get_tree().create_timer(2.5).timeout.connect(toast.queue_free)

@@ -60,29 +60,27 @@ static func build(game: Control) -> void:
 	scenery.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	scenery.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	scenery.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scenery.modulate = Color(.71,.64,.78,.62)
+	scenery.modulate = Color(.79,.71,.83,.88)
 	backdrop.fit(game)
 	game.resized.connect(backdrop.fit.bind(game))
 
-	var stage := _panel(game, parent, Rect2(31, 35, 405, 430), Color("#281c39d9"), Color("#c3926c"), 27, true)
-	_panel(game, stage, Rect2(11, 11, 383, 408), Color("#130e211f"), Color("#ebba802d"), 21)
+	var stage := Control.new()
+	game.place(stage, parent, Rect2(31,35,405,430))
 	var flourishes := CandyStageInk.new()
 	flourishes.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	game.place(flourishes, stage, Rect2(0, 0, 405, 357))
-	var pedestal := _panel(game, stage, Rect2(98,267,208,34), Color("#523751"), GOLD, 16, true)
-	_panel(game,pedestal,Rect2(10,6,188,5),Color("#c7967a"),Color.TRANSPARENT,3)
-	var hero: TextureRect = game.picture(stage,Rect2(116,88,174,174),"palace-piece-2.webp")
+	game.place(flourishes,stage,Rect2(0,0,405,390))
+	var hero: TextureRect = game.picture(stage,Rect2(77,66,250,250),"palace-piece-2.webp")
 	if not game.rapid:
-		var float_motion := hero.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		float_motion.tween_property(hero,"position:y",81.0,1.9)
-		float_motion.tween_property(hero,"position:y",88.0,1.9)
-	for spec in [[1,45,138,-13],[9,295,91,14],[11,293,222,10],[3,52,239,-8]]:
-		_candy_tile(game,stage,[spec[0],spec[1],spec[2],spec[3],false])
-	_label(game,stage,Rect2(28,328,349,45),str(game.ProvinceTour.for_stage(int(game.progress.level)).place),24,CREAM,false)
-	_label(game,stage,Rect2(28,373,349,30),str(game.ProvinceTour.for_stage(int(game.progress.level)).province),16,GOLD,false)
-	game.add_audio_toggles(stage, Vector2(18, 17), 46)
+		var floating := hero.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		floating.tween_property(hero,"position:y",56.0,1.9)
+		floating.tween_property(hero,"position:y",66.0,1.9)
+	var place_name := _panel(game,stage,Rect2(52,325,301,71),Color("#261734ed"),GOLD,20,true)
+	var route: Dictionary = game.ProvinceTour.for_stage(int(game.progress.level))
+	_label(game,place_name,Rect2(9,4,283,36),str(route.place),25,CREAM,false)
+	_label(game,place_name,Rect2(9,40,283,24),str(route.province),16,GOLD,false)
+	game.add_audio_toggles(stage, Vector2(18,17),46)
 
-	var card := _panel(game, parent, Rect2(454, 35, 415, 430), Color("#251532f3"), Color("#dfad78"), 27, true)
+	var card := _panel(game, parent, Rect2(454, 35, 415, 430), Color("#261737ed"), Color("#ffe09c"), 27, true)
 	_panel(game, card, Rect2(11, 11, 393, 408), Color("#130e211f"), Color("#cb8cba41"), 21)
 	var progress: Dictionary = game.progress
 	var checkpoint: Dictionary = game.checkpoint
@@ -100,7 +98,7 @@ static func build(game: Control) -> void:
 	var title := _label(game, card, Rect2(25, 73, 356, 65), "شیرینی‌چین", 54, CREAM, true)
 	title.add_theme_color_override("font_shadow_color", Color("#aa4b905b"))
 	title.add_theme_constant_override("shadow_offset_y", 2)
-	_label(game, card, Rect2(25, 146, 356, 28), "مهره‌ها را جابه‌جا کن و هدف هر مرحله را بزن.", 16, MID, true)
+	_label(game, card, Rect2(25, 146, 356, 28), "جورچین ساینا", 16, MID, true)
 
 	var play_label: String = ("ادامهٔ مرحلهٔ %s" if resume else "بازی  ·  مرحلهٔ %s") % game.fa(level + 1)
 	var play := _action(game, card, Rect2(26, 195, 363, 68), play_label, Callable(game, "puzzle_play"), true)
@@ -111,8 +109,6 @@ static func build(game: Control) -> void:
 	game.arrive(card)
 	_panel(game, play, Rect2(15, 11, 18, 1), Color("#ffe1a791"), Color.TRANSPARENT, 1)
 	_panel(game, play, Rect2(330, 11, 18, 1), Color("#ffe1a791"), Color.TRANSPARENT, 1)
-	var state: String = "از آخرین حرکت ادامه بده" if resume else "هدف تازه، مهره‌های آشنا"
-	_label(game, card, Rect2(26, 276, 363, 24), state, 13, SOFT, false)
 
 	var levels := _action(game, card, Rect2(211, 317, 178, 50), "مسیر بی‌پایان", Callable(game, "puzzle_levels"))
 	var market := _action(game, card, Rect2(26, 317, 174, 50), "بازارچه", Callable(game, "puzzle_market"))
