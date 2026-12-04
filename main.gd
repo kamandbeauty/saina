@@ -769,15 +769,11 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	var card := panel(overlay, bounds, Color("#fff3dc"), Color("#ba9657"), 17)
 	card.set_meta("paper_menu", true)
 	card.add_theme_stylebox_override("panel", box(Color("#102942"), Color("#e3b67c"), 22, true))
-	panel(card, Rect2(Vector2(5, 5), bounds.size - Vector2(10, 10)), Color.TRANSPARENT, Color("#529f9b"), 18)
-	album_corners(card, Rect2(Vector2.ZERO, bounds.size))
-	var header_left := 61.0 if closable else 18.0
-	var header_width := width - header_left - 18.0
-	var ribbon := panel(card, Rect2(header_left, 10, header_width, 41), Color("#075b64"), Color("#e2af77"), 17)
-	for edge in [0,1]:
-		var ornament := picture(ribbon,Rect2(8 if edge == 0 else header_width - 30,10,22,22),"palace-piece-1.webp")
-		ornament.rotation = -.16 if edge == 0 else .16
-	var heading := label(ribbon, Rect2(32, 0, header_width - 64, 40), title, 18)
+	var crown_height := minf(38.0, bounds.position.y - 3.0)
+	var frame := picture(card, Rect2(-20, -crown_height, width + 40, height + crown_height + 12), "")
+	frame.texture = preload("res://assets/puzzle-minakari.webp")
+	frame.stretch_mode = TextureRect.STRETCH_SCALE
+	var heading := label(card, Rect2(56, 9, width - 112, 42), title, 22, GOLD)
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if closable:
 		var dismiss := album_button(card, Rect2(14, 11, 39, 39), "", close_dialog, "close")
@@ -822,10 +818,10 @@ func stage_brief(index: int) -> void:
 	var resume_game: bool = checkpoint_matches_layout(index)
 	var picks: Array[int] = []
 	var card := show_dialog("مرحلهٔ "+fa(index+1)+"  ·  "+str(level.title), "", "ادامهٔ مرحله" if resume_game else "شروع مرحله",
-		func(): enter_stage(index, picks), Callable(), 333)
+		func(): enter_stage(index, picks), Callable(), 333, 540)
 	var visit := ProvinceTour.for_stage(index)
 	var brief_subtitle := str(visit.province) + "  ·  " + str(visit.place) + "  ·  " + difficulty_name(index)
-	label(card, Rect2(18, 54, 336, 30), brief_subtitle, 14, GOLD)
+	label(card, Rect2(25, 50, 490, 28), brief_subtitle, 14, GOLD)
 	var objectives: Array[Dictionary] = []
 	for key: String in level.goals:
 		objectives.append({"art": candy_texture(int(key), index), "count": int(level.goals[key]), "title": NAMES[candy_style(int(key), index)]})
@@ -849,28 +845,32 @@ func stage_brief(index: int) -> void:
 	if authored_tip.is_empty() and not tip_kind.is_empty():
 		authored_tip = Obstacles.HELP[tip_kind]
 	if not authored_tip.is_empty():
-		wrap_label(card, Rect2(18,245,336,34), authored_tip, 12, INK)
+		wrap_label(card, Rect2(28,224,484,40), authored_tip, 12, INK)
+	panel(card, Rect2(24, 84, 242, 130), Color("#103e56"), Color("#76b7ad"), 17)
+	label(card, Rect2(32, 90, 225, 28), "هدف‌های مرحله", 16, GOLD)
 	for i in objectives.size():
 		var objective := objectives[i]
-		var x := 186.0 + (i - (objectives.size()-1)*.5)*61.0
-		var token := panel(card, Rect2(x-28, 86, 56, 58), Color("#f4dfc6"), Color("#e8b88b"), 12)
+		var columns := mini(4, objectives.size())
+		var x := 145.0 + (i % columns - (columns - 1)*.5)*52.0
+		var token := panel(card, Rect2(x-24, 118 + (i / 4) * 47, 48, 45), Color("#f4dfc6"), Color("#e8b88b"), 12)
 		token.mouse_filter = Control.MOUSE_FILTER_PASS
 		token.tooltip_text = objective.title
 		if objective.art.is_empty():
 			label(token, Rect2(6, 1, 44, 34), "❄", 25, Color("#167b9c"))
 		else:
-			picture(token, Rect2(11, 3, 34, 34), objective.art)
-		label(token, Rect2(3, 35, 50, 20), fa(objective.count), 16, Color("#64303b"))
+			picture(token, Rect2(11, 2, 26, 26), objective.art)
+		label(token, Rect2(0, 27, 48, 17), fa(objective.count), 16, Color("#64303b"))
 	if resume_game:
-		label(card, Rect2(18, 152, 336, 50), "مرحله از همون حرکت ذخیره‌شده ادامه پیدا می‌کنه.", 14, GOLD)
+		label(card, Rect2(277, 110, 228, 70), "مرحله از همون حرکت ذخیره‌شده ادامه پیدا می‌کنه.", 14, GOLD)
 		return
-	var title := label(card, Rect2(16, 149, 340, 26), "قدرتی‌های شروع  ·  از هر مدل یکی", 13, GOLD)
+	panel(card, Rect2(274, 84, 242, 130), Color("#103e56"), Color("#76b7ad"), 17)
+	var title := label(card, Rect2(279, 90, 232, 29), "قدرتی‌های شروع  ·  از هر مدل یکی", 13, GOLD)
 	title.name = "StarterChooserTitle"
 	for slot in PowerBank.KINDS.size():
 		var kind: int = PowerBank.KINDS[slot]
-		var x := 54 + (PowerBank.KINDS.size() - 1 - slot) * 94
+		var x := 282 + (PowerBank.KINDS.size() - 1 - slot) * 75
 		var count := PowerBank.remaining(progress.power_bank, kind)
-		var option := button(card, Rect2(x, 179, 76, 64), "", Callable())
+		var option := button(card, Rect2(x, 125, 68, 72), "", Callable())
 		option.name = "StarterPower" + str(kind)
 		option.toggle_mode = true
 		option.disabled = count <= 0
@@ -879,14 +879,14 @@ func stage_brief(index: int) -> void:
 		option.tooltip_text = category + "  ·  موجودی " + fa(count)
 		if kind == PowerBank.ROCKET:
 			option.tooltip_text += "  ·  جهت موشک هنگام ورود تعیین می‌شود"
-		var art := picture(option, Rect2(19, 3, 39, 39), POWER_FILES[kind])
+		var art := picture(option, Rect2(14, 6, 40, 40), POWER_FILES[kind])
 		if kind == 3:
 			attach_bomb_fuse(art, 7)
 		art.modulate.a = .40 if count <= 0 else 1.0
-		var badge := panel(option, Rect2(54, 3, 19, 16), Color("#5b376a"), Color("#aa7f55"), 7)
+		var badge := panel(option, Rect2(47, 3, 17, 16), Color("#5b376a"), Color("#aa7f55"), 7)
 		var counter := label(badge, Rect2(0, 0, 19, 15), fa(count), 10, CREAM)
 		counter.name = "Stock"
-		label(option, Rect2(2, 42, 72, 20), category, 12, INK)
+		label(option, Rect2(0, 47, 68, 20), category, 14, CREAM)
 		option.toggled.connect(func(on: bool):
 			if on:
 				picks.append(kind)
@@ -1264,21 +1264,21 @@ func toggle_audio_option(kind: String) -> void:
 	save_progress()
 
 func audio_menu() -> void:
-	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 355)
-	var sound_panel := panel(card, Rect2(27,61,318,80), Color("#12485f"), Color("#cda373"), 16)
-	label(sound_panel,Rect2(144,7,160,63),"موسیقی و افکت",18,CREAM)
-	add_audio_toggles(sound_panel, Vector2(12,13), 53)
+	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 296, 500)
+	var sound_panel := panel(card, Rect2(30,75,204,147), Color("#12485f"), Color("#cda373"), 16)
+	label(sound_panel,Rect2(10,8,184,39),"موسیقی و افکت",18,CREAM)
+	add_audio_toggles(sound_panel, Vector2(44,55), 54)
 	var enabled := bool(progress.options.get("haptic", true))
-	button(card, Rect2(28, 143, 316, 44), "لرزش گوشی  ·  "+("روشن" if enabled else "خاموش"), func():
+	button(card, Rect2(250, 75, 220, 44), "لرزش گوشی  ·  "+("روشن" if enabled else "خاموش"), func():
 		progress.options.haptic = not enabled
 		save_progress()
 		audio_menu(), enabled)
-	button(card, Rect2(28, 197, 316, 46), "نمایش  ·  "+("تمام‌صفحه" if is_fullscreen() else "پنجره‌ای"), func():
+	button(card, Rect2(250, 126, 220, 44), "نمایش  ·  "+("تمام‌صفحه" if is_fullscreen() else "پنجره‌ای"), func():
 		toggle_fullscreen()
 		audio_menu())
-	button(card, Rect2(28, 248, 316, 44), "گزارش آخرین خروج", show_exit_report)
+	button(card, Rect2(250, 177, 220, 44), "گزارش آخرین خروج", show_exit_report)
 	if not OS.has_feature("mobile"):
-		label(card, Rect2(28, 300, 316, 24), "کلید F11 هم میان تمام‌صفحه و پنجره جابه‌جا می‌کند.", 11, GOLD)
+		label(card, Rect2(30, 240, 440, 24), "کلید F11 هم میان تمام‌صفحه و پنجره جابه‌جا می‌کند.", 11, GOLD)
 
 func show_tools() -> void:
 	if busy or done:
@@ -2063,31 +2063,32 @@ func complete_stage() -> void:
 			else:
 				go_home()
 				puzzle_levels(),
-		go_home, 369)
-	var badge := panel(card, Rect2(47, 64, 278, 82), Color("#112f4f"), Color("#cfa65b"), 18)
+		go_home, 343, 500)
+	var badge := panel(card, Rect2(52, 57, 396, 111), Color("#112f4f"), Color("#cfa65b"), 18)
 	for slot in 3:
 		var earned := slot < stars
-		var star := label(badge,Rect2(27 + slot * 75, 0 if slot == 1 else 8, 74, 66), "★" if earned else "☆", 55 if slot == 1 else 45, Color("#ffcf69") if earned else Color("#af969d"))
+		var star := label(badge,Rect2(28 + slot * 119, 1 if slot == 1 else 15, 100, 94), "★" if earned else "☆", 78 if slot == 1 else 60, Color("#ffcf69") if earned else Color("#af969d"))
 		star.pivot_offset = star.size * .5
 		if earned and not rapid:
 			star.scale = Vector2.ONE * .05
 			var reveal := star.create_tween()
 			reveal.tween_interval(.18 + slot * .21)
 			reveal.tween_property(star,"scale",Vector2.ONE,.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	label(card, Rect2(20, 148, 332, 36), "امتیاز " + fa(score) + "  ·  حرکت مانده " + fa(moves), 16)
+	label(card, Rect2(20, 170, 460, 28), "امتیاز " + fa(score) + "  ·  حرکت مانده " + fa(moves), 16)
 	var details := fa(reward(active_level) + maxi(0, moves)*MOVE_REWARD) + " سکه گرفتی." if first else "بهترین امتیازت ذخیره شد."
-	label(card, Rect2(24, 181, 324, 29), details, 15, GOLD)
+	label(card, Rect2(24, 200, 452, 28), details, 15, GOLD)
 	var prizes: Array[int] = []
 	if first and stage_combo_reward > 0:
 		prizes.append(stage_combo_reward)
 	if streak_reward > 0:
 		prizes.append(streak_reward)
 	if not prizes.is_empty():
-		var prize := hud_inset(card, Rect2(22, 211, 328, 32), Color("#ebd1a5"), Color("#b68a50"), 8)
+		var prize := hud_inset(card, Rect2(38, 229, 424, 30), Color("#ebd1a5"), Color("#b68a50"), 8)
 		for i in prizes.size():
 			picture(prize, Rect2(6 + i * 31, 1, 29, 29), POWER_FILES[prizes[i]])
-		label(prize, Rect2(70, 0, 254, 32), "جایزه برای شروع مرحلهٔ بعد", 13, INK)
-	button(card, Rect2(22, 251 if not prizes.is_empty() else 234, 328, 43), "بازگشت به منوی اصلی", go_home)
+		label(prize, Rect2(70, 0, 354, 30), "جایزه برای شروع مرحلهٔ بعد", 13, INK)
+	var home := album_button(card, Rect2(446, 11, 39, 39), "", go_home, "back")
+	home.accessibility_name = "بازگشت به منوی اصلی"
 
 func tile_center(index: int) -> Vector2:
 	return tiles[index].position + Vector2.ONE * (TILE_SIZE * .5)
