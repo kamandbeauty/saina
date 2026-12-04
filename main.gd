@@ -2087,7 +2087,7 @@ func complete_stage() -> void:
 		for i in prizes.size():
 			picture(prize, Rect2(6 + i * 31, 1, 29, 29), POWER_FILES[prizes[i]])
 		label(prize, Rect2(70, 0, 354, 30), "جایزه برای شروع مرحلهٔ بعد", 13, INK)
-	var home := album_button(card, Rect2(446, 11, 39, 39), "", go_home, "back")
+	var home := album_button(card, Rect2(446, 11, 39, 39), "", go_home, "house")
 	home.accessibility_name = "بازگشت به منوی اصلی"
 
 func tile_center(index: int) -> Vector2:
