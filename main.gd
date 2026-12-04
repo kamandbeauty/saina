@@ -700,6 +700,22 @@ func album_corners(parent: Control, rect: Rect2) -> void:
 	place(corners, parent, rect)
 
 
+func garden_action(node: Button) -> void:
+	var art := preload("res://assets/night-action.webp")
+	for state in ["normal", "hover", "pressed"]:
+		var face := StyleBoxTexture.new()
+		face.texture = art
+		face.modulate_color = Color.WHITE if state == "normal" else (Color(1.16, 1.16, 1.16) if state == "hover" else Color(.77, .87, .87))
+		node.add_theme_stylebox_override(state, face)
+	node.add_theme_color_override("font_outline_color", Color("#073e49"))
+	node.add_theme_constant_override("outline_size", 4)
+
+func garden_art(parent: Control, rect: Rect2, texture: Texture2D) -> TextureRect:
+	var art := picture(parent, rect, "")
+	art.texture = texture
+	art.stretch_mode = TextureRect.STRETCH_SCALE
+	return art
+
 func album_style(node: Button, accent: bool, paper: bool = false) -> void:
 	var fill := Color("#087975") if accent else (Color("#16475d") if paper else Color("#16475d"))
 	var ink := Palette.LINEN
@@ -720,6 +736,8 @@ func album_style(node: Button, accent: bool, paper: bool = false) -> void:
 	node.remove_theme_constant_override("outline_size")
 	node.add_theme_stylebox_override("disabled", box(Color("#e1d3bc") if paper else Color("#554641"), Color("#a78e74"), 8))
 	node.add_theme_color_override("font_disabled_color", Color("#6a594a") if paper else Color("#deceb3"))
+	if accent:
+		garden_action(node)
 
 
 func album_button(parent: Control, rect: Rect2, caption: String, action: Callable, icon: String = "", accent := false) -> Button:
@@ -773,10 +791,14 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	var frame := picture(card, Rect2(-20, -crown_height, width + 40, height + crown_height + 12), "")
 	frame.texture = preload("res://assets/puzzle-minakari.webp")
 	frame.stretch_mode = TextureRect.STRETCH_SCALE
-	var heading := label(card, Rect2(56, 9, width - 112, 42), title, 22, GOLD)
+	garden_art(card, Rect2(46, -9, width - 92, 72), preload("res://assets/night-title.webp"))
+	var heading := label(card, Rect2(75, 12, width - 150, 36), title, 19, GOLD)
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if closable:
-		var dismiss := album_button(card, Rect2(14, 11, 39, 39), "", close_dialog, "close")
+		var dismiss := button(card, Rect2(10, 7, 44, 44), "", close_dialog)
+		for state in ["normal", "hover", "pressed"]:
+			dismiss.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		garden_art(dismiss, Rect2(Vector2.ZERO, dismiss.size), preload("res://assets/night-close.webp"))
 		dismiss.accessibility_name = "بستن"
 	if not body.is_empty():
 		wrap_label(card, Rect2(24, 66, width - 48, 76), body, 16)
@@ -2067,7 +2089,10 @@ func complete_stage() -> void:
 	var badge := panel(card, Rect2(52, 57, 396, 111), Color("#112f4f"), Color("#cfa65b"), 18)
 	for slot in 3:
 		var earned := slot < stars
-		var star := label(badge,Rect2(28 + slot * 119, 1 if slot == 1 else 15, 100, 94), "★" if earned else "☆", 78 if slot == 1 else 60, Color("#ffcf69") if earned else Color("#af969d"))
+		var span := 94.0 if slot == 1 else 77.0
+		var star := garden_art(badge, Rect2(79 + slot * 119 - span * .5, (111 - span) * .5, span, span), preload("res://assets/night-star.webp"))
+		if not earned:
+			star.modulate = Color(.39, .48, .54, .7)
 		star.pivot_offset = star.size * .5
 		if earned and not rapid:
 			star.scale = Vector2.ONE * .05

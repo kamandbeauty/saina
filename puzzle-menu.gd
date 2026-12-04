@@ -95,10 +95,11 @@ static func build(game: Control) -> void:
 	game.life_label = _counter(game, card, Rect2(312, 25, 81, 35), "♥", "%s جان" % game.fa(lives), Color("#ff90b7"))
 	var rewards := _action(game, card, Rect2(26, 376, 82, 33), "جوایز", Callable(game, "reward_menu"))
 	rewards.name = "PuzzleRewards"
-	var title := _label(game, card, Rect2(25, 73, 356, 65), "شیرینی‌چین", 54, CREAM, true)
+	game.garden_art(card, Rect2(-20,-48,455,489), preload("res://assets/puzzle-minakari.webp"))
+	game.garden_art(card, Rect2(29,66,357,123), preload("res://assets/night-title.webp"))
+	var title := _label(game, card, Rect2(44,100,327,56), "شیرینی‌چین ساینا", 31, CREAM, false)
 	title.add_theme_color_override("font_shadow_color", Color("#aa4b905b"))
 	title.add_theme_constant_override("shadow_offset_y", 2)
-	_label(game, card, Rect2(25, 146, 356, 28), "جورچین ساینا", 16, MID, true)
 
 	var play_label: String = ("ادامهٔ مرحلهٔ %s" if resume else "بازی  ·  مرحلهٔ %s") % game.fa(level + 1)
 	var play := _action(game, card, Rect2(26, 195, 363, 68), play_label, Callable(game, "puzzle_play"), true)
@@ -106,10 +107,7 @@ static func build(game: Control) -> void:
 	play.focus_neighbor_top = NodePath("../PuzzleRewards")
 	rewards.focus_neighbor_bottom = NodePath("../PuzzlePlay")
 	play.name = "PuzzlePlay"
-	game.album_corners(card, Rect2(4,4,407,422))
 	game.arrive(card)
-	_panel(game, play, Rect2(15, 11, 18, 1), Color("#ffe1a791"), Color.TRANSPARENT, 1)
-	_panel(game, play, Rect2(330, 11, 18, 1), Color("#ffe1a791"), Color.TRANSPARENT, 1)
 
 	var levels := _action(game, card, Rect2(211, 317, 178, 50), "مسیر بی‌پایان", Callable(game, "puzzle_levels"))
 	var market := _action(game, card, Rect2(26, 317, 174, 50), "بازارچه", Callable(game, "puzzle_market"))
@@ -198,6 +196,8 @@ static func _action(game: Control, parent: Control, rect: Rect2, caption: String
 	button.add_theme_stylebox_override("hover", _face(Color("#16a799") if strong else Color("#1b5871"), edge, rounding, strong, 2 if strong else 1))
 	button.add_theme_stylebox_override("pressed", _face(Color("#08605f") if strong else PLUM, edge, rounding, false, 2 if strong else 1))
 	button.add_theme_stylebox_override("focus", _face(Color.TRANSPARENT, Color("#ffe4a0"), rounding, false, 2))
+	if strong:
+		game.garden_action(button)
 	button.pressed.connect(callback)
 	game.place(button, parent, rect)
 	return button
