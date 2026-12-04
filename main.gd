@@ -700,14 +700,14 @@ func album_corners(parent: Control, rect: Rect2) -> void:
 	place(corners, parent, rect)
 
 
-func garden_action(node: Button) -> void:
-	var art := preload("res://assets/night-action.webp")
+func garden_action(node: Button, home_play := false) -> void:
+	var art := preload("res://assets/velvet-play.webp") if home_play else preload("res://assets/velvet-action.webp")
 	for state in ["normal", "hover", "pressed"]:
 		var face := StyleBoxTexture.new()
 		face.texture = art
 		face.modulate_color = Color.WHITE if state == "normal" else (Color(1.16, 1.16, 1.16) if state == "hover" else Color(.77, .87, .87))
 		node.add_theme_stylebox_override(state, face)
-	node.add_theme_color_override("font_outline_color", Color("#073e49"))
+	node.add_theme_color_override("font_outline_color", Color("#32100e"))
 	node.add_theme_constant_override("outline_size", 4)
 
 func garden_art(parent: Control, rect: Rect2, texture: Texture2D) -> TextureRect:
@@ -717,7 +717,7 @@ func garden_art(parent: Control, rect: Rect2, texture: Texture2D) -> TextureRect
 	return art
 
 func album_style(node: Button, accent: bool, paper: bool = false) -> void:
-	var fill := Color("#087975") if accent else (Color("#16475d") if paper else Color("#16475d"))
+	var fill := Color("#648e15") if accent else (Color("#63253c") if paper else Color("#63253c"))
 	var ink := Palette.LINEN
 	for state in ["normal", "hover", "pressed"]:
 		var color := fill
@@ -780,25 +780,31 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 	overlay.z_index = 10
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	place(overlay, self, Rect2(0, 0, WIDTH, HEIGHT))
-	overlay_shade = flat(overlay, Rect2(0, 0, WIDTH, HEIGHT), Color("#06152bd5"))
+	overlay_shade = flat(overlay, Rect2(0, 0, WIDTH, HEIGHT), Color("#240816"))
+	var bakery := picture(overlay_shade, Rect2(0, 0, WIDTH, HEIGHT), "", true)
+	bakery.texture = preload("res://assets/velvet-bakery.webp")
+	bakery.modulate = Color(.72, .62, .60)
+	bakery.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layout_screen()
 	var bounds := Rect2((WIDTH-width)*.5, (HEIGHT-height)*.5, width, height)
-	panel(overlay, Rect2(bounds.position + Vector2(0, 6), bounds.size), Color("#081d19a0"), Color.TRANSPARENT, 15)
 	var card := panel(overlay, bounds, Color("#fff3dc"), Color("#ba9657"), 17)
 	card.set_meta("paper_menu", true)
-	card.add_theme_stylebox_override("panel", box(Color("#102942"), Color("#e3b67c"), 22, true))
-	var crown_height := minf(38.0, bounds.position.y - 3.0)
-	var frame := picture(card, Rect2(-20, -crown_height, width + 40, height + crown_height + 12), "")
-	frame.texture = preload("res://assets/puzzle-minakari.webp")
-	frame.stretch_mode = TextureRect.STRETCH_SCALE
-	garden_art(card, Rect2(46, -9, width - 92, 72), preload("res://assets/night-title.webp"))
-	var heading := label(card, Rect2(75, 12, width - 150, 36), title, 19, GOLD)
-	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	garden_art(card, Rect2(-15, -13, width + 30, height + 28), preload("res://assets/velvet-frame.webp"))
+	if not title.is_empty():
+		var plaque_width := minf(270.0, width - 95.0)
+		garden_art(card, Rect2((width - plaque_width) * .5, -23, plaque_width, 88), preload("res://assets/velvet-title.webp"))
+		var heading := label(card, Rect2(75, 12, width - 150, 36), title, 22, GOLD)
+		heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if closable:
-		var dismiss := button(card, Rect2(10, 7, 44, 44), "", close_dialog)
+		var dismiss := button(card, Rect2(width - 49, 17, 40, 40), "", close_dialog)
 		for state in ["normal", "hover", "pressed"]:
 			dismiss.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-		garden_art(dismiss, Rect2(Vector2.ZERO, dismiss.size), preload("res://assets/night-close.webp"))
+		var rim := box(Color("#541a32"), Color("#f9d38c"), 22, true)
+		for state in ["normal", "hover", "pressed"]:
+			dismiss.add_theme_stylebox_override(state, rim)
+		dismiss.text = "×"
+		dismiss.add_theme_font_size_override("font_size", 25)
 		dismiss.accessibility_name = "بستن"
 	if not body.is_empty():
 		wrap_label(card, Rect2(24, 66, width - 48, 76), body, 16)
@@ -808,6 +814,7 @@ func show_dialog(title: String, body: String, action_text: String = "", action: 
 			close_dialog(false)
 			if action.is_valid():
 				action.call(), true)
+		act.add_theme_font_size_override("font_size", 22)
 		act.grab_focus()
 	view.process_mode = Node.PROCESS_MODE_DISABLED
 	if not rapid and DisplayServer.get_name() != "headless":
@@ -844,7 +851,7 @@ func stage_brief(index: int) -> void:
 		func(): enter_stage(index, picks), Callable(), 333, 540)
 	var visit := ProvinceTour.for_stage(index)
 	var brief_subtitle := str(visit.province) + "  ·  " + str(visit.place) + "  ·  " + difficulty_name(index)
-	label(card, Rect2(25, 50, 490, 28), brief_subtitle, 14, GOLD)
+	label(card, Rect2(25, 61, 490, 24), brief_subtitle, 14, GOLD)
 	var objectives: Array[Dictionary] = []
 	for key: String in level.goals:
 		objectives.append({"art": candy_texture(int(key), index), "count": int(level.goals[key]), "title": NAMES[candy_style(int(key), index)]})
@@ -869,7 +876,7 @@ func stage_brief(index: int) -> void:
 		authored_tip = Obstacles.HELP[tip_kind]
 	if not authored_tip.is_empty():
 		wrap_label(card, Rect2(28,224,484,40), authored_tip, 12, INK)
-	panel(card, Rect2(24, 84, 242, 130), Color("#103e56"), Color("#76b7ad"), 17)
+	panel(card, Rect2(24, 84, 242, 130), Color("#521c32"), Color("#c08a51"), 17)
 	label(card, Rect2(32, 90, 225, 28), "هدف‌های مرحله", 16, GOLD)
 	for i in objectives.size():
 		var objective := objectives[i]
@@ -886,7 +893,7 @@ func stage_brief(index: int) -> void:
 	if resume_game:
 		label(card, Rect2(277, 110, 228, 70), "مرحله از همون حرکت ذخیره‌شده ادامه پیدا می‌کنه.", 14, GOLD)
 		return
-	panel(card, Rect2(274, 84, 242, 130), Color("#103e56"), Color("#76b7ad"), 17)
+	panel(card, Rect2(274, 84, 242, 130), Color("#521c32"), Color("#c08a51"), 17)
 	var title := label(card, Rect2(279, 90, 232, 29), "قدرتی‌های شروع  ·  از هر مدل یکی", 13, GOLD)
 	title.name = "StarterChooserTitle"
 	for slot in PowerBank.KINDS.size():
@@ -1252,7 +1259,7 @@ func play_round_foley(event: Dictionary) -> void:
 func audio_enabled(kind: String) -> bool:
 	return bool(progress.options.get(kind, kind != "music"))
 
-func add_audio_toggles(parent: Control, at: Vector2, edge: float) -> Control:
+func add_audio_toggles(parent: Control, at: Vector2, edge: float, row_width := 0.0) -> Control:
 	var strip := Control.new()
 	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(strip, parent, Rect2(at, Vector2(edge * 2.0 + 7, edge)))
@@ -1260,7 +1267,9 @@ func add_audio_toggles(parent: Control, at: Vector2, edge: float) -> Control:
 		var kind: String = ["music", "sound"][i]
 		var item := AudioToggle.new()
 		item.name = "PuzzleMusicToggle" if kind == "music" else "PuzzleSfxToggle"
-		place(item, strip, Rect2(float(i) * (edge + 7), 0, edge, edge))
+		item.velvet_row = row_width > 0.0
+		var bounds := Rect2(0, float(i) * (edge + 8), row_width, edge) if item.velvet_row else Rect2(float(i) * (edge + 7), 0, edge, edge)
+		place(item, strip, bounds)
 		item.setup(kind, audio_enabled(kind), toggle_audio_option.bind(kind))
 		item.set_meta("puzzle_audio_kind", kind)
 		audio_toggles.append(item)
@@ -1287,22 +1296,17 @@ func toggle_audio_option(kind: String) -> void:
 	save_progress()
 
 func audio_menu() -> void:
-	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 296, 500)
-	var sound_panel := panel(card, Rect2(33,75,196,147), Color("#154056"), Color("#cda373"), 19)
-	panel(sound_panel, Rect2(7,7,182,133), Color.TRANSPARENT, Color("#6c9e9d"), 14)
-	label(sound_panel,Rect2(10,8,184,39),"موسیقی و افکت",18,CREAM)
-	add_audio_toggles(sound_panel, Vector2(33,53), 60)
+	var card := show_dialog("تنظیمات", "", "", Callable(), Callable(), 333, 500)
+	add_audio_toggles(card, Vector2(59, 76), 54, 382)
 	var enabled := bool(progress.options.get("haptic", true))
-	button(card, Rect2(250, 75, 220, 44), "لرزش گوشی  ·  "+("روشن" if enabled else "خاموش"), func():
+	button(card, Rect2(59, 210, 187, 39), "لرزش گوشی  ·  "+("روشن" if enabled else "خاموش"), func():
 		progress.options.haptic = not enabled
 		save_progress()
 		audio_menu())
-	button(card, Rect2(250, 126, 220, 44), "نمایش  ·  "+("تمام‌صفحه" if is_fullscreen() else "پنجره‌ای"), func():
+	button(card, Rect2(254, 210, 187, 39), "نمایش  ·  "+("تمام‌صفحه" if is_fullscreen() else "پنجره‌ای"), func():
 		toggle_fullscreen()
 		audio_menu())
-	button(card, Rect2(250, 177, 220, 44), "گزارش آخرین خروج", show_exit_report)
-	if not OS.has_feature("mobile"):
-		label(card, Rect2(30, 240, 440, 24), "کلید F11 هم میان تمام‌صفحه و پنجره جابه‌جا می‌کند.", 11, GOLD)
+	button(card, Rect2(135, 258, 230, 37), "گزارش آخرین خروج", show_exit_report)
 
 func show_tools() -> void:
 	if busy or done:
@@ -2080,7 +2084,7 @@ func complete_stage() -> void:
 	save_progress()
 	update_wallet()
 	render_board()
-	var card := show_dialog("مرحله کامل شد", "", "مرحلهٔ بعد" if first else "بازگشت به مراحل",
+	var card := show_dialog("", "", "مرحلهٔ بعد" if first else "بازگشت به مراحل",
 		func():
 			if first:
 				stage_brief(int(progress.level))
@@ -2088,7 +2092,7 @@ func complete_stage() -> void:
 				go_home()
 				puzzle_levels(),
 		go_home, 343, 500)
-	var badge := panel(card, Rect2(52, 57, 396, 111), Color("#112f4f"), Color("#cfa65b"), 18)
+	var badge := panel(card, Rect2(52, 42, 396, 111), Color.TRANSPARENT, Color.TRANSPARENT, 18)
 	for slot in 3:
 		var earned := slot < stars
 		var span := 94.0 if slot == 1 else 77.0
@@ -2101,20 +2105,22 @@ func complete_stage() -> void:
 			var reveal := star.create_tween()
 			reveal.tween_interval(.18 + slot * .21)
 			reveal.tween_property(star,"scale",Vector2.ONE,.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	label(card, Rect2(20, 170, 460, 28), "امتیاز " + fa(score) + "  ·  حرکت مانده " + fa(moves), 16)
+	garden_art(card, Rect2(146, 151, 208, 43), preload("res://assets/velvet-title.webp"))
+	label(card, Rect2(145, 161, 210, 26), "پیروزی!", 22, GOLD)
+	label(card, Rect2(20, 194, 460, 24), "امتیاز " + fa(score) + "  ·  حرکت مانده " + fa(moves), 16)
 	var details := fa(reward(active_level) + maxi(0, moves)*MOVE_REWARD) + " سکه گرفتی." if first else "بهترین امتیازت ذخیره شد."
-	label(card, Rect2(24, 200, 452, 28), details, 15, GOLD)
+	label(card, Rect2(24, 216, 452, 22), details, 15, GOLD)
 	var prizes: Array[int] = []
 	if first and stage_combo_reward > 0:
 		prizes.append(stage_combo_reward)
 	if streak_reward > 0:
 		prizes.append(streak_reward)
 	if not prizes.is_empty():
-		var prize := hud_inset(card, Rect2(38, 229, 424, 30), Color("#ebd1a5"), Color("#b68a50"), 8)
+		var prize := hud_inset(card, Rect2(38, 240, 424, 28), Color("#ebd1a5"), Color("#b68a50"), 8)
 		for i in prizes.size():
 			picture(prize, Rect2(6 + i * 31, 1, 29, 29), POWER_FILES[prizes[i]])
 		label(prize, Rect2(70, 0, 354, 30), "جایزه برای شروع مرحلهٔ بعد", 13, INK)
-	var home := album_button(card, Rect2(446, 11, 39, 39), "", go_home, "house")
+	var home := album_button(card, Rect2(9, 17, 39, 39), "", go_home, "house")
 	home.accessibility_name = "بازگشت به منوی اصلی"
 
 func tile_center(index: int) -> Vector2:

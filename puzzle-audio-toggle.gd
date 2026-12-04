@@ -4,6 +4,7 @@ extends Button
 const INK := Color("#39251d")
 const BROWN := Color("#825438")
 const IVORY := Color("#fff5d5")
+var velvet_row := false
 var _kind := "sound"
 var _audio_enabled := true
 var _action: Callable
@@ -18,6 +19,10 @@ func _ready() -> void:
 	add_theme_stylebox_override("hover", _tile(Color("#f7d8a1"), Color("#a36d3e"), Color("#8b5831")))
 	add_theme_stylebox_override("pressed", _tile(Color("#c89d6c"), Color("#74492c"), Color("#5d3925")))
 	add_theme_stylebox_override("disabled", _tile(Color("#cfbc9e"), Color("#8a7762"), Color("#8a7762")))
+	if velvet_row:
+		add_theme_stylebox_override("normal", _tile(Color("#531b30"), Color("#a97048"), Color.TRANSPARENT))
+		add_theme_stylebox_override("hover", _tile(Color("#6c2840"), Color("#e8bf82"), Color.TRANSPARENT))
+		add_theme_stylebox_override("pressed", _tile(Color("#3a1023"), Color("#ce9e67"), Color.TRANSPARENT))
 	var ring := _tile(Color.TRANSPARENT, Color("#fff3c9"), Color.TRANSPARENT, 2)
 	ring.set_expand_margin_all(2.0)
 	ring.draw_center = false
@@ -65,6 +70,9 @@ func _tile(fill: Color, edge: Color, shadow: Color, border_px: int = 1) -> Style
 func _draw() -> void:
 	if size.x < 10.0 or size.y < 10.0:
 		return
+	if velvet_row:
+		_draw_velvet_row()
+		return
 	var bevel := _tile(Color.TRANSPARENT, Color("#fff5d0"), Color.TRANSPARENT)
 	bevel.draw_center = false
 	bevel.corner_radius_top_left = 5
@@ -85,6 +93,24 @@ func _draw() -> void:
 		# A wide contrasting edge separates the slash from the icon beneath it.
 		_slash(Vector2(-12, -12), Vector2(12, 12), IVORY, 5.2)
 		_slash(Vector2(-12, -12), Vector2(12, 12), Color("#8c302c"), 2.85)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_velvet_row() -> void:
+	var center := size.y * .5
+	var track := _tile(Color("#61a919") if _audio_enabled else Color("#794359"), Color("#e2ac63"), Color.TRANSPARENT)
+	track.set_corner_radius_all(15)
+	draw_style_box(track, Rect2(size.x - 75, center - 15, 58, 30))
+	draw_circle(Vector2(size.x - (32 if _audio_enabled else 60), center), 11, IVORY, true, -1, true)
+	var title := "موسیقی" if _kind == "music" else "صدا"
+	var shaped := TextLine.new()
+	shaped.add_string(title, get_theme_font("font"), 21)
+	shaped.draw(get_canvas_item(), Vector2((size.x - shaped.get_size().x) * .5, center - shaped.get_size().y * .5), IVORY)
+	draw_set_transform(Vector2(33, center))
+	if _kind == "music":
+		_note(IVORY)
+	else:
+		_speaker(IVORY)
 	draw_set_transform(Vector2.ZERO)
 
 

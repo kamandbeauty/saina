@@ -2,9 +2,9 @@ extends RefCounted
 ## Compact RTL puzzle-only homepage. The candy samples are the actual board
 ## assets; the backdrop, embossed panels and tile display are drawn in Godot.
 
-const PLUM := Color("#102b46")
+const PLUM := Color("#4a1a31")
 const INK := Color("#0e091c")
-const GLASS := Color("#123a54")
+const GLASS := Color("#531d36")
 const GILT := Color("#b37e5c")
 const GOLD := Color("#ffc88f")
 const CREAM := Color("#fff1eb")
@@ -56,7 +56,7 @@ static func build(game: Control) -> void:
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(backdrop)
 	var scenery: TextureRect = game.picture(backdrop, Rect2(0,0,900,500), "")
-	scenery.texture = preload("res://assets/puzzle-night-garden.webp")
+	scenery.texture = preload("res://assets/velvet-bakery.webp")
 	scenery.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	scenery.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	scenery.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -66,23 +66,9 @@ static func build(game: Control) -> void:
 
 	var stage := Control.new()
 	game.place(stage, parent, Rect2(31,35,405,430))
-	var flourishes := CandyStageInk.new()
-	flourishes.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	game.place(flourishes,stage,Rect2(0,0,405,390))
-	var hero: TextureRect = game.picture(stage,Rect2(77,66,250,250),"palace-piece-2.webp")
-	if not game.rapid:
-		var floating := hero.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		floating.tween_property(hero,"position:y",56.0,1.9)
-		floating.tween_property(hero,"position:y",66.0,1.9)
-	var place_name := _panel(game,stage,Rect2(52,325,301,71),Color("#10253aee"),GOLD,20,true)
-	var route: Dictionary = game.ProvinceTour.for_stage(int(game.progress.level))
-	_label(game,place_name,Rect2(9,4,283,36),str(route.place),25,CREAM,false)
-	_label(game,place_name,Rect2(9,40,283,24),str(route.province),16,GOLD,false)
 	game.add_audio_toggles(stage, Vector2(18,17),46)
 
-	var card := _panel(game, parent, Rect2(454, 35, 415, 430), Color("#081d39e8"), Color("#ffe09c"), 27, true)
-	_panel(game, card, Rect2(11, 11, 393, 408), Color("#130e211f"), Color("#67d5bb70"), 21)
-	game.garden_art(card, Rect2(-20, 52, 455, 396), preload("res://assets/puzzle-minakari.webp"))
+	var card := _panel(game, parent, Rect2(454, 35, 415, 430), Color.TRANSPARENT, Color.TRANSPARENT, 27)
 	var progress: Dictionary = game.progress
 	var checkpoint: Dictionary = game.checkpoint
 	var level := maxi(0, int(progress.get("level", 0)))
@@ -96,13 +82,13 @@ static func build(game: Control) -> void:
 	game.life_label = _counter(game, card, Rect2(312, 25, 81, 35), "♥", "%s جان" % game.fa(lives), Color("#ff90b7"))
 	var rewards := _action(game, card, Rect2(40, 371, 82, 36), "جوایز", Callable(game, "reward_menu"))
 	rewards.name = "PuzzleRewards"
-	game.garden_art(card, Rect2(39,112,337,109), preload("res://assets/night-title.webp"))
-	var title := _label(game, card, Rect2(53,142,309,50), "شیرینی‌چین ساینا", 31, CREAM, false)
+	game.garden_art(card, Rect2(22,80,371,151), preload("res://assets/velvet-title.webp"))
+	var title := _label(game, card, Rect2(53,139,309,50), "شیرینی‌چین ساینا", 31, CREAM, false)
 	title.add_theme_color_override("font_shadow_color", Color("#aa4b905b"))
 	title.add_theme_constant_override("shadow_offset_y", 2)
 
 	var play_label: String = ("ادامهٔ مرحلهٔ %s" if resume else "بازی  ·  مرحلهٔ %s") % game.fa(level + 1)
-	var play := _action(game, card, Rect2(62, 227, 291, 72), play_label, Callable(game, "puzzle_play"), true)
+	var play := _action(game, card, Rect2(42, 221, 330, 83), play_label, Callable(game, "puzzle_play"), true)
 	play.focus_neighbor_bottom = NodePath("../PuzzleLevels")
 	play.focus_neighbor_top = NodePath("../PuzzleRewards")
 	rewards.focus_neighbor_bottom = NodePath("../PuzzlePlay")
@@ -126,8 +112,8 @@ static func build(game: Control) -> void:
 
 static func market_shelf(game: Control, parent: Control, rect: Rect2, is_coin: bool) -> void:
 	var tone := Color("#ffe39b") if is_coin else Color("#a2efff")
-	var shelf := _panel(game, parent, rect, Color("#203d53") if is_coin else Color("#26364f"), Color("#bb9068") if is_coin else Color("#6290ab"), 16, true)
-	_panel(game, shelf, Rect2(13, 12, 46, 46), Color("#34546a") if is_coin else Color("#355a72"), tone, 14)
+	var shelf := _panel(game, parent, rect, Color("#581f36") if is_coin else Color("#56263e"), Color("#bb9068") if is_coin else Color("#6290ab"), 16, true)
+	_panel(game, shelf, Rect2(13, 12, 46, 46), Color("#79394c") if is_coin else Color("#355a72"), tone, 14)
 	_label(game, shelf, Rect2(13, 12, 46, 46), "●" if is_coin else "◆", 28, tone, false)
 	_label(game, shelf, Rect2(66, 10, 146, 29), "سکه" if is_coin else "الماس", 20, CREAM, true)
 	_label(game, shelf, Rect2(66, 37, 146, 21), "موجودی: " + game.fa(int(game.progress.coins if is_coin else game.progress.diamonds)), 13, tone, true)
@@ -153,7 +139,7 @@ static func _label(game: Control, parent: Control, rect: Rect2, content: String,
 	return label
 
 static func _counter(game: Control, parent: Control, rect: Rect2, symbol: String, amount: String, accent: Color) -> Label:
-	var panel := _panel(game, parent, rect, Color("#12334d"), Color("#549aa4"), 17)
+	var panel := _panel(game, parent, rect, Color("#4c182e"), Color("#c49356"), 17)
 	_label(game, panel, Rect2(rect.size.x - 26, 3, 23, 29), symbol, 16, accent, false)
 	var value := _label(game, panel, Rect2(5, 3, rect.size.x - 31, 29), amount, 13, CREAM, false)
 	value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -190,14 +176,14 @@ static func _action(game: Control, parent: Control, rect: Rect2, caption: String
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
 	button.add_theme_color_override("font_focus_color", Color.WHITE)
 	button.add_theme_color_override("font_pressed_color", CREAM)
-	var edge := GOLD if strong else Color("#739c9d")
+	var edge := GOLD if strong else Color("#c49356")
 	var rounding := 19 if strong else 12
 	button.add_theme_stylebox_override("normal", _face(PLAY_PINK if strong else GLASS, edge, rounding, strong, 2 if strong else 1))
-	button.add_theme_stylebox_override("hover", _face(Color("#16a799") if strong else Color("#1b5871"), edge, rounding, strong, 2 if strong else 1))
+	button.add_theme_stylebox_override("hover", _face(Color("#16a799") if strong else Color("#733047"), edge, rounding, strong, 2 if strong else 1))
 	button.add_theme_stylebox_override("pressed", _face(Color("#08605f") if strong else PLUM, edge, rounding, false, 2 if strong else 1))
 	button.add_theme_stylebox_override("focus", _face(Color.TRANSPARENT, Color("#ffe4a0"), rounding, false, 2))
 	if strong:
-		game.garden_action(button)
+		game.garden_action(button, true)
 	button.pressed.connect(callback)
 	game.place(button, parent, rect)
 	return button
